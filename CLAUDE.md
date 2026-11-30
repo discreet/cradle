@@ -347,7 +347,12 @@ are listed so they aren't proposed again without a reason.
   machine without a work vault has its own 18:00 agent), and again after
   the journal skill fills in the Slack and Meetings summaries in the next
   interactive session (allowed without asking). Everything below is
-  the work vault only. The `journal` skill
+  the work vault only. **Repo deep dives go under `Engineering/Repos/<repo>/`,
+  one folder per repo** (the user's rule, 2026-11-30): a deep dive or
+  review of a code repo, written from any project by the main session or a
+  repo agent, and that repo's follow-up notes (migration plans and the
+  like) all go in its folder; stated in the global instructions'
+  Obsidian section. The `journal` skill
   summarises the day's work Claude Code sessions and git commits (personal
   ones are left out) into a
   `## Terminal` section of the daily note, run by a LaunchAgent every evening

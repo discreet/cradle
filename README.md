@@ -513,6 +513,10 @@ or MCP server:
   notification; resolve it with git in the vault. The journal leaves the
   vaults' backup commits out.
 - **The work vault** is structured and automated, as below.
+- **Repo deep dives** (a review of a code repo, from any project or a repo
+  agent) go in `Engineering/Repos/<repo>/`, one folder per repo, with that
+  repo's follow-up notes such as migration plans beside them. Claude's
+  global instructions say so.
 - Daily notes are configured from `obsidian/` in this repo: today's is
   `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (a `date`
   property and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).
