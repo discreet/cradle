@@ -394,7 +394,7 @@ the `superlogical` MCP server.
 |---|---|
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
-| `obsidian/` | Obsidian's Daily notes and Templates settings and the vault's templates (daily note, meeting), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
+| `obsidian/` | Obsidian's Daily notes and Templates settings and the vault's templates (daily note, meeting, repo review, project), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
 | `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl` | The work vault's journal (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_daily-archive.tmpl`, `private_Library/LaunchAgents/local.daily-archive.plist.tmpl` | Moves the work vault's past daily notes into month and week folders every morning (see Obsidian); installed only when a work vault is set |
@@ -513,13 +513,31 @@ or MCP server:
   notification; resolve it with git in the vault. The journal leaves the
   vaults' backup commits out.
 - **The work vault** is structured and automated, as below.
+- **Note types:** every note has a `type` property (`daily`, `hub`,
+  `repo-review`, `reference`, `plan`, `project`, or one a skill sets), and Bases filter
+  on it; tags are only for topics like `aws` or `terraform`. Hub notes tie
+  areas together: `Home.md` at the root, `Engineering/Engineering.md` (with
+  a Repos base) and `<Area>/<Area>.md` for other areas. Claude's global
+  instructions say all of this, so notes it writes follow it.
 - **Repo deep dives** (a review of a code repo, from any project or a repo
-  agent) go in `Engineering/Repos/<repo>/`, one folder per repo, with that
-  repo's follow-up notes such as migration plans beside them. Claude's
-  global instructions say so.
+  agent) go in `Engineering/Repos/<repo>/`, one folder per repo, as
+  `<repo> Review.md` from `Templates/Repo Review.md` (properties `repo` as
+  `org/name`, `commit`, `reviewed`, `local_path`; sections Start here,
+  Architecture, How it's deployed, Risks and gaps, Improvement roadmap,
+  Open questions), with that repo's follow-up notes such as migration
+  plans beside them (`type: plan`, same `repo`). A large review splits its
+  topics into notes beside it, `<repo> <Topic>.md` (`type: reference`,
+  `repo`, `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and keeps
+  Start here, the key decisions, the roadmap and a `## Topics` list linking
+  them.
+- **Projects and initiatives:** one note each in `Projects/`, from
+  `Templates/Project.md` (`status` idea, active, paused or done, `owner`,
+  `priority` high, medium or low, `target` date, `related` links; sections
+  Goal, Why, Scope, Plan, Open questions, Log), listed by
+  `Projects/Projects.base`, which lives in the vault.
 - Daily notes are configured from `obsidian/` in this repo: today's is
-  `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (a `date`
-  property and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).
+  `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (`type` and
+  `date` properties and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).
 - **The daily notes archive:** only today's note stays at the top of
   `Daily/`. `daily-archive` moves each earlier one into a folder per month
   and week, `Daily/YYYY-MM MMMM/Week N/` (e.g.

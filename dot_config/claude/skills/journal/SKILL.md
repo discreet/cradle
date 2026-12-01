@@ -151,7 +151,8 @@ its archive folder, creating the folders, since the next archive run would
 move it there anyway. Create it from the template named by `template` in
 the settings (`<vault>/<template>.md`), with `{{date}}`, `{{date:FORMAT}}`
 and `{{title}}` filled in for that day. Without a template, create the note
-with only the sections you write. If the note has no `## Meetings`, add it
+with the properties `type: daily` and `date` (`YYYY-MM-DD`) and only the
+sections you write. If the note has no `## Meetings`, add it
 before `## Terminal` (or at the end).
 
 ## Leave out

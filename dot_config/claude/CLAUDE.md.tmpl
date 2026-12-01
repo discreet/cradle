@@ -107,10 +107,29 @@ are kept out only by this rule.
 - In the work vault, the Daily notes and Templates settings and its
   templates are managed from the cradle repo's `obsidian/` folder; change
   them there, not in the vault.
+- Every work vault note has a `type` property naming its kind: `daily`,
+  `hub`, `repo-review`, `reference`, `plan`, `project`, or the type a
+  skill sets. Bases
+  filter on it. Tags are for topics only (e.g. `aws`, `terraform`), never
+  the folder or the note's type.
+- Hub notes (`type: hub`) tie the vault together: `Home.md` at its root,
+  `Engineering/Engineering.md` (with a Repos base), and `<Area>/<Area>.md`
+  in other area folders that have one.
 - A deep dive into a code repo goes in the work vault's own folder for
-  that repo, `Engineering/Repos/<repo>/` (e.g. `<repo> Review.md`), one
-  folder per repo, and so do its follow-up notes, such as a migration plan.
-  This holds for repo agents writing such notes too.
+  that repo, `Engineering/Repos/<repo>/`, one folder per repo, as
+  `<repo> Review.md` from `Templates/Repo Review.md` (properties
+  `type: repo-review`, `repo` as `org/name`, `commit`, `reviewed`,
+  `local_path`). Its follow-up notes, such as a migration plan, go in the
+  same folder with `type: plan` (or another fitting type) and the same
+  `repo`. A large review splits its topics into notes beside it,
+  `<repo> <Topic>.md`, with `type: reference`, `repo`, `commit`, `reviewed`
+  and `part_of: "[[<repo> Review]]"`; the review keeps Start here, the key
+  decisions and the roadmap, plus a `## Topics` list linking them. This
+  holds for repo agents writing such notes too.
+- A project or initiative gets one note in `Projects/`, from
+  `Templates/Project.md`: `type: project`, `status` (idea, active, paused,
+  done), `owner`, `priority` (high, medium, low), `target` (a date) and
+  `related` (wikilinks). `Projects/Projects.base` lists them.
 - The `journal` skill writes the day's work Claude Code sessions and git
   commits into the work vault's daily note; a LaunchAgent runs it every
   evening at 18:00.

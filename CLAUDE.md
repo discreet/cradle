@@ -115,7 +115,7 @@ and every tag.
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
-| Obsidian settings or vault templates | `obsidian/`, applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
+| Obsidian settings or vault templates | `obsidian/` (templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
 
 ## Decisions
@@ -352,7 +352,25 @@ are listed so they aren't proposed again without a reason.
   review of a code repo, written from any project by the main session or a
   repo agent, and that repo's follow-up notes (migration plans and the
   like) all go in its folder; stated in the global instructions'
-  Obsidian section. The `journal` skill
+  Obsidian section. **Note conventions** (the user's rules, 2026-12-01,
+  also in the global instructions' Obsidian section): every note has a
+  `type` property naming its kind (`daily`, `hub`, `repo-review`,
+  `reference`, `plan`, `project`, plus the types private-cradle's skills set), and Bases filter
+  on it; tags are for topics only (`aws`, `terraform`), never the folder or
+  the type. Hub notes: `Home.md` at the root, `Engineering/Engineering.md`
+  with a Repos base, and `<Area>/<Area>.md` for other areas. A repo deep
+  dive is `<repo> Review.md` with `type: repo-review`, `repo` (`org/name`),
+  `commit`, `reviewed` and `local_path`; its follow-ups take `type: plan`
+  (or another fitting type) and the same `repo`. A large review's topics
+  split out beside it as `<repo> <Topic>.md` (`type: reference`, `repo`,
+  `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and the review
+  keeps Start here, the key decisions, the roadmap and a `## Topics` list
+  linking them. Projects and initiatives
+  are one note each in `Projects/` (`type: project`, `status` idea · active
+  · paused · done, `owner`, `priority` high · medium · low, `target`,
+  `related`), listed by `Projects/Projects.base`. cradle's templates
+  (`Daily`, `Repo Review`, `Project`) carry these properties; the Bases and
+  hub notes are the vault's own, not managed here. The `journal` skill
   summarises the day's work Claude Code sessions and git commits (personal
   ones are left out) into a
   `## Terminal` section of the daily note, run by a LaunchAgent every evening
