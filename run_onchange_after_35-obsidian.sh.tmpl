@@ -1,13 +1,16 @@
 {{ if .workVault -}}
 #!/usr/bin/env bash
-# Applies obsidian/ from this repo to the work vault: the Daily notes and Templates
-# settings are merged into Obsidian's own files (other settings changed in
-# Obsidian stay), and the templates (daily note, meeting, repo review,
-# project) are written.
-# Re-runs when they change; Obsidian reads its settings when it next opens the
-# vault.
+# Applies obsidian/ from this repo to the work vault: the Daily notes,
+# Templates and core plugin settings are merged into Obsidian's own files
+# (other settings changed in Obsidian stay), the templates (daily note,
+# meeting, repo review, project) are written, and the community plugins in
+# plugins.json are installed at their pinned releases and turned on.
+# Re-runs when they change; Obsidian reads its settings and plugins when it
+# next opens the vault.
 # daily-notes.json: {{ include "obsidian/daily-notes.json" | sha256sum }}
 # templates.json: {{ include "obsidian/templates.json" | sha256sum }}
+# core-plugins.json: {{ include "obsidian/core-plugins.json" | sha256sum }}
+# plugins.json: {{ include "obsidian/plugins.json" | sha256sum }}
 # Reruns once the vault has been opened in Obsidian: {{ if stat (joinPath .workVault ".obsidian") }}opened{{ else }}not yet{{ end }}
 {{- range glob (joinPath .chezmoi.sourceDir "obsidian/Templates/*.md") }}
 # Templates/{{ base . }}: {{ include . | sha256sum }}
@@ -21,7 +24,7 @@ if [[ ! -d $vault/.obsidian ]]; then
   exit 0
 fi
 
-for f in daily-notes.json templates.json; do
+for f in daily-notes.json templates.json core-plugins.json; do
   live="$vault/.obsidian/$f"
   [[ -s $live ]] || echo '{}' >"$live"
   jq -s '.[0] * .[1]' "$live" "$src/$f" >"$live.new"
@@ -29,4 +32,31 @@ for f in daily-notes.json templates.json; do
 done
 mkdir -p "$vault/Templates" "$vault/$(jq -r .folder "$src/daily-notes.json")"
 cp "$src"/Templates/*.md "$vault/Templates/"
+
+# Community plugins: each file of a plugin's pinned GitHub release is
+# downloaded unless the vault already has it, and a plugin is copied in only
+# when all its files match plugins.json's checksums. Its settings (data.json)
+# are left alone. Plugins are turned on only once every one is in place.
+plugins="$src/plugins.json"
+dl=$(mktemp -d)
+trap 'rm -rf "$dl"' EXIT
+for id in $(jq -r 'keys[]' "$plugins"); do
+  dir="$vault/.obsidian/plugins/$id"
+  url=https://github.com/$(jq -r --arg id "$id" '.[$id] | "\(.repo)/releases/download/\(.version)"' "$plugins")
+  mkdir -p "$dl/$id"
+  while read -r file sum; do
+    [[ -f $dir/$file && $(shasum -a 256 "$dir/$file" | cut -d' ' -f1) == "$sum" ]] && continue
+    curl -fsSL --retry 2 -o "$dl/$id/$file" "$url/$file"
+    if [[ $(shasum -a 256 "$dl/$id/$file" | cut -d' ' -f1) != "$sum" ]]; then
+      echo "Obsidian plugin $id: $file from $url doesn't match plugins.json's checksum; not installed." >&2
+      exit 1
+    fi
+  done < <(jq -r --arg id "$id" '.[$id].sha256 | to_entries[] | "\(.key) \(.value)"' "$plugins")
+  mkdir -p "$dir"
+  cp -R "$dl/$id/." "$dir/"
+done
+live="$vault/.obsidian/community-plugins.json"
+[[ -s $live ]] || echo '[]' >"$live"
+jq -s '.[0] + (.[1] - .[0])' "$live" <(jq keys "$plugins") >"$live.new"
+mv "$live.new" "$live"
 {{ end -}}

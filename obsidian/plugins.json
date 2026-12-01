@@ -1,0 +1,29 @@
+{
+  "homepage": {
+    "repo": "mirnovov/obsidian-homepage",
+    "version": "4.6.0",
+    "sha256": {
+      "main.js": "9c6c5eb0914a1d507ae391ddb9ef05eeffcd56b730ed6679a7755c72fcaba2f6",
+      "manifest.json": "519783c5a913d4e3591b1cc9896d84bc8d5e4a210cf032d92fabe0ceaf6d731c",
+      "styles.css": "bf346def46e6626446c54983f7e6ce4775b84b01159cd046301e9be5c3407589"
+    }
+  },
+  "obsidian-tasks-plugin": {
+    "repo": "obsidian-tasks-group/obsidian-tasks",
+    "version": "8.6.0",
+    "sha256": {
+      "main.js": "500f8106d05ddb483bbfec135cac7948022bf6ba7386d1851b28f4d087866e8f",
+      "manifest.json": "2efc88df9e973247360d486b420791c266c8824516919303b948d0192e159127",
+      "styles.css": "d70d8ebd41fc23bfd5d59873b1a93ed9554b154546a3e637bd4e042e62d1cf23"
+    }
+  },
+  "table-editor-obsidian": {
+    "repo": "tgrosinger/advanced-tables-obsidian",
+    "version": "0.23.2",
+    "sha256": {
+      "main.js": "cf5dd4ddbddebef68cc99cd93a883e33895c7f123d04bc5d1106ea6e338ba791",
+      "manifest.json": "698b4f77445e07d887f33450eaf533a28e099b7b483f642fa883362ffbd8ffe9",
+      "styles.css": "23fa30d76f117fd3d1624c4c2e6ddedabf809923996b0534895f8254ea6a39f7"
+    }
+  }
+}

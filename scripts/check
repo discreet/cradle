@@ -361,10 +361,52 @@ is_work() { # git identity or work folder; anything else, or no work identity, i
     { echo "unreadable work folder: exit $st, $out"; bad=1; }
   return "$bad"
 }
+obsidian_run() { # obsidian_run <plugins.json> fetched|offline: the work vault's script with that
+  # plugin list, and a curl that serves "fake <url>" (fetched) or fails (offline)
+  local o=$tmp/obsidian-run
+  rm -rf "$o" && mkdir -p "$o/bin" && cp -R "$repo/obsidian" "$o/src" && cp "$1" "$o/src/plugins.json"
+  if [[ $2 == fetched ]]; then
+    cat >"$o/bin/curl" <<'EOF'
+#!/bin/sh
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+printf 'fake %s\n' "$1" >"$out"
+EOF
+  else
+    printf '#!/bin/sh\nexit 22\n' >"$o/bin/curl"
+  fi
+  chmod +x "$o/bin/curl"
+  cz execute-template <"$repo/run_onchange_after_35-obsidian.sh.tmpl" | sed "s|^src=.*|src=\"$o/src\"|" |
+    PATH="$o/bin:$PATH" bash >/dev/null
+}
+fake_sum() { printf 'fake https://github.com/%s/releases/download/%s/%s\n' "$@" | shasum -a 256 | cut -d' ' -f1; }
+obsidian_plugins() { # pinned, checksummed plugins installed and turned on; the user's own kept
+  local p=$vault/.obsidian/plugins fake=$tmp/plugins-fake.json bad=$tmp/plugins-bad.json
+  jq -e 'length > 0 and all(.[]; (.repo | test("^[\\w.-]+/[\\w.-]+$")) and (.version | test("^[\\w.-]+$"))
+    and (.sha256 | has("main.js") and has("manifest.json") and all(.[]; test("^[0-9a-f]{64}$"))))' \
+    "$repo/obsidian/plugins.json" >/dev/null || { echo "obsidian/plugins.json needs repo, version and a sha256 per file"; return 1; }
+  jq -n --arg m "$(fake_sum o/one 1.0 main.js)" --arg f "$(fake_sum o/one 1.0 manifest.json)" \
+    '{one: {repo: "o/one", version: "1.0", sha256: {"main.js": $m, "manifest.json": $f}}}' >"$fake"
+  mkdir -p "$p/one" && echo '["mine"]' >"$vault/.obsidian/community-plugins.json"
+  echo '{"kept":true}' >"$p/one/data.json"
+  obsidian_run "$fake" fetched || { echo "install failed"; return 1; }
+  jq -e '. == ["mine", "one"]' "$vault/.obsidian/community-plugins.json" >/dev/null ||
+    { cat "$vault/.obsidian/community-plugins.json"; return 1; }
+  grep -qx 'fake https://github.com/o/one/releases/download/1.0/main.js' "$p/one/main.js" || return 1
+  jq -e .kept "$p/one/data.json" >/dev/null || { echo "data.json not kept"; return 1; }
+  obsidian_run "$fake" offline || { echo "downloaded again what was already there"; return 1; }
+  jq '.two = (.one | .repo = "o/two")' "$fake" >"$bad"
+  if obsidian_run "$bad" fetched 2>/dev/null; then echo "installed a file with the wrong checksum"; return 1; fi
+  [[ ! -e $p/two ]] || { echo "installed two"; return 1; }
+  jq -e '. == ["mine", "one"]' "$vault/.obsidian/community-plugins.json" >/dev/null || { echo "turned two on"; return 1; }
+}
 obsidian_apply() { # merges into existing settings, writes the templates; nothing without a vault
   mkdir -p "$vault/.obsidian"
   echo '{"autorun":true,"folder":"Old"}' >"$vault/.obsidian/daily-notes.json"
-  cz execute-template <"$repo/run_onchange_after_35-obsidian.sh.tmpl" | bash >/dev/null || return 1
+  echo '{"file-explorer":false,"slash-command":false}' >"$vault/.obsidian/core-plugins.json"
+  echo '{}' >"$tmp/plugins-none.json"
+  obsidian_run "$tmp/plugins-none.json" offline || return 1
+  jq -e '."file-explorer" == false and ."slash-command" == true' "$vault/.obsidian/core-plugins.json" >/dev/null ||
+    { cat "$vault/.obsidian/core-plugins.json"; return 1; }
   jq -e '. == {"autorun":true,"folder":"Daily","format":"YYYY-MM-DD","template":"Templates/Daily"}' \
     "$vault/.obsidian/daily-notes.json" >/dev/null || { cat "$vault/.obsidian/daily-notes.json"; return 1; }
   jq -e '.folder == "Templates"' "$vault/.obsidian/templates.json" >/dev/null || return 1
@@ -823,7 +865,8 @@ check "Obsidian: both vaults open, private folders blocked" obsidian_settings
 check "Obsidian: global instructions name both vaults and private folders" obsidian_instructions
 check "Obsidian: a personal vault alone gets no journal" personal_vault_only
 check "Obsidian: nothing installed without a vault" no_obsidian
-check "Obsidian: Daily notes settings and template applied to the work vault" obsidian_apply
+check "Obsidian: Daily notes, Templates and core plugin settings and templates applied to the work vault" obsidian_apply
+check "Obsidian: community plugins installed at pinned, checksummed releases and turned on" obsidian_plugins
 check "Obsidian: journal-data finds the day's work sessions and commits only" journal_data
 check "Obsidian: daily-archive moves past daily notes into month and week folders" daily_archive
 check "Obsidian: vault-sync backs up, merges other machines, stops on conflicts" vault_sync

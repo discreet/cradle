@@ -115,7 +115,7 @@ and every tag.
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
-| Obsidian settings or vault templates | `obsidian/` (templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
+| Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
 
 ## Decisions
@@ -396,7 +396,18 @@ are listed so they aren't proposed again without a reason.
   (chosen over AI note-takers, attached notes docs and one note per
   meeting). Section markers `%% agenda %%`/`%% journal %%` record progress. Daily notes are managed from `obsidian/`: `Daily/YYYY-MM-DD.md`,
   from `Templates/Daily.md`, which the repo overwrites (the user chose a
-  managed template over a create-once one). Only today's note stays at
+  managed template over a create-once one). **The work vault's plugin set is
+  managed from cradle** (chosen 2026-12-01): core Slash commands, and the
+  community plugins Tasks, Homepage (opens `Home.md`, its default) and
+  Advanced Tables, each pinned to a GitHub release version with every
+  file's SHA-256 in `obsidian/plugins.json`, fetched at apply time rather
+  than kept in git, and installed only if every checksum matches. A
+  release must be a week old, like mise's. Restricted mode can't be
+  turned off from a file (Obsidian keeps it in its app storage), so the
+  user trusts the vault once by hand. Not chosen: Dataview (Bases covers
+  queries), Templater (core templates are enough), Obsidian Git
+  (`vault-sync` backs up) and Linter (it would rewrite frontmatter Claude
+  manages). Only today's note stays at
   the top of `Daily/` (chosen 2026-11-24): `daily-archive` moves earlier
   ones to `Daily/YYYY-MM MMMM/Week N/` (year first, so months sort and
   years stay apart; exactly four weeks a month: days 1–7, 8–14, 15–21,
@@ -423,7 +434,8 @@ are listed so they aren't proposed again without a reason.
   tokens. README's "claude.ai connectors" table lists every connector and
   what in cradle depends on it.
 - **Downloads from other repos** are pinned to a commit and updated by hand
-  after reading what changed.
+  after reading what changed. Built release files (Obsidian plugins) are
+  pinned to a release version plus each file's SHA-256 instead.
 - **mise waits a week for new releases** (`minimum_release_age = "7d"`):
   `latest` skips anything younger, against bad or malicious releases. Chosen
   2026-11-02 after checking verification: mise already checks checksums,
@@ -480,6 +492,8 @@ When the user asks to update, do these in order and report what changed:
 4. **Pinned downloads:** for each entry in `.chezmoiexternal.toml`, look for
    newer commits at its history link. If there are any, show the user what
    changed and bump the commit only if they agree, then apply, commit and push.
+   Likewise for `obsidian/plugins.json`: newer releases (a week old) at each
+   plugin's releases page, bumped with their checksums only if they agree.
 5. **GitHub host keys:** compare `ssh_keys` from https://api.github.com/meta
    with `private_dot_ssh/known_hosts.github`. They rarely change; if they
    differ, tell the user before updating.

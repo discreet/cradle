@@ -139,8 +139,11 @@ versions in `lazy-lock.json`. It ends by listing the steps below.
    repo is empty, and clones private-cradle; then `chezmoi apply` links
    its Claude Code skills and agents.
 5. **Open the vaults in Obsidian:** "Open folder as vault" for each vault
-   folder. Then run `chezmoi apply` once, so the work vault gets its Daily
-   notes settings and templates. Optionally, give "Templates: Insert
+   folder. Then quit Obsidian, run `chezmoi apply` once, so the work vault
+   gets its settings, templates and community plugins, and reopen it:
+   Obsidian asks once whether to trust the vault's author; choose "Trust
+   author and enable plugins" (Obsidian keeps that choice in its own app
+   storage, not in the vault, so no script can make it). Optionally, give "Templates: Insert
    template" a hotkey (Settings → Hotkeys) to start meeting notes quickly.
 6. **Let the evening jobs read `~/Documents`** (with a vault): macOS
    blocks LaunchAgents from `~/Documents` unless the program they run has
@@ -394,7 +397,7 @@ the `superlogical` MCP server.
 |---|---|
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
-| `obsidian/` | Obsidian's Daily notes and Templates settings and the vault's templates (daily note, meeting, repo review, project), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
+| `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, the vault's templates (daily note, meeting, repo review, project) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
 | `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl` | The work vault's journal (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_daily-archive.tmpl`, `private_Library/LaunchAgents/local.daily-archive.plist.tmpl` | Moves the work vault's past daily notes into month and week folders every morning (see Obsidian); installed only when a work vault is set |
@@ -565,6 +568,25 @@ or MCP server:
   the next apply overwrites them. If the vault hasn't been opened in
   Obsidian yet, it waits, and the first apply after opening it writes them.
   Obsidian picks up the settings when it next opens the vault.
+- **Plugins** (the work vault's set is managed here): the core Slash
+  commands plugin (type `/` in a note for any command), and three community
+  plugins: Tasks (`obsidian-tasks-plugin`, task queries with due dates),
+  Homepage (`homepage`, opens `Home.md` on startup, which is its default, so
+  it has no settings here) and Advanced Tables (`table-editor-obsidian`,
+  Tab and Enter edit Markdown tables). `obsidian/plugins.json` pins each to
+  a GitHub release with the SHA-256 of every file; the apply downloads only
+  what the vault doesn't already have, installs a plugin only if all its
+  files match, then turns them on, keeping any other plugins and each
+  plugin's own settings (`data.json`). Quit Obsidian before the apply (or
+  reload it right after, without touching settings), since a running
+  Obsidian can write its old plugin list back. To update one: read its
+  release notes at `https://github.com/<repo>/releases`, take a release at
+  least a week old, put its version and checksums (`shasum -a 256`, or
+  each asset's `digest` from GitHub's API) in `plugins.json`, and apply.
+  Updating in Obsidian works until the next change here puts the pinned
+  version back. Not chosen: Dataview (Bases covers queries), Templater
+  (the core templates are enough), Obsidian Git (`vault-sync` backs up)
+  and Linter (it would rewrite frontmatter Claude manages).
 - **Meeting notes during the day:** `/journal agenda` (or "add today's
   meetings") first archives the past daily notes (above), then puts today's
   Google Calendar events into `## Meetings` as
