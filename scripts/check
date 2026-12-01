@@ -136,6 +136,7 @@ agentdb_db() { # agentdb_db <home> <folder> <remote url, or "" for no repo> <exp
   mkdir -p "$bin" "$2"
   # shellcheck disable=SC2016 # a fake agentdb that prints the database it's given
   printf '#!/bin/sh\necho "$AGENTDB_PATH"\n' >"$bin/agentdb" && chmod +x "$bin/agentdb"
+  printf '#!/bin/sh\n' >"$1/.local/bin/agentdb-native" # the real one builds against the live mise install
   if [[ -n $3 ]]; then git init -q "$2" && git -C "$2" remote add origin "$3"; fi
   got=$(cd "$2" && HOME=$1 XDG_CONFIG_HOME=$1/.config PATH=$bin:$PATH "$1/.local/bin/agentdb-mcp" ${5:+"$5"})
   [[ $got == "$1/.local/share/agentdb/$4.db" ]] || { echo "expected $4.db, got: $got"; return 1; }

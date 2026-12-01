@@ -224,7 +224,15 @@ are listed so they aren't proposed again without a reason.
   (`~/.local/bin/agentdb-mcp`). A session is work when git's identity in its
   folder is work or the folder is under a work folder (`workFolders`, asked
   per machine with a work identity); anything else is personal. One shared
-  database, one per project and marker files were rejected. cradle alone
+  database, one per project and marker files were rejected. agentdb runs
+  only on its native SQLite engine (better-sqlite3): mise's npm backend
+  skips install scripts, so `agentdb-native` builds it from source (Xcode
+  Command Line Tools) whenever it doesn't load, and `agentdb-mcp` won't
+  start without it. agentdb's sql.js fallback silently lost about 25 of 35
+  lessons from 2026-11-20 to 2026-12-01 (each session saved the whole file
+  and refused to overwrite another's), so never let it fall back; the lost
+  lessons were re-saved from session transcripts. Its unverified prebuilt
+  download (`prebuild-install`) wasn't chosen. cradle alone
   reads both (asked 2026-11-25), so it manages the setup with every lesson:
   `agentdb-mcp work|personal` picks a database outright, the MCP script
   registers `agentdb-work` at local scope for the cradle folder only, and

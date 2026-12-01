@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Makes sure agentdb's native SQLite engine (better-sqlite3) loads, building
+# it from source when it doesn't. mise's npm backend skips install scripts,
+# so it's never built on install, and a node upgrade breaks a build for the
+# old node. Without it agentdb quietly falls back to sql.js, which keeps the
+# database in memory and loses saves when several sessions share the file.
+# agentdb-mcp runs this before every start and won't start if it fails.
+# Everything goes to stderr: agentdb-mcp's stdout is the MCP connection.
+set -euo pipefail
+exec >&2
+cd "$HOME" # the global node, the one agentdb runs on, not a project's pin
+
+agentdb=$(realpath "$(mise where npm:agentdb)/node_modules/agentdb")
+bsq=$(cd "$agentdb" && mise exec -- node -p 'path.dirname(require.resolve("better-sqlite3/package.json"))')
+loads() { (cd "$bsq" && mise exec -- node -e 'new (require("."))(":memory:").close()') 2>/dev/null; }
+
+loads && exit 0
+
+# One build at a time: sessions starting together wait for the first.
+lock=$bsq/.agentdb-native.lock waited=0
+until mkdir "$lock" 2>/dev/null; do
+  ((++waited < 300)) || { echo "agentdb-native: $lock is held; remove it if no build is running"; exit 1; }
+  sleep 1
+done
+trap 'rmdir "$lock"' EXIT
+loads && exit 0
+
+echo "agentdb-native: building better-sqlite3 for node $(mise exec -- node -v)"
+gyp=$(mise where node)/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js
+(cd "$bsq" && SDKROOT=$(xcrun --show-sdk-path) mise exec -- node "$gyp" rebuild --release)
+loads || { echo "agentdb-native: better-sqlite3 still doesn't load after building"; exit 1; }

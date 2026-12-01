@@ -15,4 +15,7 @@ case ${1:-} in
     ;;
   *) echo "usage: agentdb-mcp [work|personal]" >&2; exit 64 ;;
 esac
+# Without its native engine agentdb loses saves; better not to start at all.
+"$(dirname "$0")/agentdb-native" || { echo "agentdb-mcp: agentdb's native SQLite engine won't load" >&2; exit 1; }
+cd "$HOME" # the global node, which agentdb-native built for
 AGENTDB_PATH="$HOME/.local/share/agentdb/$db.db" exec agentdb mcp start
