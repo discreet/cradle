@@ -838,6 +838,21 @@ agentdb_recall() { # the first real prompt of a session brings up matching lesso
     { echo "--reviewed didn't record today"; return 1; }
 }
 check "agentdb: a session's first prompt brings up its lessons, and the review is offered every 60 days" agentdb_recall
+mcp_auth_check() { # notifies once a day while a server needs authentication, not when it's only offline
+  local shims=$tmp/mcp-auth-mise/shims st=$tmp/mcp-auth-state
+  rm -rf "$shims" "$st" && mkdir -p "$shims" "$st"
+  # The script puts mise's shims first on its PATH, so the fakes go there.
+  # shellcheck disable=SC2016 # fake claude: the status comes from $FAKE_STATUS
+  printf '#!/bin/sh\necho "x:"; echo "  Status: $FAKE_STATUS"\n' >"$shims/claude"
+  printf '#!/bin/sh\necho notified >>"%s/notes"\n' "$st" >"$shims/osascript"
+  chmod +x "$shims/claude" "$shims/osascript"
+  run() { FAKE_STATUS=$1 MISE_DATA_DIR=${shims%/shims} XDG_STATE_HOME=$st "$home/.local/bin/mcp-auth-check" x >/dev/null; }
+  run "✗ Failed to connect" && run "! Needs authentication" && run "! Needs authentication" || return 1
+  [[ $(wc -l <"$st/notes" 2>/dev/null) -eq 1 ]] || { echo "notified $(wc -l <"$st/notes" 2>/dev/null) times, want 1"; return 1; }
+  run "✔ Connected" || return 1
+  [[ ! -e $st/cradle/mcp-auth/x ]] || { echo "marker not cleared after signing in again"; return 1; }
+}
+check "mcp-auth-check: notifies once a day when a server needs signing in again" mcp_auth_check
 check "cradle-maintainer: both agentdb databases with a work identity" maintainer_dbs "$home" "agentdb-personal agentdb-work"
 check "cradle-maintainer: only the personal database without one" maintainer_dbs "$home2" "agentdb-personal"
 check "git: org typed Example-Org matches its URL casing" identity "$home" \

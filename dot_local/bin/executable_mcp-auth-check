@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# mcp-auth-check <server>...: posts a macOS notification when one of Claude
+# Code's MCP servers has lost its sign-in and needs /mcp again (Superlogical's
+# lapses after about a day; its refresh tokens expire). Once a day per server
+# while it stays signed out. Offline or other failures don't count: only
+# "needs authentication". Run every two hours by local.mcp-auth-check.
+set -uo pipefail
+# launchd's PATH is minimal: mise's shims (claude, with CLAUDE_CONFIG_DIR from mise's env).
+PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:/opt/homebrew/bin:/usr/bin:/bin"
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/mcp-auth"
+mkdir -p "$state"
+today=$(date +%F)
+for name in "$@"; do
+  status=$(cd "$HOME" && claude mcp get "$name" 2>&1 | sed -n 's/^ *Status: *//p')
+  if [[ $status != *[Nn]eeds\ auth* ]]; then
+    rm -f "$state/$name"
+    continue
+  fi
+  [[ $(cat "$state/$name" 2>/dev/null) != "$today" ]] || continue
+  echo "$today" >"$state/$name"
+  echo "$(date '+%F %T') $name: $status"
+  osascript -e "display notification \"Run /mcp in Claude Code and sign in to $name again.\" with title \"Claude: $name is signed out\"" 2>/dev/null || true
+done

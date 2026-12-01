@@ -187,6 +187,11 @@ are listed so they aren't proposed again without a reason.
   keys as Alt, SSH terminfo helper off. The first window runs `tmux-pick`.
   Claude reads up on Rex through Superlogical's hosted community MCP server
   (`superlogical`, Discord sign-in via `/mcp`, needs the Rex Beta Discord).
+  Its sign-in lapses after about a day (Superlogical's refresh tokens
+  expire; their call, deferred), so `mcp-auth-check`, a LaunchAgent at
+  login and every two hours, notifies the user once a day while it needs
+  `/mcp` again (asked 2026-12-01). It checks with `claude mcp get`, which
+  tests only that server.
 - **tmux:** lean; prefix `C-Space`. Pane movement stays separate from Neovim's
   (vim-tmux-navigator declined; how to add it is in README's Keyboard section).
 - **Keyboard:** a standard Mac keyboard. Caps Lock is Control via `hidutil`.
