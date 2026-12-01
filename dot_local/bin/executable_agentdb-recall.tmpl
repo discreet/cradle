@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Claude Code UserPromptSubmit hook for agentdb, on every machine:
+# - recall: on a session's first real prompt, searches the session's agentdb
+#   database (agentdb-mcp's choice: work or personal by folder; both in the
+#   cradle repo) with the prompt and hands Claude the closest lessons in
+#   full, critique included, so it doesn't depend on Claude remembering to
+#   look. Prompts that are slash commands or a few words are skipped.
+# - review: every 60 days, once a day until it's done, reminds the user
+#   (and has Claude offer) to review the lessons with cradle-maintainer.
+#   `agentdb-recall --reviewed` records a finished review; the first run
+#   starts the clock.
+# Skipped in the evening journal's headless run. It only ever adds context;
+# it never blocks or fails a prompt.
+set -uo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/agentdb"
+mkdir -p "$state"
+today=$(date +%F)
+if [[ ${1:-} == --reviewed ]]; then
+  echo "$today" >"$state/reviewed"
+  echo "agentdb lesson review recorded for $today; the next is due in 60 days."
+  exit 0
+fi
+
+input=$(cat)
+field() { jq -r --arg f "$1" '.[$f] // "" | tostring | gsub("[\n\r\t]"; " ")' <<<"$input" 2>/dev/null; }
+session=$(field session_id) cwd=$(field cwd) prompt=$(field prompt)
+[[ -n $session && $cwd != "${XDG_STATE_HOME:-$HOME/.local/state}"/* ]] || exit 0
+context=() message=""
+
+# Review reminder.
+[[ -s $state/reviewed ]] || echo "$today" >"$state/reviewed"
+last=$(<"$state/reviewed")
+due=$(date -j -v+60d -f %F "$last" +%F 2>/dev/null) || due=$today
+if [[ ! $today < $due && ! -e $state/review-told-$today ]]; then
+  touch "$state/review-told-$today"
+  message="agentdb lesson review is due (last: $last). Claude will offer to run it now."
+  context+=("The agentdb lesson review is due (last done $last; every 60 days). In your reply, tell the user in one line and offer to run it now through the cradle-maintainer agent (its \"Lesson review\" section). If they decline, it will be offered again tomorrow.")
+fi
+
+# Recall, once per session.
+marker=$state/recalled-$session
+if [[ ! -e $marker && $prompt != /* && $(wc -w <<<"$prompt") -ge 4 ]]; then
+  touch "$marker"
+  find "$state" -name 'recalled-*' -mtime +14 -delete 2>/dev/null
+  dbs=()
+{{- if .workEmail }}
+  if [[ $cwd == {{ .chezmoi.sourceDir | quote }} || $cwd == {{ .chezmoi.sourceDir | quote }}/* ]]; then
+    dbs=(personal work)
+  elif (cd "$cwd" 2>/dev/null && "$(dirname "$0")/is-work"); then
+    dbs=(work)
+  else
+    dbs=(personal)
+  fi
+{{- else }}
+  dbs=(personal)
+{{- end }}
+  lessons=""
+  for db in "${dbs[@]}"; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    # The ids of the three closest matches; the global node, as agentdb-mcp uses.
+    ids=$(cd "$HOME" && AGENTDB_PATH=$file agentdb reflexion retrieve "${prompt:0:500}" --k 5 2>/dev/null |
+      sed 's/\x1b\[[0-9;]*m//g' |
+      awk '/^#[0-9]+: Episode /{id=$3} /^ *Similarity: /{if (id != "" && $2 >= 0.3) print $2, id; id=""}' | sort -rn | head -3 | cut -d' ' -f2 | paste -sd, -)
+    [[ $ids =~ ^[0-9,]+$ ]] || continue
+    lessons+=$(sqlite3 -readonly "$file" \
+      "select '- [$db #' || id || '] ' || task || ' (' || case when success then 'worked' else 'failed' end || ', reward ' || reward || '): ' || replace(replace(coalesce(critique, ''), char(10), ' '), char(13), ' ') from episodes where id in ($ids)" 2>/dev/null)$'\n'
+  done
+  if [[ -n ${lessons//[[:space:]]/} ]]; then
+    context+=("Lessons from past sessions (agentdb), found by this prompt; use what applies, ignore the rest, and don't search for these again:"$'\n'"${lessons%$'\n'}")
+  fi
+fi
+
+((${#context[@]})) || exit 0
+jq -n --arg text "$(printf '%s\n\n' "${context[@]}")" --arg msg "$message" \
+  '{hookSpecificOutput: {hookEventName: "UserPromptSubmit", additionalContext: ($text | rtrimstr("\n"))}}
+   + (if $msg == "" then {} else {systemMessage: $msg} end)'

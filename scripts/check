@@ -194,7 +194,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   ! grep -qe 'journal. skill' -e 'Daily notes' "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions the journal"; bad=1; }
   jq -e --arg p "$pvault" --arg h "$h" '.permissions.additionalDirectories == [$p]
     and (.permissions.deny == [])
-    and ([.hooks[][].hooks[].command] == ["\($h)/.local/bin/claude-agents"])
+    and ([.hooks[][].hooks[].command] == ["\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
     and .permissions.allow == ["Bash(vault-sync)"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong vault access or hooks"; bad=1; }
   return "$bad"
@@ -206,7 +206,8 @@ no_obsidian() {
     [[ ! -e $h/$f ]] || { echo "installed without a vault: $f"; bad=1; }
   done
   ! grep -q Obsidian "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions Obsidian"; bad=1; }
-  jq -e '.permissions.additionalDirectories == null and .hooks.UserPromptSubmit == null
+  jq -e --arg h "$h" '.permissions.additionalDirectories == null
+    and ([.hooks.UserPromptSubmit[].hooks[].command] == ["\($h)/.local/bin/agentdb-recall"])
     and ([.. | .command? // empty | select(test("journal-check"))] == [])' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings add a vault or journal hooks"; bad=1; }
   # This test machine uses Rex, so only the agent list and Rex's own hook start sessions.
@@ -815,6 +816,28 @@ maintainer_dbs() { # maintainer_dbs <home> <expected agentdb servers in cradle-m
   got=$(sed -n '/^mcpServers:/,/^---/s/^  - \(agentdb-[a-z]*\):$/\1/p' "$1/.config/claude/agents/cradle-maintainer.md" | xargs)
   [[ $got == "$2" ]] || { echo "expected: $2"; echo "got:      $got"; return 1; }
 }
+agentdb_recall() { # the first real prompt of a session brings up matching lessons in full; the review comes every 60 days
+  local h=$tmp/recall bin=$tmp/recall-bin st=$tmp/recall-state out
+  rm -rf "$h" "$st" && mkdir -p "$h/.local/share/agentdb" "$h/notes" "$bin"
+  sqlite3 "$h/.local/share/agentdb/personal.db" "create table episodes (id integer primary key, task text, critique text, reward real, success integer);
+    insert into episodes values (7, 'Fix the widget', 'Check the cache first.', 0.9, 1), (8, 'Unrelated', 'x', 0.5, 0);"
+  ln -sf "$(mise which jq 2>/dev/null || echo /usr/bin/jq)" "$bin/jq" # not mise's shim, which needs the real HOME
+  # A fake agentdb search: episode 7 matches, 8 is below the cutoff.
+  printf '#!/bin/sh\nprintf "#1: Episode 8\\n  Similarity: 0.1\\n#2: Episode 7\\n  Similarity: 0.6\\n"\n' >"$bin/agentdb" && chmod +x "$bin/agentdb"
+  run() { jq -n --arg s "$1" --arg c "$h/notes" --arg p "$2" '{session_id: $s, cwd: $c, prompt: $p}' |
+    HOME=$h XDG_STATE_HOME=$st PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall"; }
+  out=$(run s1 "why is the widget broken again") || return 1
+  jq -e '.hookSpecificOutput.additionalContext | contains("[personal #7] Fix the widget (worked, reward 0.9): Check the cache first.") and (contains("Unrelated") | not)' \
+    <<<"$out" >/dev/null || { echo "first prompt: $out"; return 1; }
+  [[ -z $(run s1 "and a second prompt in it") && -z $(run s2 "/mcp") && -z $(run s3 "ok") ]] || { echo "recalled twice, or for a command"; return 1; }
+  echo 2020-01-01 >"$st/cradle/agentdb/reviewed"
+  out=$(run s4 "ok")
+  jq -e '.systemMessage | contains("review is due")' <<<"$out" >/dev/null || { echo "no review reminder: $out"; return 1; }
+  [[ -z $(run s5 "ok") ]] || { echo "reminded twice in a day"; return 1; }
+  XDG_STATE_HOME=$st "$home2/.local/bin/agentdb-recall" --reviewed >/dev/null && [[ $(<"$st/cradle/agentdb/reviewed") == "$(date +%F)" ]] ||
+    { echo "--reviewed didn't record today"; return 1; }
+}
+check "agentdb: a session's first prompt brings up its lessons, and the review is offered every 60 days" agentdb_recall
 check "cradle-maintainer: both agentdb databases with a work identity" maintainer_dbs "$home" "agentdb-personal agentdb-work"
 check "cradle-maintainer: only the personal database without one" maintainer_dbs "$home2" "agentdb-personal"
 check "git: org typed Example-Org matches its URL casing" identity "$home" \

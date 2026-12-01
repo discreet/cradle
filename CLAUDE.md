@@ -244,11 +244,19 @@ are listed so they aren't proposed again without a reason.
   its critique (the lesson), so Claude reads the matches with `agentdb_get`
   (found 2026-12-01: until then no lesson had ever been read). Repo agents
   that list their tools need `mcp__agentdb__agentdb_get` too.
-  Possible later step, if Claude skips that too often: Claude Code hooks that
-  recall at `SessionStart` and store at `Stop`. Hooks can't call MCP tools,
-  so they'd run the `agentdb` CLI on the same database (reuse
-  `agentdb-mcp`'s work/personal choice); first check the CLI covers recall
-  and store.
+  Recall is also automatic (asked 2026-12-01): `agentdb-recall`, a
+  `UserPromptSubmit` hook on every machine, searches the session's database
+  (the same choice as `agentdb-mcp`; both in cradle) with the first real
+  prompt through the `agentdb` CLI and adds the three closest lessons in
+  full, similarity 0.3 or more. Storing stays Claude's job: only Claude can
+  write the critique. **The lessons are reviewed every 60 days** (the user's
+  rule, 2026-12-01: they won't remember to ask, so they're prompted): the
+  same hook shows a reminder once a day while it's due, Claude offers to run
+  it, and `cradle-maintainer`'s "Lesson review" sorts every lesson into
+  promote (to a CLAUDE.md, README, skill or agent), remove or keep for the
+  user to decide, then records it with `agentdb-recall --reviewed`.
+  agentdb's skills, causal graph, learning and pattern tools aren't used:
+  they need many repeats of the same task.
   `cradle-maintainer` (`dot_config/claude/agents/`) is the expert on this
   repo: sessions elsewhere hand it every setup change and question. It
   stops before `chezmoi apply`, so the user's OK stays with the main
