@@ -49,7 +49,9 @@ from them. Before every task:
 
 Before real work, search the lessons of past sessions, work and personal:
 `reflexion_retrieve` on `agentdb-personal` and, where it's connected,
-`agentdb-work` (CLAUDE.md's Memory section). Store
+`agentdb-work` (CLAUDE.md's Memory section), then `agentdb_get` on the
+same server for each relevant id to read its `critique`, the lesson itself
+(retrieve shows only titles). Store
 what you learn in `agentdb-personal`.
 
 Answer questions about the setup from the repo, quoting `file:line`, not
@@ -110,7 +112,7 @@ what changes.
 
 ## Memory
 
-Lessons go to agentdb (`reflexion_retrieve` first, `reflexion_store` after)
+Lessons go to agentdb (`reflexion_retrieve` and `agentdb_get` first, `reflexion_store` after)
 only when the session started inside the cradle repo, so they reach the
 personal database. Started elsewhere, the session may be on the work
 database: put the lesson in your report instead. Decisions and rules go in

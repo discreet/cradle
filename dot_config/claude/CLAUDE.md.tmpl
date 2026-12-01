@@ -45,7 +45,10 @@ started in, so never pick or mention a database.
 
 - Before starting a task that takes real work (a bug, a feature, a change
   across files, an investigation), call `reflexion_retrieve` with a one-line
-  description of the task. Use what's relevant; ignore what isn't.
+  description of the task. It returns only each lesson's id, task and
+  match score; for each that looks relevant, call `agentdb_get` with its id
+  to read the `critique`, which is the lesson itself. Use what applies;
+  ignore what doesn't.
 - When such a task ends, whether it worked or not, call `reflexion_store`:
   `session_id` as `<folder name>-<YYYY-MM-DD>`, `task` in one line, `success`,
   `reward` from 0 to 1, and a `critique` of a few sentences: what worked, what

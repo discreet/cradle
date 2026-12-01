@@ -54,7 +54,7 @@ that need it. After each change, put anything worth keeping in one place:
 | Decisions, rules, how to change things | This file and README.md: the only memory every machine gets, through git. Public, so nothing private |
 | Private values that differ per machine (hosts, orgs, paths) | A chezmoi question (`.chezmoi.toml.tmpl`), used through templates |
 | Anything about cradle that can't be public: private notes every machine needs (which hosts or orgs are in use, quirks of the user's accounts), work skills, agents and settings | private-cradle (`~/.config/private-cradle`, the `privateCradleRepo` repo), cloned and backed up by `vault-sync`; notes in its README |
-| Lessons: what worked or failed and what to do next time | agentdb. Work here learns from both databases: before real work, `reflexion_retrieve` on `agentdb` (personal, this folder's) and `agentdb-work` (work sessions' lessons, connected here on machines with a work identity); `cradle-maintainer` has them as `agentdb-personal` and `agentdb-work`. Store in the personal one, and bring nothing private from a work lesson into the repo: restate it in generic words |
+| Lessons: what worked or failed and what to do next time | agentdb. Work here learns from both databases: before real work, `reflexion_retrieve` then `agentdb_get` (for the lesson's text) on `agentdb` (personal, this folder's) and `agentdb-work` (work sessions' lessons, connected here on machines with a work identity); `cradle-maintainer` has them as `agentdb-personal` and `agentdb-work`. Store in the personal one, and bring nothing private from a work lesson into the repo: restate it in generic words |
 | Facts about one machine only, or work in progress on it | Claude Code's own project memory, which stays on that machine |
 
 Don't keep a decision or a rule in Claude Code's memory or agentdb: it would
@@ -240,6 +240,10 @@ are listed so they aren't proposed again without a reason.
   folder. Other sessions still see only their own database. Claude uses it
   because the global instructions (`dot_config/claude/CLAUDE.md.tmpl`) say
   to: `reflexion_retrieve` before real tasks, `reflexion_store` after.
+  `reflexion_retrieve` returns only each lesson's id, task and score, never
+  its critique (the lesson), so Claude reads the matches with `agentdb_get`
+  (found 2026-12-01: until then no lesson had ever been read). Repo agents
+  that list their tools need `mcp__agentdb__agentdb_get` too.
   Possible later step, if Claude skips that too often: Claude Code hooks that
   recall at `SessionStart` and store at `Stop`. Hooks can't call MCP tools,
   so they'd run the `agentdb` CLI on the same database (reuse
