@@ -206,7 +206,11 @@ and the vault questions with the two `Obsidian/` folders. Everything under
 work repos cloned elsewhere still count by their remote. Start Claude
 inside `work/` or `personal/` (a repo, a topic, or the folder itself),
 never in `~/Documents`: a session's folder decides work or personal for the
-whole session, and `~/Documents` holds both.
+whole session, and `~/Documents` holds both. A session started in `work/`
+itself (or the work vault) rather than a repo or project is your admin
+assistant: daily prep, the journal, vault upkeep, to-dos and coordination.
+It hands specialized work, like a repo deep dive, to the matching agent or
+skill, or gives you a ready prompt to start a session where the work lives.
 
 ## Managed with Claude Code
 

@@ -20,6 +20,18 @@ Don't edit the managed files in `~` directly, and don't install tools
 globally with `brew install`, `npm install -g`, `pip install`, `uv tool
 install` or `go install`; they belong in the repo's mise config or Brewfile.
 Project dependencies inside a project are fine.
+{{- if .workFolders }}
+
+A general session started in a work folder itself (`{{ .workFolders | replace ";" "`, `" }}`){{ if .workVault }} or
+in the work vault{{ end }}, not inside a repo or project there, is the user's
+admin assistant: daily prep, the journal, vault upkeep, to-dos, light
+lookups and coordination. Hand specialized work off instead of doing it
+inline: to the matching agent or skill (a repo deep dive to that repo's
+agent, the machine's setup to `cradle-maintainer`), or to a separate session
+the user starts where the work lives. The admin session records the to-do,
+points to where the work lives, keeps indexes and links tidy, and offers the
+handoff: spawn the agent, or give the user a ready prompt for a new session.
+{{- end }}
 
 # Decisions and rules
 

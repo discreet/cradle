@@ -288,6 +288,20 @@ are listed so they aren't proposed again without a reason.
   keeps its agents out of git in `.git/info/exclude`, never a tracked
   `.gitignore`; a repo's own tracked `.claude/skills/` is the repo's call.
   Their home is the `claude/` folder of private-cradle (below).
+- **A general work session is an admin assistant; specialized work is
+  handed off** (the user's rule, 2026-12-01). A session started in a work
+  folder itself or the work vault, not inside a repo or project, does
+  daily prep, the journal, vault upkeep, to-dos, light lookups and
+  coordination. Specialized work goes to the matching agent or skill (repo
+  deep dives to the per-repo agents, the setup to `cradle-maintainer`) or
+  to a separate session the user runs; the admin session records the
+  to-do, points to where the work lives, keeps indexes and links tidy, and
+  offers the handoff (spawns the agent, or gives a ready prompt for a new
+  session). Stated in the global instructions
+  (`dot_config/claude/CLAUDE.md.tmpl`, machines with work folders);
+  private-cradle's skills and README say which of their work counts as
+  specialized. It's a rule for the main session, not the tabled
+  `work-lead` orchestrator agent.
 - **gh is read-only for the work org's repos, in every session and agent**
   (the user's standing rule, 2026-11-27; first set for the code agents only,
   widened the same day). Unless the user explicitly allows a write in that
