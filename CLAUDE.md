@@ -368,7 +368,12 @@ are listed so they aren't proposed again without a reason.
   linking them. Projects and initiatives
   are one note each in `Projects/` (`type: project`, `status` idea · active
   · paused · done, `owner`, `priority` high · medium · low, `target`,
-  `related`), listed by `Projects/Projects.base`. cradle's templates
+  `related`), listed by `Projects/Projects.base` (it filters on
+  `type: project`, so subfolders are fine). A project with supporting
+  notes gets a folder, `Projects/<Project>/<Project>.md` as the main
+  note, its plans and references beside it with their own type plus
+  `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once
+  they become project work, linked from the repo review. cradle's templates
   (`Daily`, `Repo Review`, `Project`) carry these properties; the Bases and
   hub notes are the vault's own, not managed here. The `journal` skill
   summarises the day's work Claude Code sessions and git commits (personal

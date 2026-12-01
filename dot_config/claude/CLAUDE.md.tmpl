@@ -129,7 +129,16 @@ are kept out only by this rule.
 - A project or initiative gets one note in `Projects/`, from
   `Templates/Project.md`: `type: project`, `status` (idea, active, paused,
   done), `owner`, `priority` (high, medium, low), `target` (a date) and
-  `related` (wikilinks). `Projects/Projects.base` lists them.
+  `related` (wikilinks). A project with supporting notes (plans,
+  findings, references) gets its own folder: the main note is
+  `Projects/<Project>/<Project>.md` (`type: project`), and the supporting
+  notes beside it keep their own type (`plan`, `reference` and so on) and
+  add `project: "[[<Project>]]"`. A project with no supporting notes stays
+  a single note in `Projects/`. Work that began in a repo deep dive moves
+  into the project folder once it becomes project work (a migration plan
+  and its findings leave `Engineering/Repos/<repo>/`), and the repo review
+  keeps a link to them. `Projects/Projects.base` lists notes with
+  `type: project`, subfolders included.
 - The `journal` skill writes the day's work Claude Code sessions and git
   commits into the work vault's daily note; a LaunchAgent runs it every
   evening at 18:00.

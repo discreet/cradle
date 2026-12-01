@@ -537,7 +537,12 @@ or MCP server:
   `Templates/Project.md` (`status` idea, active, paused or done, `owner`,
   `priority` high, medium or low, `target` date, `related` links; sections
   Goal, Why, Scope, Plan, Open questions, Log), listed by
-  `Projects/Projects.base`, which lives in the vault.
+  `Projects/Projects.base`, which lives in the vault. A project with
+  supporting notes gets its own folder, `Projects/<Project>/`, with
+  `<Project>.md` as the main note and its plans and references beside it
+  (their own `type`, plus `project: "[[<Project>]]"`). Plans and findings
+  that started in a repo deep dive move there once they become project
+  work, and the repo review links to them.
 - Daily notes are configured from `obsidian/` in this repo: today's is
   `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (`type` and
   `date` properties and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).
