@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prints what happened at work on a day, for the journal skill: each work
 # Claude Code session (its folder, the user's prompts and Claude's replies,
-# shortened) and the user's commits in the work git repos under the home
-# folder. is-work decides what's work; personal activity is left out.
+# shortened), every Notion write Claude called in a work session or its
+# subagents (time, tool, command, page and whether it was made), and the
+# user's commits in the work git repos under the home folder. is-work decides what's work; personal activity is left out.
 # Usage: journal-data [YYYY-MM-DD]  (default: today). Exits 2, after
 # is-work's message, when macOS denies access to a work folder, and 1 when jq
 # is missing or fails, so a broken run isn't mistaken for a quiet day.
@@ -47,6 +48,45 @@ while IFS= read -r f; do
   echo "## ${cwd/#$HOME/\~}"
   cut -f2- <<<"$lines"
 done < <(find "$projects" -name '*.jsonl' -not -path '*/subagents/*' -newermt "$day 00:00:00" 2>/dev/null)
+
+# Notion writes: every call to a Notion tool that creates, updates, moves,
+# deletes, duplicates or restores, in a work session or one of its
+# subagents (where the projects and recruiting agents write), with its
+# result: made, or not made (refused or failed) and why.
+echo
+echo "# Notion writes on $day"
+writes=()
+while IFS= read -r f; do
+  [[ -r $f ]] || continue
+  lines=$(jq -rRs --arg s "$start" --arg e "$end" --arg skip "$skip" '
+    [split("\n")[] | fromjson? | objects] as $all |
+    ($all | map(select(.type? == "user") | .message.content? | arrays | .[] |
+      select(.type? == "tool_result") |
+      {key: .tool_use_id, value: (if .is_error == true then
+        "not made: " + ((.content | if type == "string" then . else ([.[]?.text? // empty] | join(" ")) end)
+          | gsub("\\s+"; " ") | .[:120])
+      else "made" end)}) | from_entries) as $res |
+    $all[] | select(.type? == "assistant" and .timestamp? and .timestamp >= $s
+      and .timestamp < $e and .cwd != $skip) |
+    .cwd as $c | .timestamp as $t |
+    .message.content[]? |
+    select(.type? == "tool_use" and (.name | type) == "string" and (.name |
+      test("^mcp__(plugin_Notion_notion|claude_ai_Notion)__notion-(create|update|move|delete|duplicate|restore)"))) |
+    "\($c)\t\($t | sub("\\.[0-9]+Z$"; "Z") | fromdate | strflocaltime("%H:%M")) \(.name | sub("^.*__"; "")) \(.input.command? // "-") \(.input as $i | if ($i.page_id? | type) == "string" then $i.page_id
+      elif ($i.parent? | type) == "object" then "under " + ($i.parent | .page_id // .data_source_id // .database_id // "?" | tostring)
+      else $i.page_or_database_ids? // $i.new_parent? // "-" | tostring | .[:80] end): \($res[.id] // "no result recorded")"
+  ' "$f") || { echo "journal-data: jq failed on $f" >&2; exit 1; }
+  [[ -n $lines ]] || continue
+  while IFS=$'\t' read -r cwd line; do
+    "$is_work" "$cwd" || { (($? == 2)) && exit 2; continue; }
+    writes+=("$line (${cwd/#$HOME/\~})")
+  done <<<"$lines"
+done < <(find "$projects" -name '*.jsonl' -newermt "$day 00:00:00" 2>/dev/null)
+if ((${#writes[@]})); then
+  printf -- '- %s\n' "${writes[@]}" | sort
+else
+  echo "None."
+fi
 
 echo
 echo "# Commits on $day"

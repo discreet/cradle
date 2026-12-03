@@ -66,8 +66,11 @@ or remove their text. It looks like this:
 1. **Day:** today, unless the user names a date. Use `YYYY-MM-DD`.
 2. **Terminal:** run `journal-data <day>`. It prints each work Claude Code
    session of that day (folder, the user's prompts and Claude's replies,
-   shortened) and the user's commits in work git repos. Personal sessions
-   and repos are left out on purpose; never add them.
+   shortened), the Notion write calls in them (`# Notion writes`), and the
+   user's commits in work git repos. Personal sessions
+   and repos are left out on purpose; never add them. The Notion writes
+   are for a section that lists them, if private-cradle's steps add one;
+   Terminal doesn't repeat them.
 3. **Slack**, only if Slack tools are available, under either name: the
    claude.ai connector's `mcp__claude_ai_Slack__*` or the Slack plugin's
    `mcp__plugin_slack_slack__*` (same tools after the prefix; a session has

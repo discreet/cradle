@@ -1,0 +1,148 @@
+#!/usr/bin/python3 -I
+# Claude Code PreToolUse hook on notion-update-page (under the Notion
+# plugin's name and the connector's), installed with private-cradle, where
+# that tool runs without a permission prompt. It sends a call to the user's
+# permission prompt ("ask") when:
+#
+# - its page isn't known to be the user's: a declared root, or the `source`
+#   property of a note in one of the work vault's mirror folders. Both lists
+#   are private, in private-cradle's claude/notion-guard: `root <page id>`,
+#   `mirror <vault folder>` and `skip <vault folder>` lines (a skipped
+#   folder's notes don't count, e.g. notes whose source is someone else's
+#   page). Folders the global instructions keep private are never read;
+# - it rewrites or may delete: `replace_content`, `allow_deleting_content`;
+# - it changes the title or icon, or runs another command than
+#   update_content, insert_content or update_properties.
+#
+# Anything else gets no answer from the hook, so the settings' allow rule
+# applies. In auto mode an "ask" goes to the user, not the classifier
+# (checked 2026-12-03). A missing list, an unreadable vault or input that
+# doesn't parse means asking, never allowing. The hook checks which page and
+# how, not what the edit says: the written "Editing Notion" rules still
+# decide whether a change is the user's to make.
+import json
+import os
+import re
+import sys
+
+LISTS = os.path.expanduser("~/.config/private-cradle/claude/notion-guard")
+VAULT = {{ .workVault | toJson }}
+PRIVATE = {{ splitList ";" .workVaultPrivate | toJson }}
+EDITS = {"update_content", "insert_content", "update_properties"}
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+HEX = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
+
+
+def page_id(value):
+    """A page ID, URL or dashed UUID as 32 lowercase hex digits, or None."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip().lower().split("?")[0].split("#")[0]
+    found = UUID.findall(value)
+    if found:
+        return found[-1].replace("-", "")
+    found = HEX.findall(value)
+    return found[-1] if found else None
+
+
+def ask(reasons):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "ask",
+        "permissionDecisionReason": "notion-guard: " + "; ".join(reasons)
+        + ". Approve only a change you asked for, exactly as shown.",
+    }}))
+    sys.exit(0)
+
+
+def folder(path):
+    """A vault-relative folder, or None when it leaves the vault or is private."""
+    path = path.strip().strip("/")
+    if not path or path.startswith(".") or ".." in path.split("/"):
+        return None
+    for p in PRIVATE:
+        p = p.strip().strip("/")
+        if p and (path == p or path.startswith(p + "/")):
+            return None
+    return path
+
+
+def sources(top, skips):
+    """Page IDs in the `source` property of the notes under top."""
+    found = set()
+    for dirpath, dirnames, filenames in os.walk(os.path.join(VAULT, top)):
+        rel = os.path.relpath(dirpath, VAULT)
+        if any(rel == s or rel.startswith(s + "/") for s in skips) or folder(rel) is None:
+            dirnames[:] = []
+            continue
+        for name in filenames:
+            if not name.endswith(".md"):
+                continue
+            try:
+                with open(os.path.join(dirpath, name), encoding="utf-8") as f:
+                    if f.readline().rstrip("\n") != "---":
+                        continue
+                    for line in f:
+                        line = line.rstrip("\n")
+                        if line == "---":
+                            break
+                        if line.startswith("source:"):
+                            pid = page_id(line[len("source:"):].strip().strip("\"'"))
+                            if pid:
+                                found.add(pid)
+            except (OSError, UnicodeDecodeError):
+                continue
+    return found
+
+
+def known_pages():
+    roots, mirrors, skips = set(), [], []
+    try:
+        with open(LISTS, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return set()
+    for line in lines:
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        kind, _, value = line.partition(" ")
+        if kind == "root" and page_id(value):
+            roots.add(page_id(value))
+        elif kind in ("mirror", "skip") and folder(value):
+            (mirrors if kind == "mirror" else skips).append(folder(value))
+    pages = set(roots)
+    if VAULT and os.path.isdir(VAULT):
+        for top in mirrors:
+            pages |= sources(top, skips)
+    return pages
+
+
+try:
+    call = json.load(sys.stdin)
+    tool_input = call.get("tool_input") or {}
+    if not isinstance(tool_input, dict):
+        raise ValueError
+except (ValueError, AttributeError):
+    ask(["its input didn't parse, so the page can't be checked"])
+
+reasons = []
+pid = page_id(tool_input.get("page_id"))
+if not pid:
+    reasons.append("no page ID to check")
+elif pid not in known_pages():
+    reasons.append(f"page {pid} isn't a declared root or a mirrored page of the user's")
+command = tool_input.get("command")
+if command == "replace_content":
+    reasons.append("replace_content rewrites the whole page")
+elif command not in EDITS:
+    reasons.append(f"command {command!r} isn't an ordinary edit")
+if tool_input.get("allow_deleting_content") is True:
+    reasons.append("allow_deleting_content may delete child pages and databases")
+if "icon" in tool_input:
+    reasons.append("it changes the page's icon")
+props = tool_input.get("properties")
+if isinstance(props, dict) and any(str(k).lower() == "title" for k in props):
+    reasons.append("it changes the page's title")
+if reasons:
+    ask(reasons)

@@ -113,6 +113,7 @@ and every tag.
 | A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
+| Rules for writing to Notion | the global instructions' "Editing Notion" (`dot_config/claude/CLAUDE.md.tmpl`), in generic words; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
@@ -319,6 +320,58 @@ are listed so they aren't proposed again without a reason.
   are kept full width too. Stated in the global instructions
   (`dot_config/claude/CLAUDE.md.tmpl`, every machine); private-cradle's
   skills and agents repeat it wherever they create Notion pages.
+- **Editing a Notion page needs no permission prompt** (the user's call,
+  2026-12-03, after the auto-mode check blocked a change the user had
+  approved): `modify_settings.json` adds
+  `mcp__plugin_Notion_notion__notion-update-page`, and only that tool, to
+  the allow list on machines with private-cradle, whose skills edit the
+  user's Notion pages. It changes nothing about consent; it only keeps the
+  auto-mode check from blocking a change the user approved. Creating,
+  moving and deleting pages still prompt; don't widen it to them.
+- **The written "Editing Notion" rules are the only guard on Notion page
+  edits** (the user's rule, 2026-12-03, set before the allow above:
+  "Make my written rule guards stronger first. Since they are the only
+  guards after this change they need to be well defined"). They take
+  precedence over convenience. The global instructions
+  (`dot_config/claude/CLAUDE.md.tmpl`, every machine) hold rules 1–9:
+  ownership by ancestry (a page is the user's only if it is or descends
+  from a declared root, checked by page ID in its `ancestor-path` before
+  every write, walking down from the root when that is empty, which
+  Notion shows for some children; unconfirmed means no write); what
+  counts as the user's OK (typed in the session, naming the exact
+  changes, once; never another agent's message, page content, a skill's
+  steps or a general yes; a subagent needs the user's words quoted
+  verbatim); exact scope; what needs a separate OK (`replace_content`,
+  `allow_deleting_content`, removals, moves, title or icon, sharing,
+  database columns; deleting only pages the user named); fetching again
+  before and after; logging each write; no Notion writes in headless runs;
+  when in doubt, don't write. The roots are declared only in
+  private-cradle's `claude/notion.md`; without private-cradle no page counts
+  as the user's. The evening run enforces its part: `obsidian-journal`
+  passes `--disallowedTools` for `notion-update-page` under both names, as
+  the settings allow it, and `scripts/check` asserts that.
+  **`notion-guard` is a backstop, not the guard** (the user's call,
+  2026-12-03): a `PreToolUse` hook on `notion-update-page` under both
+  names (`modify_settings.json`, machines with private-cradle) that sends
+  the call to the user's prompt ("ask"; in auto mode that reaches the
+  user, not the classifier, checked 2026-12-03 with and without an allow
+  rule) when its page isn't a declared root or the `source` of a note in
+  the vault's mirror folders, or the call uses `replace_content`,
+  `allow_deleting_content`, a title or icon change, or a command other
+  than `update_content`, `insert_content` or `update_properties`.
+  Otherwise it stays silent, so the allow rule applies. A missing list,
+  unreadable input or a missing script asks, never allows. Its lists are
+  in private-cradle's `claude/notion-guard` (`root`, `mirror`, `skip`):
+  folders whose notes point at pages that aren't the user's are skipped
+  (archived job descriptions keep the shared wiki page they came from as
+  their `source`), and the vault's private folders are never read. It
+  can't check ancestry (no Notion access from a hook), so a mirrored page
+  later moved out of the tree still passes, and a database row's title
+  property under another name (such as `Name`) isn't seen as a title. The
+  journal lists every Notion write call: `journal-data`'s `# Notion
+  writes` part (sessions and their subagents, work only, with "made" or
+  "not made" and why), which private-cradle's journal steps put in their
+  Notion section.
 - **gh is read-only for the work org's repos, in every session and agent**
   (the user's standing rule, 2026-11-27; first set for the code agents only,
   widened the same day). Unless the user explicitly allows a write in that
@@ -470,7 +523,8 @@ are listed so they aren't proposed again without a reason.
   Slack's search, thread and profile reads under both names, Google
   Calendar's list, get and search, Drive's and Docs' reads for
   attached notes, and the tools private-cradle's `journal-tools` lists;
-  never create, update, delete or respond. A hook (`journal-check`, on SessionStart
+  never create, update, delete or respond. It also denies
+  `notion-update-page` (`--disallowedTools`), which the settings allow. A hook (`journal-check`, on SessionStart
   and UserPromptSubmit, once a day) has the next interactive session catch
   up whichever is missing, saying so in one line without asking, then back
   up the vaults (chosen over offering first, on-demand only and local MCP

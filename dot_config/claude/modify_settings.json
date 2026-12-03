@@ -58,6 +58,17 @@
 {{- if .workVault -}}
 {{-   $extraAllow = concat $extraAllow (list "Bash(daily-archive)" "Bash(daily-archive --path *)") -}}
 {{- end -}}
+{{- /*
+  With private-cradle (its projects and recruiting skills edit the user's own
+  Notion pages): editing a Notion page runs without a prompt, so auto mode
+  doesn't block a change the user already approved. The global "Editing
+  Notion" rules guard it, and notion-guard (below) prompts for pages it
+  can't place and risky edits. Only update-page: creating, moving and
+  deleting still prompt.
+*/ -}}
+{{- if .privateCradleRepo -}}
+{{-   $extraAllow = append $extraAllow "mcp__plugin_Notion_notion__notion-update-page" -}}
+{{- end -}}
 {{- if $extraAllow -}}
 {{-   $allow := list -}}
 {{-   if hasKey $live "permissions" -}}
@@ -95,6 +106,19 @@
 {{- if .privateCradleRepo -}}
 {{-   $guard := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)'; then echo "gh is blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2; fi` (joinPath .chezmoi.homeDir ".local/bin/gh-read-only") -}}
 {{-   $_ := set $hooks "PreToolUse" (list (dict "matcher" "Bash" "hooks" (list (dict "type" "command" "command" $guard)))) -}}
+{{- end -}}
+{{- /*
+  With private-cradle, where editing a Notion page runs without a prompt
+  (above): every notion-update-page call, under the plugin's name or the
+  connector's, goes through notion-guard, which sends it to the user's
+  prompt when the page isn't known to be theirs or the edit rewrites,
+  deletes, renames or changes the icon. If the script is missing or fails,
+  every call asks.
+*/ -}}
+{{- if .privateCradleRepo -}}
+{{-   $notion := printf `h=%s; in=$(cat); if [ -x "$h" ]; then out=$(printf '%%s' "$in" | "$h") && { printf '%%s' "$out"; exit 0; }; fi; printf '%%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"notion-guard is missing or failed, so this Notion edit needs your OK; chezmoi apply restores it"}}'` (joinPath .chezmoi.homeDir ".local/bin/notion-guard") -}}
+{{-   $entry := dict "matcher" "mcp__plugin_Notion_notion__notion-update-page|mcp__claude_ai_Notion__notion-update-page" "hooks" (list (dict "type" "command" "command" $notion)) -}}
+{{-   $_ := set $hooks "PreToolUse" (append (get $hooks "PreToolUse" | default list) $entry) -}}
 {{- end -}}
 {{- $_ := set $managed "hooks" $hooks -}}
 {{- mergeOverwrite $live $managed | toPrettyJson "  " }}
