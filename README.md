@@ -401,7 +401,7 @@ the `superlogical` MCP server.
 |---|---|
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
-| `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, the vault's templates (daily note, meeting, repo review, project) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
+| `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, the vault's templates (daily note, meeting, repo review, project, research) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
 | `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl` | The work vault's journal (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, from the vault's git history, so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
@@ -492,7 +492,7 @@ know:
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
-| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. The evening journal may only read it (search, fetch and data-source queries, under the plugin's name or the connector's), to bring the mirrors up to date. Every page Claude creates there is full width (`full_width: true`), as the global instructions say. With private-cradle, editing a page (`notion-update-page`) is allowed without a prompt so auto mode doesn't block a change you approved; creating, moving or deleting pages still prompts. That makes the global instructions' "Editing Notion" rules the only guard on page edits: only pages under a root you declared in private-cradle (checked by page ID before every write), only changes you approved in the session, exactly and once, each logged; `notion-guard` (see Claude Code) brings the prompt back for pages it can't place and risky edits. The evening journal denies `notion-update-page` outright, and lists the day's Notion write calls. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
+| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, initiative research docs, and deep dives as child pages of the project or research doc they inform. Reading mirrors them; creating or changing them in Notion first needs write. The evening journal may only read it (search, fetch and data-source queries, under the plugin's name or the connector's), to bring the mirrors up to date. Every page Claude creates there is full width (`full_width: true`), as the global instructions say. With private-cradle, editing a page (`notion-update-page`) is allowed without a prompt so auto mode doesn't block a change you approved; creating, moving or deleting pages still prompts. That makes the global instructions' "Editing Notion" rules the only guard on page edits: only pages under a root you declared in private-cradle (checked by page ID before every write), only changes you approved in the session, exactly and once, each logged; `notion-guard` (see Claude Code) brings the prompt back for pages it can't place and risky edits. The evening journal denies `notion-update-page` outright, and lists the day's Notion write calls. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
 
 ## Obsidian
 
@@ -527,7 +527,7 @@ or MCP server:
   vaults' backup commits out.
 - **The work vault** is structured and automated, as below.
 - **Note types:** every note has a `type` property (`daily`, `hub`,
-  `repo-review`, `reference`, `plan`, `project`, or one a skill sets), and Bases filter
+  `repo-review`, `reference`, `plan`, `project`, `research`, or one a skill sets), and Bases filter
   on it; tags are only for topics like `aws` or `terraform`. Hub notes tie
   areas together: `Home.md` at the root, `Engineering/Engineering.md` (with
   a Repos base) and `<Area>/<Area>.md` for other areas. Claude's global
@@ -547,9 +547,10 @@ or MCP server:
   the source of truth, as a child page of that project's page (topics
   under it), and the vault copy is a one-way mirror with `source`,
   `synced`, `project: "[[<Project>]]"` and the top callout; changes go to
-  Notion first. One that feeds several projects gets its own initiative
-  (e.g. "<repo> decoupling"), which those projects link to; one with no
-  project yet stays vault-only until there is one.
+  Notion first. One whose scope spawns several initiatives is initiative
+  research (below) and lives under its research doc (its notes get
+  `research: "[[<Doc>]]"` instead of `project`); one with no project yet
+  stays vault-only until there is one.
 - **Projects and initiatives** live in Notion, the source of truth (the
   team's Projects page and its initiatives database); the vault's notes
   are one-way mirrors, like the hiring pages. A new project is created in
@@ -567,6 +568,20 @@ or MCP server:
   (their own `type`, plus `project: "[[<Project>]]"`). Plans and findings
   that started in a repo deep dive move there once they become project
   work, and the repo review links to them.
+- **Initiative research** is the intake for larger ideas: a research
+  database beside the initiatives database, one doc per research
+  write-up, proposal or deep dive whose scope spawns several initiatives
+  (scope for a single project stays under that project). A doc goes
+  Draft → In review (reviewers, a review-by date) → Accepted → Broken out,
+  or Parked or Declined with the reason; its sections are Context,
+  Findings, Options, Recommendation, Proposed initiatives (one line and a
+  one-sentence scope each), Open questions and Decision log. Breaking out
+  an accepted doc makes each proposed initiative a row (status Idea)
+  related back to the doc, once you OK the exact list of rows. The vault
+  mirrors each doc one way in `Projects/Initiative Research/`, from
+  `Templates/Research.md` (`type: research`, `status`, `kind`, `owner`,
+  `reviewers`, `review_by`, `initiatives`, `source`, `synced`); a project
+  note broken out of one gets `spawned_from: "[[<Doc>]]"`.
 - **Mirrors catch up every evening:** the evening journal's work steps
   (private-cradle) bring the vault's Notion mirrors up to date, reading
   Notion only, and list what changed in the daily note. A mirror note you

@@ -223,8 +223,8 @@ are kept out only by this rule.
   templates are managed from the cradle repo's `obsidian/` folder; change
   them there, not in the vault.
 - Every work vault note has a `type` property naming its kind: `daily`,
-  `hub`, `repo-review`, `reference`, `plan`, `project`, or the type a
-  skill sets. Bases
+  `hub`, `repo-review`, `reference`, `plan`, `project`, `research`, or the
+  type a skill sets. Bases
   filter on it. Tags are for topics only (e.g. `aws`, `terraform`), never
   the folder or the note's type.
 - Hub notes (`type: hub`) tie the vault together: `Home.md` at its root,
@@ -233,16 +233,17 @@ are kept out only by this rule.
 - A deep dive into a code repo belongs to the project it informs. It
   lives in Notion, the source of truth, as a child page of that project's
   page in the initiatives database, with its topic pages under it. A deep
-  dive that feeds several projects gets its own initiative (e.g. "<repo>
-  decoupling") holding the review and its topics, and the related projects
-  link to it. One with no project yet stays vault-only until one exists.
+  dive whose scope spawns several initiatives is initiative research
+  instead (below): it lives under its research doc, and the initiatives
+  broken out of it relate back to that doc. One with no project yet stays
+  vault-only until one exists.
   The work vault keeps a copy in that repo's own folder,
   `Engineering/Repos/<repo>/`, one folder per repo, so the Repos base still
   finds it: `<repo> Review.md` from `Templates/Repo Review.md` (properties
   `type: repo-review`, `repo` as `org/name`, `commit`, `reviewed`,
   `local_path`, and once it's in Notion `source` (its Notion page),
-  `synced` and `project: "[[<Project>]]"`, with the top callout saying it
-  mirrors Notion). Like the project notes, that copy is a one-way mirror:
+  `synced` and `project: "[[<Project>]]"`, or `research: "[[<Doc>]]"`
+  under a research doc, with the top callout saying it mirrors Notion). Like the project notes, that copy is a one-way mirror:
   changes go to Notion first, never from the vault back. Its follow-up
   notes, such as a migration plan, go in the same folder with `type: plan`
   (or another fitting type) and the same `repo`. A large review splits its
@@ -273,6 +274,22 @@ are kept out only by this rule.
   and its findings leave `Engineering/Repos/<repo>/`), and the repo review
   keeps a link to them. `Projects/Projects.base` lists notes with
   `type: project`, subfolders included.
+- Larger ideas start as initiative research: an initiative research
+  database beside the initiatives database holds one doc per research
+  write-up, proposal or deep dive whose scope spawns several initiatives.
+  A doc goes Draft, In review (with reviewers and a review-by date),
+  Accepted, then Broken out, or Parked or Declined with the reason; its
+  body is Context, Findings, Options, Recommendation, Proposed initiatives
+  (one line and a one-sentence scope each), Open questions and a Decision
+  log. Breaking out an accepted doc turns each proposed initiative into an
+  initiatives row (status Idea) related back to the doc, after the user
+  OKs the exact list of rows, and then the doc is Broken out. Scope that
+  informs a single project isn't research: it stays under that project.
+  The vault mirrors each doc one way, like the project notes, in
+  `Projects/Initiative Research/<Doc>.md` from `Templates/Research.md`
+  (`type: research`, `status`, `kind`, `owner`, `reviewers`, `review_by`,
+  `initiatives` as wikilinks, `source`, `synced`), and a project note
+  broken out of one has `spawned_from: "[[<Doc>]]"`.
 - The `journal` skill writes the day's work Claude Code sessions and git
   commits into the work vault's daily note; a LaunchAgent runs it every
   evening at 18:00.

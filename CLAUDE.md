@@ -464,7 +464,7 @@ are listed so they aren't proposed again without a reason.
   Obsidian section. **Note conventions** (the user's rules, 2026-12-01,
   also in the global instructions' Obsidian section): every note has a
   `type` property naming its kind (`daily`, `hub`, `repo-review`,
-  `reference`, `plan`, `project`, plus the types private-cradle's skills set), and Bases filter
+  `reference`, `plan`, `project`, `research`, plus the types private-cradle's skills set), and Bases filter
   on it; tags are for topics only (`aws`, `terraform`), never the folder or
   the type. Hub notes: `Home.md` at the root, `Engineering/Engineering.md`
   with a Repos base, and `<Area>/<Area>.md` for other areas. A repo deep
@@ -477,10 +477,11 @@ are listed so they aren't proposed again without a reason.
   linking them. **A repo deep dive belongs to the project it informs**
   (the user's rule, 2026-12-03): it lives in Notion, the source of truth,
   as a child page of that project's page in the initiatives database, with
-  its topic pages under it; a deep dive feeding several projects gets its
-  own initiative (e.g. "<repo> decoupling") holding the review and topics,
-  which the related projects link to; one with no project yet stays
-  vault-only until one exists. The vault copy stays in
+  its topic pages under it; one with no project yet stays vault-only
+  until one exists. A deep dive whose scope spawns several initiatives is
+  initiative research (below), replacing the earlier "own initiative"
+  (e.g. "<repo> decoupling") and hub-page patterns; its vault notes get
+  `research: "[[<Doc>]]"` instead of `project`. The vault copy stays in
   `Engineering/Repos/<repo>/` (so the Repos base works) as a one-way
   mirror: `source`, `synced`, `project: "[[<Project>]]"` and the top
   "mirrors Notion" callout, changes to Notion first. **Projects and initiatives live in Notion, the source of
@@ -507,8 +508,26 @@ are listed so they aren't proposed again without a reason.
   notes gets a folder, `Projects/<Project>/<Project>.md` as the main
   note, its plans and references beside it with their own type plus
   `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once
-  they become project work, linked from the repo review. cradle's templates
-  (`Daily`, `Repo Review`, `Project`) carry these properties; the Bases and
+  they become project work, linked from the repo review. **Larger ideas
+  start as initiative research** (the user's rule, 2026-12-03, "a place
+  where those research docs can live, be reviewed, etc and then be broken
+  out into initiatives"): an initiative research database beside the
+  initiatives database, one doc per research write-up, proposal or deep
+  dive whose scope spawns several initiatives. Status Draft → In review
+  (reviewers, review-by date) → Accepted → Broken out, or Parked or
+  Declined with the reason; sections Context, Findings, Options,
+  Recommendation, Proposed initiatives (one line and a one-sentence scope
+  each), Open questions, Decision log. Breaking out makes each proposed
+  initiative a row (status Idea) related back to the doc ("Spawned from"
+  on the row), after the user OKs the exact list. A deep dive for a single
+  project stays under that project (the user's call: research is only for
+  scopes that spawn several). Mirrored one way to
+  `Projects/Initiative Research/<Doc>.md` (`type: research`, `status`,
+  `kind`, `owner`, `reviewers`, `review_by`, `initiatives`, `source`,
+  `synced`); a broken-out project note has `spawned_from: "[[<Doc>]]"`.
+  The database, its properties and the skill's steps are private-cradle's.
+  cradle's templates
+  (`Daily`, `Repo Review`, `Project`, `Research`) carry these properties; the Bases and
   hub notes are the vault's own, not managed here. The `journal` skill
   summarises the day's work Claude Code sessions and git commits (personal
   ones are left out) into a
