@@ -411,11 +411,19 @@ are listed so they aren't proposed again without a reason.
   split out beside it as `<repo> <Topic>.md` (`type: reference`, `repo`,
   `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and the review
   keeps Start here, the key decisions, the roadmap and a `## Topics` list
-  linking them. Projects and initiatives
-  are one note each in `Projects/` (`type: project`, `status` idea · active
+  linking them. **Projects and initiatives live in Notion, the source of
+  truth; the vault mirrors them** (the user's rule, 2026-12-03): the
+  team's Projects page and its initiatives database hold them, and the
+  vault's notes are one-way mirrors like the hiring pages. A new project
+  is created in Notion first (with the user's OK, as for any edit there),
+  then mirrored; changes go to Notion first, never from the vault back.
+  They are one note each in `Projects/` (`type: project`, `status` idea · active
   · paused · done, `owner`, `priority` high · medium · low, `target`,
-  `related`), listed by `Projects/Projects.base` (it filters on
-  `type: project`, so subfolders are fine). A project with supporting
+  `related`, plus `source`, the Notion page, and `synced`, and a top
+  callout saying it mirrors Notion), listed by `Projects/Projects.base` (it filters on
+  `type: project`, so subfolders are fine). Links to vault-only notes
+  (repo reviews) stay wikilinks in the vault and are plain text in
+  Notion. A project with supporting
   notes gets a folder, `Projects/<Project>/<Project>.md` as the main
   note, its plans and references beside it with their own type plus
   `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once

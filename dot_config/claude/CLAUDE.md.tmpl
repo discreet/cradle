@@ -151,10 +151,19 @@ are kept out only by this rule.
   and `part_of: "[[<repo> Review]]"`; the review keeps Start here, the key
   decisions and the roadmap, plus a `## Topics` list linking them. This
   holds for repo agents writing such notes too.
-- A project or initiative gets one note in `Projects/`, from
-  `Templates/Project.md`: `type: project`, `status` (idea, active, paused,
-  done), `owner`, `priority` (high, medium, low), `target` (a date) and
-  `related` (wikilinks). A project with supporting notes (plans,
+- The team's projects and initiatives live in Notion, the source of truth
+  (a Projects page with an initiatives database). The work vault's
+  `Projects/` notes are one-way mirrors of them, Notion to vault: a new
+  project is created in Notion first (with the user's OK, like any Notion
+  edit), then mirrored, and a change to a project goes to Notion first,
+  never from the vault back. Each project gets one note in `Projects/`,
+  from `Templates/Project.md`: `type: project`, `status` (idea, active,
+  paused, done), `owner`, `priority` (high, medium, low), `target` (a
+  date), `related` (wikilinks), `source` (its Notion page) and `synced`
+  (when it was last mirrored), and a callout at the top saying it mirrors
+  Notion and that changes go to Notion first. Links to vault-only
+  material (repo reviews and the like) stay wikilinks in the vault and
+  are plain text in Notion. A project with supporting notes (plans,
   findings, references) gets its own folder: the main note is
   `Projects/<Project>/<Project>.md` (`type: project`), and the supporting
   notes beside it keep their own type (`plan`, `reference` and so on) and

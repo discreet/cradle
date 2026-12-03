@@ -488,6 +488,7 @@ know:
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
+| Notion | read, and write with your OK | The work vault's `Projects/` notes, mirrored from the team's projects in Notion (the source of truth). Reading mirrors them; creating or changing a project in Notion first needs write. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
 
 ## Obsidian
 
@@ -538,11 +539,17 @@ or MCP server:
   `repo`, `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and keeps
   Start here, the key decisions, the roadmap and a `## Topics` list linking
   them.
-- **Projects and initiatives:** one note each in `Projects/`, from
-  `Templates/Project.md` (`status` idea, active, paused or done, `owner`,
-  `priority` high, medium or low, `target` date, `related` links; sections
-  Goal, Why, Scope, Plan, Open questions, Log), listed by
-  `Projects/Projects.base`, which lives in the vault. A project with
+- **Projects and initiatives** live in Notion, the source of truth (the
+  team's Projects page and its initiatives database); the vault's notes
+  are one-way mirrors, like the hiring pages. A new project is created in
+  Notion first, then mirrored, and changes go to Notion first. Each is one
+  note in `Projects/`, from `Templates/Project.md` (`status` idea, active,
+  paused or done, `owner`, `priority` high, medium or low, `target` date,
+  `related` links, `source` its Notion page, `synced` when last mirrored;
+  a callout at the top saying it mirrors Notion; sections Goal, Why,
+  Scope, Plan, Open questions, Log), listed by `Projects/Projects.base`,
+  which lives in the vault. Links to vault-only notes such as repo reviews
+  stay wikilinks in the vault and are plain text in Notion. A project with
   supporting notes gets its own folder, `Projects/<Project>/`, with
   `<Project>.md` as the main note and its plans and references beside it
   (their own `type`, plus `project: "[[<Project>]]"`). Plans and findings
