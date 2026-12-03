@@ -403,6 +403,7 @@ the `superlogical` MCP server.
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
 | `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, the vault's templates (daily note, meeting, repo review, project) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
 | `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl` | The work vault's journal (see Obsidian); installed only when a work vault is set |
+| `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, from the vault's git history, so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_mcp-auth-check`, `private_Library/LaunchAgents/local.mcp-auth-check.plist.tmpl` | At login and every two hours, posts a macOS notification when an MCP server that signs in (Superlogical's) needs `/mcp` again; once a day while it stays signed out, never just for being offline. Log: `~/Library/Logs/mcp-auth-check.log` |
 | `dot_local/bin/executable_daily-archive.tmpl`, `private_Library/LaunchAgents/local.daily-archive.plist.tmpl` | Moves the work vault's past daily notes into month and week folders every morning (see Obsidian); installed only when a work vault is set |
@@ -488,7 +489,7 @@ know:
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
-| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
+| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. The evening journal may only read it (search, fetch and data-source queries, under the plugin's name or the connector's), to bring the mirrors up to date. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
 
 ## Obsidian
 
@@ -563,6 +564,18 @@ or MCP server:
   (their own `type`, plus `project: "[[<Project>]]"`). Plans and findings
   that started in a repo deep dive move there once they become project
   work, and the repo review links to them.
+- **Mirrors catch up every evening:** the evening journal's work steps
+  (private-cradle) bring the vault's Notion mirrors up to date, reading
+  Notion only, and list what changed in the daily note. A mirror note you
+  edited in the vault is never overwritten: `mirror-edits <vault>` shows
+  each mirror note (a note with a `synced` date) whose text changed since
+  the commit that last changed its `synced` line, with the diff, and the
+  sync lists such a note as a conflict for you to settle instead. Since
+  `vault-sync` commits the vault many times a day, "changed since the last
+  commit" would miss most edits. A note whose `synced` changed since the
+  last commit, or that isn't committed yet, counts as just synced. Two
+  syncs of a note on the same day can't be told apart from an edit, so the
+  second shows as one (safe: it's only listed).
 - Daily notes are configured from `obsidian/` in this repo: today's is
   `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (`type` and
   `date` properties and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).

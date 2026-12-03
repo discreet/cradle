@@ -21,6 +21,7 @@ scripts
 .local/bin/journal-data
 .local/bin/obsidian-journal
 .local/bin/journal-check
+.local/bin/mirror-edits
 .local/bin/daily-archive
 .local/bin/net-wait
 Library/LaunchAgents/local.obsidian-journal.plist

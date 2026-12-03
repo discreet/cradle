@@ -631,6 +631,36 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   rm -rf "$pvault" && mkdir -p "$pvault"
   { run && [[ $(cat "$pvault/note.md") == two ]]; } || { echo "empty folder not filled"; return 1; }
 }
+mirror_edits() { # mirror notes edited since their last sync, even once committed; a sync's own write isn't an edit
+  local m=$tmp/mirror out
+  run() { GIT_CONFIG_GLOBAL=$tmp/mirror.gitconfig GIT_CONFIG_NOSYSTEM=1 "$@"; }
+  printf '[user]\n  name = Me\n  email = me@example.com\n[commit]\n  gpgsign = false\n' >"$tmp/mirror.gitconfig"
+  rm -rf "$m" && mkdir -p "$m/P"
+  run git init -q "$m"
+  printf -- '---\ntype: project\nsynced: 2026-01-01\n---\nfrom notion\n' >"$m/P/a.md"
+  printf -- '---\ntype: project\nsynced: 2026-01-01\n---\nfrom notion\n' >"$m/P/b.md"
+  printf -- '---\nsynced:\n---\nnot a mirror\n' >"$m/P/empty.md"
+  printf 'no frontmatter\nsynced: 2026-01-01\n' >"$m/P/plain.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m one
+  [[ -z $(run "$home/.local/bin/mirror-edits" "$m") ]] || { echo "unedited notes listed"; return 1; }
+  # The user edits a and b; a backup commits a's edit; a sync rewrites b (new synced).
+  echo "my line" >>"$m/P/a.md"
+  echo "my line" >>"$m/P/empty.md"
+  echo "my line" >>"$m/P/plain.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m backup
+  printf -- '---\ntype: project\nsynced: 2026-01-02\n---\nnew from notion\n' >"$m/P/b.md"
+  printf -- '---\nsynced: 2026-01-02\n---\nnew\n' >"$m/P/new.md"
+  out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
+  [[ $(grep '^== ' <<<"$out") == "== P/a.md" && $out == *"+my line"* ]] || { echo "expected only P/a.md:"; echo "$out"; return 1; }
+  # Once that sync is committed, b's later edits count from it.
+  run git -C "$m" add -A && run git -C "$m" commit -q -m sync
+  echo "mine too" >>"$m/P/b.md"
+  out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
+  [[ $(grep -c '^== ' <<<"$out") == 2 && $out == *"== P/b.md"* && $out != *"+new from notion"* ]] ||
+    { echo "b's edit after its sync:"; echo "$out"; return 1; }
+  ! run "$home/.local/bin/mirror-edits" "$tmp/no-such-vault" 2>/dev/null || { echo "a missing vault didn't fail"; return 1; }
+  rm -rf "$m"
+}
 evening_run() { # the journal (only when there's work to journal), then the backup
   local e=$tmp/evening log=$tmp/evening/order out
   mkdir -p "$e/.local/bin" "$e/.local/share/mise/shims"
@@ -646,7 +676,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   printf '#!/bin/sh\n[ -n "$NOACCESS" ] && exit 2\n[ -n "$WORK" ] && echo "## ~/code"\nexit 0\n' >"$e/.local/bin/journal-data"
   chmod +x "$e"/.local/bin/* "$e/.local/share/mise/shims/claude"
   mkdir -p "$e/.config/private-cradle/claude"
-  printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' >"$e/.config/private-cradle/claude/journal-tools"
+  printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' 'Bash(mirror-edits <vault>)' >"$e/.config/private-cradle/claude/journal-tools"
   HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(cat "$log") == vault-sync ]] || { echo "quiet day:"; cat "$log"; return 1; }
   rm "$log"
@@ -659,7 +689,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   local t
   for t in mcp__claude_ai_Slack__slack_search_public_and_private mcp__plugin_slack_slack__slack_read_thread \
     mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Docs__read_doc \
-    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Read(~/.config/private-cradle/**)"; do
+    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)"; do
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }
@@ -918,6 +948,7 @@ check "Obsidian: journal-data finds the day's work sessions and commits only" jo
 check "Obsidian: daily-archive moves past daily notes into month and week folders" daily_archive
 check "Obsidian: vault-sync backs up, merges other machines, stops on conflicts" vault_sync
 check "Obsidian: the evening run journals first, then backs up" evening_run
+check "Obsidian: mirror-edits finds edits to mirror notes since their last sync" mirror_edits
 check "Obsidian: sessions catch up missing summaries and add today's agenda, once each" journal_check
 check "JSON settings parse" jq empty "$repo"/obsidian/*.json "$home/.config/claude/settings.json" \
   "$home/.docker/config.json" "$repo/.claude/settings.json"

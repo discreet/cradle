@@ -435,7 +435,15 @@ are listed so they aren't proposed again without a reason.
   callout saying it mirrors Notion), listed by `Projects/Projects.base` (it filters on
   `type: project`, so subfolders are fine). Links: pages that exist in
   Notion are mentions there, vault-only notes are plain text in Notion,
-  and the vault keeps its wikilinks. A project with supporting
+  and the vault keeps its wikilinks. **The evening run keeps the Notion mirrors
+  up to date and never overwrites the user's vault edits** (the user's
+  rule, 2026-12-03): private-cradle's journal steps sync every mirrored
+  tree, Notion read only (its read tools by exact name in the run's
+  allowlist, no write tools), and list what changed in the daily note. A
+  mirror note the user edited since its last sync is listed as a conflict,
+  not overwritten; `mirror-edits` finds those edits from the vault's git
+  history (since the commit that last changed the note's `synced` line,
+  not the last commit: `vault-sync` commits many times a day). A project with supporting
   notes gets a folder, `Projects/<Project>/<Project>.md` as the main
   note, its plans and references beside it with their own type plus
   `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once

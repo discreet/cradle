@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# mirror-edits <vault>: shows the local edits to a vault's mirror notes, the
+# notes a sync copies in from elsewhere (e.g. Notion) and marks with a
+# non-empty `synced:` property, so a sync can leave the user's edits alone.
+# A note's last sync is the last commit that changed its `synced:` line
+# (vault-sync commits the vault often, so "since the last commit" would miss
+# most edits). For each note whose text differs from that version (the
+# `synced:` line aside), it prints "== <path>" and the diff; nothing when no
+# mirror note was edited. Not counted: a note whose `synced:` changed since
+# the last commit or that isn't committed yet (a sync wrote it since), and a
+# second sync on the same day as the first, which looks like an edit (so syncs
+# leave a note synced today alone). Read only.
+set -euo pipefail
+
+vault=${1:?usage: mirror-edits <vault>}
+git -C "$vault" rev-parse -q --verify HEAD >/dev/null 2>&1 || { echo "mirror-edits: $vault has no commits" >&2; exit 1; }
+cd "$vault"
+
+synced() { sed -n '1{/^---$/!q;};2,/^---$/{/^synced:[[:space:]]*[^[:space:]]/p;}'; }
+
+git ls-files -z -- '*.md' | while IFS= read -r -d '' f; do
+  [[ -f $f ]] || continue
+  now=$(synced <"$f")
+  [[ -n $now ]] || continue
+  head=$(git show "HEAD:$f" 2>/dev/null | synced) || continue
+  [[ $now == "$head" ]] || continue
+  base=$(git log -1 --format=%H -G'^synced:' -- "$f")
+  [[ -n $base ]] || continue
+  if ! out=$(diff -u --label "$f (last synced)" --label "$f" \
+    <(git show "$base:$f" | grep -v '^synced:') <(grep -v '^synced:' "$f")); then
+    printf '== %s\n%s\n' "$f" "$out"
+  fi
+done
