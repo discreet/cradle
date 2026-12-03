@@ -62,9 +62,9 @@ The `agentdb` MCP server is a memory of past work that lasts between
 sessions. It already keeps work and personal apart by the folder Claude
 started in, so never pick or mention a database.
 
-- On a session's first prompt a hook adds the closest lessons in full
-  ("Lessons from past sessions"); use those and don't search again for
-  that task.
+- A hook adds the closest lessons in full to your prompts ("Lessons from
+  past sessions"), each once per session; use those and don't search again
+  for that task.
 - Before starting a later task that takes real work (a bug, a feature, a change
   across files, an investigation), call `reflexion_retrieve` with a one-line
   description of the task. It returns only each lesson's id, task and

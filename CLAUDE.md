@@ -251,9 +251,12 @@ are listed so they aren't proposed again without a reason.
   that list their tools need `mcp__agentdb__agentdb_get` too.
   Recall is also automatic (asked 2026-12-01): `agentdb-recall`, a
   `UserPromptSubmit` hook on every machine, searches the session's database
-  (the same choice as `agentdb-mcp`; both in cradle) with the first real
-  prompt through the `agentdb` CLI and adds the three closest lessons in
-  full, similarity 0.3 or more. Storing stays Claude's job: only Claude can
+  (the same choice as `agentdb-mcp`; both in cradle) through the `agentdb`
+  CLI and adds the closest lessons in full: on the first real prompt up to
+  3 at similarity 0.3 or more, then on every prompt of 6+ words up to 2 at
+  0.45 or more that the session hasn't been shown (asked 2026-12-03, after
+  long sessions got lessons only for their first task; tuned by replaying a
+  two-day session's 74 prompts: 21 lessons on 16 of them). Storing stays Claude's job: only Claude can
   write the critique. **The lessons are reviewed every 60 days** (the user's
   rule, 2026-12-01: they won't remember to ask, so they're prompted): the
   same hook shows a reminder once a day while it's due, Claude offers to run

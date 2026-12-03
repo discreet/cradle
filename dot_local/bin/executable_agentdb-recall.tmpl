@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Claude Code UserPromptSubmit hook for agentdb, on every machine:
-# - recall: on a session's first real prompt, searches the session's agentdb
-#   database (agentdb-mcp's choice: work or personal by folder; both in the
-#   cradle repo) with the prompt and hands Claude the closest lessons in
-#   full, critique included, so it doesn't depend on Claude remembering to
-#   look. Prompts that are slash commands or a few words are skipped.
+# - recall: searches the session's agentdb database (agentdb-mcp's choice:
+#   work or personal by folder; both in the cradle repo) with the prompt and
+#   hands Claude the closest lessons in full, critique included, so it
+#   doesn't depend on Claude remembering to look. The first real prompt (4+
+#   words) gets up to 3 per database at similarity 0.3 or more; each later
+#   one of 6+ words up to 2 at 0.45 or more (a new task in a long session),
+#   never one the session was already shown. Slash commands and messages
+#   from other sessions or agents are skipped. Tuned 2026-12-03 by replaying
+#   a two-day session's 74 prompts: about one in five brought up a lesson.
 # - review: every 60 days, once a day until it's done, reminds the user
 #   (and has Claude offer) to review the lessons with cradle-maintainer.
 #   `agentdb-recall --reviewed` records a finished review; the first run
@@ -38,11 +42,12 @@ if [[ ! $today < $due && ! -e $state/review-told-$today ]]; then
   context+=("The agentdb lesson review is due (last done $last; every 60 days). In your reply, tell the user in one line and offer to run it now through the cradle-maintainer agent (its \"Lesson review\" section). If they decline, it will be offered again tomorrow.")
 fi
 
-# Recall, once per session.
+# Recall. The marker lists the lessons this session has been shown, as db:id.
 marker=$state/recalled-$session
-if [[ ! -e $marker && $prompt != /* && $(wc -w <<<"$prompt") -ge 4 ]]; then
+if [[ -e $marker ]]; then min_words=6 cutoff=0.45 most=2; else min_words=4 cutoff=0.3 most=3; fi
+if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* && $(wc -w <<<"$prompt") -ge $min_words ]]; then
+  [[ -e $marker ]] || find "$state" -name 'recalled-*' -mtime +14 -delete 2>/dev/null
   touch "$marker"
-  find "$state" -name 'recalled-*' -mtime +14 -delete 2>/dev/null
   dbs=()
 {{- if .workEmail }}
   if [[ $cwd == {{ .chezmoi.sourceDir | quote }} || $cwd == {{ .chezmoi.sourceDir | quote }}/* ]]; then
@@ -59,11 +64,13 @@ if [[ ! -e $marker && $prompt != /* && $(wc -w <<<"$prompt") -ge 4 ]]; then
   for db in "${dbs[@]}"; do
     file=$HOME/.local/share/agentdb/$db.db
     [[ -s $file ]] || continue
-    # The ids of the three closest matches; the global node, as agentdb-mcp uses.
-    ids=$(cd "$HOME" && AGENTDB_PATH=$file agentdb reflexion retrieve "${prompt:0:500}" --k 5 2>/dev/null |
+    # The closest matches not shown yet; the global node, as agentdb-mcp uses.
+    ids=$(cd "$HOME" && AGENTDB_PATH=$file agentdb reflexion retrieve "${prompt:0:500}" --k 8 2>/dev/null |
       sed 's/\x1b\[[0-9;]*m//g' |
-      awk '/^#[0-9]+: Episode /{id=$3} /^ *Similarity: /{if (id != "" && $2 >= 0.3) print $2, id; id=""}' | sort -rn | head -3 | cut -d' ' -f2 | paste -sd, -)
+      awk -v cutoff="$cutoff" '/^#[0-9]+: Episode /{id=$3} /^ *Similarity: /{if (id != "" && $2 >= cutoff) print $2, id; id=""}' |
+      sort -rn | while read -r _ id; do grep -qx "$db:$id" "$marker" || echo "$id"; done | head -"$most" | paste -sd, -)
     [[ $ids =~ ^[0-9,]+$ ]] || continue
+    tr , '\n' <<<"$ids" | sed "s/^/$db:/" >>"$marker"
     lessons+=$(sqlite3 -readonly "$file" \
       "select '- [$db #' || id || '] ' || task || ' (' || case when success then 'worked' else 'failed' end || ', reward ' || reward || '): ' || replace(replace(coalesce(critique, ''), char(10), ' '), char(13), ' ') from episodes where id in ($ids)" 2>/dev/null)$'\n'
   done
