@@ -488,7 +488,7 @@ know:
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
-| Notion | read, and write with your OK | The work vault's `Projects/` notes, mirrored from the team's projects in Notion (the source of truth). Reading mirrors them; creating or changing a project in Notion first needs write. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
+| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
 
 ## Obsidian
 
@@ -531,14 +531,21 @@ or MCP server:
 - **Repo deep dives** (a review of a code repo, from any project or a repo
   agent) go in `Engineering/Repos/<repo>/`, one folder per repo, as
   `<repo> Review.md` from `Templates/Repo Review.md` (properties `repo` as
-  `org/name`, `commit`, `reviewed`, `local_path`; sections Start here,
+  `org/name`, `commit`, `reviewed`, `local_path`, and `project`, `source`,
+  `synced` for the Notion mirror; a callout at the top; sections Start here,
   Architecture, How it's deployed, Risks and gaps, Improvement roadmap,
   Open questions), with that repo's follow-up notes such as migration
   plans beside them (`type: plan`, same `repo`). A large review splits its
   topics into notes beside it, `<repo> <Topic>.md` (`type: reference`,
   `repo`, `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and keeps
   Start here, the key decisions, the roadmap and a `## Topics` list linking
-  them.
+  them. A deep dive belongs to the project it informs: it lives in Notion,
+  the source of truth, as a child page of that project's page (topics
+  under it), and the vault copy is a one-way mirror with `source`,
+  `synced`, `project: "[[<Project>]]"` and the top callout; changes go to
+  Notion first. One that feeds several projects gets its own initiative
+  (e.g. "<repo> decoupling"), which those projects link to; one with no
+  project yet stays vault-only until there is one.
 - **Projects and initiatives** live in Notion, the source of truth (the
   team's Projects page and its initiatives database); the vault's notes
   are one-way mirrors, like the hiring pages. A new project is created in
@@ -548,8 +555,9 @@ or MCP server:
   `related` links, `source` its Notion page, `synced` when last mirrored;
   a callout at the top saying it mirrors Notion; sections Goal, Why,
   Scope, Plan, Open questions, Log), listed by `Projects/Projects.base`,
-  which lives in the vault. Links to vault-only notes such as repo reviews
-  stay wikilinks in the vault and are plain text in Notion. A project with
+  which lives in the vault. In Notion, links to pages that exist there are
+  mentions and links to vault-only notes are plain text; the vault keeps
+  its wikilinks. A project with
   supporting notes gets its own folder, `Projects/<Project>/`, with
   `<Project>.md` as the main note and its plans and references beside it
   (their own `type`, plus `project: "[[<Project>]]"`). Plans and findings

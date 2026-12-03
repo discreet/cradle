@@ -411,7 +411,16 @@ are listed so they aren't proposed again without a reason.
   split out beside it as `<repo> <Topic>.md` (`type: reference`, `repo`,
   `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and the review
   keeps Start here, the key decisions, the roadmap and a `## Topics` list
-  linking them. **Projects and initiatives live in Notion, the source of
+  linking them. **A repo deep dive belongs to the project it informs**
+  (the user's rule, 2026-12-03): it lives in Notion, the source of truth,
+  as a child page of that project's page in the initiatives database, with
+  its topic pages under it; a deep dive feeding several projects gets its
+  own initiative (e.g. "<repo> decoupling") holding the review and topics,
+  which the related projects link to; one with no project yet stays
+  vault-only until one exists. The vault copy stays in
+  `Engineering/Repos/<repo>/` (so the Repos base works) as a one-way
+  mirror: `source`, `synced`, `project: "[[<Project>]]"` and the top
+  "mirrors Notion" callout, changes to Notion first. **Projects and initiatives live in Notion, the source of
   truth; the vault mirrors them** (the user's rule, 2026-12-03): the
   team's Projects page and its initiatives database hold them, and the
   vault's notes are one-way mirrors like the hiring pages. A new project
@@ -421,9 +430,9 @@ are listed so they aren't proposed again without a reason.
   · paused · done, `owner`, `priority` high · medium · low, `target`,
   `related`, plus `source`, the Notion page, and `synced`, and a top
   callout saying it mirrors Notion), listed by `Projects/Projects.base` (it filters on
-  `type: project`, so subfolders are fine). Links to vault-only notes
-  (repo reviews) stay wikilinks in the vault and are plain text in
-  Notion. A project with supporting
+  `type: project`, so subfolders are fine). Links: pages that exist in
+  Notion are mentions there, vault-only notes are plain text in Notion,
+  and the vault keeps its wikilinks. A project with supporting
   notes gets a folder, `Projects/<Project>/<Project>.md` as the main
   note, its plans and references beside it with their own type plus
   `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once
