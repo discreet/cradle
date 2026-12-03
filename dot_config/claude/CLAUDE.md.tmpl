@@ -40,6 +40,13 @@ user what you'd change instead. Don't create to-dos that assign work to
 other people, or that ask someone to change what they own, unless the user
 asks for one.
 
+Every Notion page you create for the user is full width: pass
+`full_width: true` to `notion-create-pages` for each page in the call. A
+page made another way (a duplicate, a new database's page) gets it right
+after with `notion-update-page` (`update_properties`, `full_width: true`)
+where the tool allows. The user's own pages are kept full width too: when
+you work on one that isn't, offer to switch it.
+
 # Decisions and rules
 
 When the user sets a rule, a parameter or a decision that should outlast the

@@ -489,7 +489,7 @@ know:
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
-| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. The evening journal may only read it (search, fetch and data-source queries, under the plugin's name or the connector's), to bring the mirrors up to date. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
+| Notion | read, and write with your OK | The work vault's `Projects/` notes and repo deep dives, mirrored from Notion (the source of truth): the team's projects, and deep dives as child pages of the project they inform. Reading mirrors them; creating or changing them in Notion first needs write. The evening journal may only read it (search, fetch and data-source queries, under the plugin's name or the connector's), to bring the mirrors up to date. Every page Claude creates there is full width (`full_width: true`), as the global instructions say. It may arrive as the Notion plugin (`mcp__plugin_Notion_notion__*`). |
 
 ## Obsidian
 

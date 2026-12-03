@@ -312,6 +312,13 @@ are listed so they aren't proposed again without a reason.
   or ask them to change what they own, unless the user asks. Stated in the
   global instructions (`dot_config/claude/CLAUDE.md.tmpl`, every machine);
   private-cradle's skills apply it to their own tools.
+- **Every Notion page Claude creates is full width** (the user's rule,
+  2026-12-03): `full_width: true` on `notion-create-pages`, and on a page
+  made any other way (a duplicate, a new database's page) through
+  `notion-update-page` where the tool allows. The user's existing pages
+  are kept full width too. Stated in the global instructions
+  (`dot_config/claude/CLAUDE.md.tmpl`, every machine); private-cradle's
+  skills and agents repeat it wherever they create Notion pages.
 - **gh is read-only for the work org's repos, in every session and agent**
   (the user's standing rule, 2026-11-27; first set for the code agents only,
   widened the same day). Unless the user explicitly allows a write in that
