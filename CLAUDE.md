@@ -313,6 +313,9 @@ proposed again without a reason. How a decision evolved is in git
     closest procedure (similarity 0.55+, one per prompt, never twice;
     `agentdb-skill-match` scores them, since agentdb's own search doesn't
     print a similarity), marked as unreviewed, with written rules winning.
+    agentdb hides its delete tools unless the server allows them
+    (`AGENTDB_MCP_ALLOW`); only `cradle-maintainer`'s own servers allow
+    `agentdb_delete` and `skill_delete`, for the review and that cleanup.
     agentdb's causal graph, learning and pattern tools aren't used.
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
   this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand

@@ -15,11 +15,13 @@ mcpServers:
       type: stdio
       command: {{ joinPath .chezmoi.homeDir ".local/bin/agentdb-mcp" | quote }}
       args: ["personal"]
+      env: {"AGENTDB_MCP_ALLOW": "agentdb_delete,skill_delete"}
 {{- if .workEmail }}
   - agentdb-work:
       type: stdio
       command: {{ joinPath .chezmoi.homeDir ".local/bin/agentdb-mcp" | quote }}
       args: ["work"]
+      env: {"AGENTDB_MCP_ALLOW": "agentdb_delete,skill_delete"}
 {{- end }}
 ---
 
