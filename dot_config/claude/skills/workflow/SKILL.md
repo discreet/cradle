@@ -1,6 +1,6 @@
 ---
 name: workflow
-description: Sanity check for the user's one-hub workflow - decide whether a task belongs in the hub session itself, in a background agent from the hub, or in a separate Claude session in its own terminal tab, and give the exact next step. Use when the user runs /workflow, or asks whether something should be its own session, tab or agent ("should this be separate?", "am I doing this in the right place?").
+description: Sanity check for the user's one-hub workflow - decide whether a task belongs in the hub session itself, in a background agent from the hub, in a pane beside the hub, or in a separate Claude session in its own terminal tab, and give the exact next step. Use when the user runs /workflow, or asks whether something should be its own session, tab, pane or agent ("should this be separate?", "new pane or new tab?", "am I doing this in the right place?").
 ---
 
 # Where should this task run?
@@ -35,6 +35,32 @@ Go down the list; the first match wins.
    Never for work an agent can do, and never one session or tab per area or
    per agent.
 
+## A pane or a tab?
+
+Both terminals use the same keys on the `⌃Space` prefix: `\` splits a pane
+beside the current one, `-` below it, `x` closes a pane; `c` opens a tab
+(splits and tabs start in the current folder).
+
+- **A pane in the hub's tab** when it supports what the hub is doing right
+  now, for minutes, and you want to see both at once. It's never a second
+  Claude session.
+  - commands you run yourself: an interactive sign-in (`gh auth login`,
+    `aws sso login`, `gcloud auth login`), anything that asks for a password
+    (`chezmoi apply` with `sudo`), or one too long for `!` in Claude;
+  - watching something the hub is waiting on: CI (`gh run watch`), a log, a
+    `terraform plan`;
+  - a quick look at a file in Neovim while the hub talks about it.
+
+  Close it when that's done (`⌃Space x`). The work tab's standing shell pane
+  is one of these that stays.
+- **A new tab** for a separate Claude session (rule 3 above), or anything
+  you'll switch to and focus on by itself for longer than the task at hand.
+  Name it for the work (`Code: <repo>`, `Setup`) and close it when that
+  work ends (the pull request is open, the project is done).
+
+If it would be a second Claude session, it's a tab; if it's a shell or a
+viewer for the current task, it's a pane.
+
 ## Signs the hub is drifting
 
 Mention any you see, even if the user asked about something else:
@@ -52,10 +78,13 @@ Mention any you see, even if the user asked about something else:
 
 Keep it short:
 
-1. **Verdict:** one of "hub", "hub → `<agent>`", or "new session in
-   `<folder>`, its own tab", with a one-line reason tied to the list above.
+1. **Verdict:** one of "hub", "hub → `<agent>`", "a pane beside the hub",
+   or "new session in `<folder>`, its own tab", with a one-line reason tied
+   to the rules above.
 2. **The next step**, ready to use:
    - hub: just carry on;
+   - pane: the key to split (`⌃Space \`), the command to run there, and what
+     to tell the hub when it's done;
    - agent: offer to hand it off now, with the brief you'd send;
    - new session: the steps (open a new tab, `⌃Space c`; then
      `cd <folder> && claude`), a ready first prompt that carries what the new

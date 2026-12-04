@@ -353,8 +353,10 @@ proposed again without a reason. How a decision evolved is in git
   sessions when an agent can do it. The hub starts in the work folder so
   lessons land in the work database. Changing the Rex layout to match is
   deferred until the user asks. When unsure, the user runs `/workflow`
-  (the `workflow` skill, 2026-12-04): a verdict (hub, hub → agent, or a new
-  session in its own tab), the next step ready, and drift signs; it never
+  (the `workflow` skill, 2026-12-04): a verdict (hub, hub → agent, a pane
+  beside the hub, or a new session in its own tab; a pane supports the
+  hub's current task and is never a second Claude session, a tab holds a
+  second session or focused work), the next step ready, and drift signs; it never
   opens tabs itself. A rule for the main session, not the
   tabled `work-lead` agent. private-cradle says which of its work is
   specialized.

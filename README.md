@@ -257,7 +257,8 @@ this, so it's the cheapest and most consistent way to work.
   hub commits it with the `contribute` skill.
 - **Not sure where a task belongs?** Type `/workflow` (or ask "should this
   be its own session?") in the hub. The `workflow` skill answers hub, hub →
-  an agent, or a new session in its own tab, with the next step ready: the
+  an agent, a pane beside the hub, or a new session in its own tab, with the
+  next step ready: the
   brief for the agent, or the folder and a first prompt for the new session.
   It also points out signs the hub is drifting (reading code itself, long
   inline Notion work, a session running for days).
@@ -267,7 +268,11 @@ this, so it's the cheapest and most consistent way to work.
 
 **Terminal layout:** one tab for work, with the hub and a shell pane beside it
 for commands you run yourself, plus a tab per repo only while you're changing
-it. A tab or session per area, or per agent, was the earlier layout and isn't
+it. A **pane** is for something that supports the hub's current task and that
+you watch alongside it, for minutes: a sign-in, a password prompt, CI or a log,
+a file in Neovim; it's never a second Claude session. A **tab** is for a second
+Claude session, or anything you'll focus on by itself; close it when that work
+ends. `/workflow` applies this too. A tab or session per area, or per agent, was the earlier layout and isn't
 needed anymore.
 
 ## Day to day
