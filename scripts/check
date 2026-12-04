@@ -796,6 +796,11 @@ mirror_edits() { # mirror notes edited since their last sync, even once committe
   out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
   [[ $(grep -c '^== ' <<<"$out") == 2 && $out == *"== P/b.md"* && $out != *"+new from notion"* ]] ||
     { echo "b's edit after its sync:"; echo "$out"; return 1; }
+  # Moving a note to another folder keeps its last sync and the edits since.
+  run git -C "$m" add -A && run git -C "$m" commit -q -m backup2
+  mkdir -p "$m/Q R" && run git -C "$m" mv P/a.md "Q R/a.md" && run git -C "$m" commit -q -m move
+  out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
+  [[ $out == *"== Q R/a.md"* && $out == *"+my line"* ]] || { echo "a's edit lost in the move:"; echo "$out"; return 1; }
   ! run "$home/.local/bin/mirror-edits" "$tmp/no-such-vault" 2>/dev/null || { echo "a missing vault didn't fail"; return 1; }
   rm -rf "$m"
 }

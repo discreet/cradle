@@ -551,7 +551,8 @@ proposed again without a reason. How a decision evolved is in git
   edited since its last sync is a conflict, never overwritten
   (`mirror-edits` reads the vault's git history since the commit that last
   changed its `synced` line, not the last commit: `vault-sync` commits many
-  times a day).
+  times a day; an exact move isn't a sync, so it looks past one, 2026-12-04,
+  for the recruiting folder's reorganization).
 - **The journal** (`journal` skill, a LaunchAgent at 18:00) writes the day's
   work sessions and commits into `## Terminal` (personal ones left out), and
   Meetings (Calendar plus attached notes) and Slack (`mcp__claude_ai_Slack__*`

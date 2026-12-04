@@ -9,7 +9,8 @@
 # mirror note was edited. Not counted: a note whose `synced:` changed since
 # the last commit or that isn't committed yet (a sync wrote it since), and a
 # second sync on the same day as the first, which looks like an edit (so syncs
-# leave a note synced today alone). Read only.
+# leave a note synced today alone). A note moved to another folder as it was
+# (an exact rename) keeps its last sync and the edits since. Read only.
 set -euo pipefail
 
 vault=${1:?usage: mirror-edits <vault>}
@@ -24,10 +25,19 @@ git ls-files -z -- '*.md' | while IFS= read -r -d '' f; do
   [[ -n $now ]] || continue
   head=$(git show "HEAD:$f" 2>/dev/null | synced) || continue
   [[ $now == "$head" ]] || continue
-  base=$(git log -1 --format=%H -G'^synced:' -- "$f")
+  # The last commit that changed the synced line, and the note's path then.
+  # A commit that only moved the note (an exact rename) isn't a sync, so
+  # the search goes on from before it under the old path; a move with
+  # changes, or a note made from another, counts from where it landed.
+  base=$(git log -1 --format=%H -G'^synced:' -- "$f") old=$f
   [[ -n $base ]] || continue
+  while from=$(git -c core.quotePath=false show -M100% --diff-filter=R --format= --name-status "$base" |
+    awk -F'\t' -v p="$old" '$1 == "R100" && $3 == p { print $2 }') && [[ -n $from ]] &&
+    prev=$(git log -1 --format=%H -G'^synced:' "$base^" -- "$from" 2>/dev/null) && [[ -n $prev ]]; do
+    base=$prev old=$from
+  done
   if ! out=$(diff -u --label "$f (last synced)" --label "$f" \
-    <(git show "$base:$f" | grep -v '^synced:') <(grep -v '^synced:' "$f")); then
+    <(git show "$base:$old" | grep -v '^synced:') <(grep -v '^synced:' "$f")); then
     printf '== %s\n%s\n' "$f" "$out"
   fi
 done
