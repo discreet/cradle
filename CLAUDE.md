@@ -336,17 +336,25 @@ proposed again without a reason. How a decision evolved is in git
   publicly or shared. A work repo keeps its agents out of git with
   `.git/info/exclude`, never a tracked `.gitignore`; its own tracked
   `.claude/skills/` is the repo's call. Their home is private-cradle.
-- **A general work session is an admin assistant** (the user's rule,
-  2026-12-01, in the global instructions on machines with work folders): a
-  session in a work folder or the work vault, not a repo or project, does
-  daily prep, the journal, vault upkeep, to-dos, light lookups and
-  coordination. Specialized work goes to the matching agent or skill (repo
-  deep dives to the per-repo agents, the setup to `cradle-maintainer`) or a
-  separate session: the admin session records the to-do, points to where
-  the work lives, keeps indexes and links tidy, and offers the handoff
-  (spawns the agent, or gives a ready prompt). private-cradle says which of its
-  work is specialized. A rule for the main session, not the tabled
-  `work-lead` agent.
+- **One hub session, specialist agents** (the user's workflow, 2026-12-04;
+  README's "Working with Claude" describes it, and cradle's agents, skills
+  and hooks are built around it). A general session in a work folder or
+  the work vault, not a repo or project, is the user's admin assistant and
+  hub (the user's rule since 2026-12-01, in the global instructions on
+  machines with work folders): daily prep, the journal, vault upkeep,
+  to-dos, light lookups and coordination. Specialized work goes to the
+  matching agent in the background (a repo to its agent, the setup to
+  `cradle-maintainer`, Notion writes to a Notion agent, private-cradle's
+  areas to theirs), continued for follow-ups; the hub records the to-do,
+  points to where the work lives and keeps indexes and links tidy. A
+  separate session only for real code changes (started inside the repo)
+  or a long setup project. Rejected: a terminal tab or session per area
+  or per agent (the user's earlier layout), and handing work to separate
+  sessions when an agent can do it. The hub starts in the work folder so
+  lessons land in the work database. Changing the Rex layout to match is
+  deferred until the user asks. A rule for the main session, not the
+  tabled `work-lead` agent. private-cradle says which of its work is
+  specialized.
 - **Claude edits only what the user owns, with their approval** (the user's
   rule, 2026-12-02, global instructions on every machine): never what
   someone else owns, even when access allows (a colleague's document, a

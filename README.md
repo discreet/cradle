@@ -232,6 +232,38 @@ read-only commands, the check, commits and pushes
 (`.claude/settings.json`); force-pushing, skipping the hook, turning off
 signing and deleting tags are blocked.
 
+## Working with Claude: one hub, specialist agents
+
+Your Claude work runs from one session, with agents doing the specialized
+parts. The global instructions, agents, skills and hooks here are built for
+this, so it's the cheapest and most consistent way to work.
+
+- **The hub:** one Claude session started in your work folder (for example
+  `~/Documents/Work`). It does daily prep, the journal, to-dos, vault upkeep,
+  quick lookups and coordination, and it hands everything specialized to an
+  agent. Starting it in the work folder means its lessons, and those of the
+  agents it calls, go to the work database.
+- **Agents, in the background:** each repo has its own agent (in
+  private-cradle) that works in that repo from any folder; machine setup goes
+  to `cradle-maintainer`; Notion writes go to a Notion agent; other work areas
+  have their own agents (private-cradle's README lists them). Several can run
+  at once while you keep talking to the hub, and their results and permission
+  prompts come back to it. For follow-ups, refer to the agent ("ask the repo
+  agent to also…") so the hub continues it instead of starting over.
+- **A second session only when it pays:** real code changes in a repo, in a
+  session started inside that repo (its own CLAUDE.md, tools and hooks load),
+  closed once the pull request is open; or a long setup project in this
+  repo. A one-line change can stay in the hub: the repo's agent edits, and the
+  hub commits it with the `contribute` skill.
+- **Keep the hub fresh:** start a new session each morning, or `/clear`
+  between unrelated work. The journal hook adds the day's agenda and the
+  lesson hook brings back what's relevant, so little is lost.
+
+**Terminal layout:** one tab for work, with the hub and a shell pane beside it
+for commands you run yourself, plus a tab per repo only while you're changing
+it. A tab or session per area, or per agent, was the earlier layout and isn't
+needed anymore.
+
 ## Day to day
 
 The commands behind what Claude does, for reference:

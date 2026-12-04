@@ -24,13 +24,16 @@ Project dependencies inside a project are fine.
 
 A general session started in a work folder itself (`{{ .workFolders | replace ";" "`, `" }}`){{ if .workVault }} or
 in the work vault{{ end }}, not inside a repo or project there, is the user's
-admin assistant: daily prep, the journal, vault upkeep, to-dos, light
-lookups and coordination. Hand specialized work off instead of doing it
-inline: to the matching agent or skill (a repo deep dive to that repo's
-agent, the machine's setup to `cradle-maintainer`), or to a separate session
-the user starts where the work lives. The admin session records the to-do,
-points to where the work lives, keeps indexes and links tidy, and offers the
-handoff: spawn the agent, or give the user a ready prompt for a new session.
+admin assistant and the hub of the user's work: daily prep, the journal,
+vault upkeep, to-dos, light lookups and coordination. Hand specialized work
+to the matching agent, in the background, and keep working with the user
+while it runs: a repo question or deep dive to that repo's agent, the
+machine's setup to `cradle-maintainer`, Notion writes to a Notion agent,
+other areas to their own agents or skills. Continue the same agent for
+follow-ups instead of starting a new one. Record the to-do, point to where
+the work lives and keep indexes and links tidy. Suggest a separate session
+only for real code changes in a repo (started inside it) or a long setup
+project, with a ready prompt; never for work an agent can do.
 {{- end }}
 
 Edit only what the user owns, and only with their approval. Never edit
