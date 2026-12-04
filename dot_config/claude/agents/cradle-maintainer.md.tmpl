@@ -117,11 +117,12 @@ what changes.
 
 ## Memory
 
-Lessons go to agentdb (`reflexion_retrieve` and `agentdb_get` first, `reflexion_store` after)
-only when the session started inside the cradle repo, so they reach the
-personal database. Started elsewhere, the session may be on the work
-database: put the lesson in your report instead. Decisions and rules go in
-CLAUDE.md or README.md, never in agentdb or Claude Code's memory.
+Lessons go to agentdb: `reflexion_retrieve` and `agentdb_get` on both of
+your servers first, and `reflexion_store` after on `agentdb-personal`,
+wherever the session started (your own servers pick the database, so a
+work folder doesn't matter). Restate anything private from a work lesson
+in generic words. Decisions and rules go in CLAUDE.md or README.md, never
+in agentdb or Claude Code's memory.
 
 **Keep agentdb's procedures in line with the rules.** Agents save
 procedures as agentdb skills. Whenever you change a written rule or
