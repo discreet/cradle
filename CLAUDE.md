@@ -121,522 +121,421 @@ and every tag.
 
 ## Decisions
 
-The user chose these; keep them unless they say otherwise. Rejected options
-are listed so they aren't proposed again without a reason.
+The user chose these; keep them unless they say otherwise. Each says the
+rule as it stands, when it was set, and what was rejected, so it isn't
+proposed again without a reason. How a decision evolved is in git
+(`git log -S '<phrase>' -- CLAUDE.md`); README says how things work.
+
+### Tools
 
 - **Lean.** No settings that repeat a default, no tools nothing uses. When a
   change makes something redundant, remove it or offer to.
 - **Homebrew holds as little as possible**; mise installs every CLI tool and
   language server (no mason). git is Apple's from the Command Line Tools,
-  whose `usr/bin` is on PATH ahead of `/usr/bin`; no Homebrew git, wrappers or
-  symlinks.
+  whose `usr/bin` is on PATH ahead of `/usr/bin`; no Homebrew git, wrappers
+  or symlinks.
 - **Shell:** Homebrew bash, not zsh. The prompt is path and git state, plus
-  `user@host` over SSH only; kube and Terraform segments were removed on
-  purpose. History isn't shared live between shells. Deep paths aren't
-  trimmed.
-- **Python:** uv, no conda. Ruby and Rust are dropped. node exists only for
-  npm-based language servers. mise installs one global Python only because
-  gcloud's macOS installer needs that exact minor (3.14 for now) and fails
-  without it (tested 2026-11-20); it's pinned to what gcloud asks for and
-  installed before gcloud (`depends`). Projects still get theirs from uv.
-- **Cloud CLIs:** `aws-cli` with AWS's Session Manager plugin (for `aws
-  ssm start-session`), and `gcloud` (GCP auth, ADC, impersonation), both
-  added 2026-11-20, all from mise. The `gcloud-cli` cask was rejected: it
-  needs Homebrew's `python@3.14` formula and auto-updates outside mise. So
-  was the `session-manager-plugin` cask: a `.pkg` installed with `sudo`;
-  mise's `aqua:` backend takes the plugin from AWS's own zip instead.
-  Credentials and config stay per machine (`~/.config/gcloud`), never in
-  this repo.
-- **GitHub CLIs:** `gh` (added back 2026-11-20 for PRs) and Graphite's
-  `gt` (stacked PRs, added 2026-11-20), both from mise. Sign gh in
-  with SSH as the git protocol so it doesn't become git's credential
-  helper; the git identity rules below stay in charge of which key and
-  email a repo uses.
-- **Neovim:** lazy.nvim, built-in LSP and completion, conform for formatting,
-  fzf-lua, gitsigns, vim-sleuth. Leader is `,`. Arrow keys stay disabled.
-  Trailing whitespace is trimmed by hand (`,W`), not on save. Saving formats
-  every file: with conform's formatter where one is set, otherwise with the
-  language server (`lsp_format = "fallback"`), e.g. JSON, shell, Dockerfiles. Helm uses helm-ls;
-  towolf/vim-helm was rejected. Plugin versions come from `lazy-lock.json`.
-- **Terminal, per machine:** chezmoi asks `terminal` (chosen 2026-11-20):
-  `ghostty` (Ghostty + tmux, the default) or `rex` (Superlogical's terminal
-  and multiplexer). Each machine gets only its terminal's files: Ghostty's
-  cask and config, tmux (`mise/conf.d/tmux.toml`), `tmux.conf`, `tmux-pick`
-  or Rex's `~/.config/rex/init.lua`, its Gruvbox Dark theme file and its
-  Settings script. The `⌃Space` script runs on both, since both use that
-  prefix. Rex has no cask, so it's installed by hand from the tester
-  `.dmg`. On a Rex machine Rex replaces Ghostty + tmux and is set up as
-  close to them as it allows (the user's call, 2026-11-20): `init.lua`
-  gives it `tmux.conf`'s keys on the same `C-Space` prefix, so a change to
-  `tmux.conf`'s keys goes into `init.lua` too; private hosts go in the
-  unmanaged `local.lua` it loads. The user's Rex shortcuts are those ported
-  tmux keys (asked 2026-11-24): when asked for one, answer with the prefix
-  key from `init.lua`, not Rex's built-in Command keys; if Rex drops or
-  renames an action, rebind the same tmux key to its nearest replacement.
-  Rex's Settings are macOS defaults
-  (`com.superlogical.rex`), and `run_onchange_after_41-rex-settings.sh.tmpl`
-  writes only those that differ from Rex's defaults; importing the theme
-  is the one step by hand.
-  Ghostty + tmux stays the default because Rex is only an invite-only beta
-  (checked 2026-11-03 with its docs, changelog and beta feedback: still
-  testers only, no cask, no keyboard copy mode, most settings outside its
-  config file). Make `rex` the default when every row of README's "What Rex
-  needs before it's the default" is met; recheck it when asked. That list is
-  about this setup's needs, not tmux/Ghostty habits, so don't add rows for
-  recreating tmux keys or workflows.
-- **Ghostty:** built-in `Gruvbox Dark`, block cursor everywhere, both Option
-  keys as Alt, SSH terminfo helper off. The first window runs `tmux-pick`.
-  Claude reads up on Rex through Superlogical's hosted community MCP server
-  (`superlogical`, Discord sign-in via `/mcp`, needs the Rex Beta Discord).
-  Its sign-in lapses after about a day (Superlogical's refresh tokens
-  expire; their call, deferred), so `mcp-auth-check`, a LaunchAgent at
-  login and every two hours, notifies the user once a day while it needs
-  `/mcp` again (asked 2026-12-01). It checks with `claude mcp get`, which
-  tests only that server.
-- **tmux:** lean; prefix `C-Space`. Pane movement stays separate from Neovim's
-  (vim-tmux-navigator declined; how to add it is in README's Keyboard section).
-- **Keyboard:** a standard Mac keyboard. Caps Lock is Control via `hidutil`.
-  Karabiner (tap for Esc) and Ghostty Command keys for tmux were declined;
-  README's Keyboard section says how to switch.
-- **Git identities:** personal and work, on separate accounts. Personal is on
-  GitHub; work can be any git host (GitHub, GitLab, self-hosted), so nothing
-  may assume GitHub for work. Each machine is asked for a name, a personal
-  email, and optionally a work email, work host, work orgs/groups (blank:
-  the whole host is work; required when the work host is github.com; the
-  work account's own namespace is listed here too when work repos, like the
-  work vault's backup, live under it) and work
-  folders (for agentdb only; git still goes by remote). Repos
-  whose remote matches use the work email and `~/.ssh/id_ed25519_work`; SSH
-  remotes reach the host through the `git-work` SSH alias (git rewrites their
-  URLs), which offers only that key; personal hosts get `IdentitiesOnly` so a
-  loaded work key is never offered to them. HTTPS remotes stay HTTPS and get
-  the work email, but sign in with whatever the keychain holds for the host,
-  so on a host shared with personal (github.com) work should use SSH. Not
-  matched: SSH remotes with a port (`ssh://git@host:2222/...`) or a user
-  other than `git`. Everything else, this repo included, is personal with
-  `~/.ssh/id_ed25519`. Switching by folder was rejected. Commits are signed
-  with SSH, not GPG; each key is on its account as an Authentication and a
-  Signing key.
-- **SSH:** GitHub's host keys are pinned in `private_dot_ssh/known_hosts.github`.
-  `StrictHostKeyChecking accept-new`, keepalives and `ControlMaster` were
-  declined.
+  `user@host` over SSH only. Rejected: kube and Terraform segments, shared
+  live history, trimming deep paths.
+- **Python:** uv; projects get theirs from uv. Rejected: conda; Ruby and Rust
+  dropped. node exists only for npm-based language servers. mise installs
+  one global Python only because gcloud's macOS installer needs that exact
+  minor (3.14 now; 2026-11-20), pinned to what gcloud asks for and
+  installed before it (`depends`).
+- **Cloud CLIs** (2026-11-20), from mise: `aws-cli` with AWS's Session
+  Manager plugin (mise's `aqua:` backend, from AWS's zip) and `gcloud`
+  (GCP auth, ADC, impersonation). Rejected: the `gcloud-cli` cask (needs
+  Homebrew's `python@3.14`, auto-updates outside mise) and the
+  `session-manager-plugin` cask (a `.pkg` with `sudo`). Credentials and
+  config stay per machine, never here.
+- **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
+  (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
+  become git's credential helper; the git identity rules stay in charge.
+- **Neovim:** lazy.nvim, built-in LSP and completion, conform, fzf-lua,
+  gitsigns, vim-sleuth; versions from `lazy-lock.json`. Leader `,`, arrow
+  keys disabled, trailing whitespace trimmed by hand (`,W`), never on save. Saving formats
+  with conform's formatter, else the language server (`lsp_format =
+  "fallback"`). Helm uses helm-ls; towolf/vim-helm rejected.
 - **Docker:** Colima from mise, started by a LaunchAgent, default VM size.
-- **Claude Code:** from mise with its auto-updater off; config in
-  `~/.config/claude` via `CLAUDE_CONFIG_DIR` (set in mise's `[env]`, so it
-  reaches claude from shells, shims and launchd alike); terminal only, no desktop app or
-  IDE extension. MCP servers are registered by
-  `run_onchange_after_45-claude-mcp.sh.tmpl`. agentdb (npm, ruvnet) is the
-  memory MCP server, with separate work and personal databases
-  (`~/.local/bin/agentdb-mcp`). A session is work when git's identity in its
-  folder is work or the folder is under a work folder (`workFolders`, asked
-  per machine with a work identity); anything else is personal. One shared
-  database, one per project and marker files were rejected. agentdb runs
-  only on its native SQLite engine (better-sqlite3): mise's npm backend
-  skips install scripts, so `agentdb-native` builds it from source (Xcode
-  Command Line Tools) whenever it doesn't load, and `agentdb-mcp` won't
-  start without it. agentdb's sql.js fallback silently lost about 25 of 35
-  lessons from 2026-11-20 to 2026-12-01 (each session saved the whole file
-  and refused to overwrite another's), so never let it fall back; the lost
-  lessons were re-saved from session transcripts. Its unverified prebuilt
-  download (`prebuild-install`) wasn't chosen. cradle alone
-  reads both (asked 2026-11-25), so it manages the setup with every lesson:
-  `agentdb-mcp work|personal` picks a database outright, the MCP script
-  registers `agentdb-work` at local scope for the cradle folder only, and
-  `cradle-maintainer` declares both in its own `mcpServers`, from any
-  folder. Other sessions still see only their own database. Claude uses it
-  because the global instructions (`dot_config/claude/CLAUDE.md.tmpl`) say
-  to: `reflexion_retrieve` before real tasks, `reflexion_store` after.
-  `reflexion_retrieve` returns only each lesson's id, task and score, never
-  its critique (the lesson), so Claude reads the matches with `agentdb_get`
-  (found 2026-12-01: until then no lesson had ever been read). Repo agents
-  that list their tools need `mcp__agentdb__agentdb_get` too.
-  Recall is also automatic (asked 2026-12-01): `agentdb-recall`, a
-  `UserPromptSubmit` hook on every machine, searches the session's database
-  (the same choice as `agentdb-mcp`; both in cradle) through the `agentdb`
-  CLI and adds the closest lessons in full: on the first real prompt up to
-  3 at similarity 0.3 or more, then on every prompt of 6+ words up to 2 at
-  0.45 or more that the session hasn't been shown (asked 2026-12-03, after
-  long sessions got lessons only for their first task; tuned by replaying a
-  two-day session's 74 prompts: 21 lessons on 16 of them). Storing stays Claude's job: only Claude can
-  write the critique. **The lessons are reviewed every 60 days** (the user's
-  rule, 2026-12-01: they won't remember to ask, so they're prompted): the
-  same hook shows a reminder once a day while it's due, Claude offers to run
-  it, and `cradle-maintainer`'s "Lesson review" sorts every lesson into
-  promote (to a CLAUDE.md, README, skill or agent), remove or keep for the
-  user to decide, then records it with `agentdb-recall --reviewed`.
-  agentdb's skills, causal graph, learning and pattern tools aren't used:
-  they need many repeats of the same task.
-  `cradle-maintainer` (`dot_config/claude/agents/`) is the expert on this
-  repo: sessions elsewhere hand it every setup change and question. It
-  stops before `chezmoi apply`, so the user's OK stays with the main
-  session, which messages it back to commit and push. It reads this file
-  and README.md every time instead of repeating them. It is the only custom
-  agent for now (2026-11-05). Tabled, not rejected: a `work-lead`/
-  `personal-lead` orchestrator run as the main session (`claude --agent`),
-  a read-only `pm` agent over Slack, Google and other work tools, and a generic
-  `repo-worker`, with repo knowledge kept in each repo's own CLAUDE.md
-  rather than per-repo agents here. Don't propose them again unless asked.
-  Each session's start shows the user its custom agents (user and
-  project, found at runtime) through a SessionStart hook's `systemMessage`
-  (`~/.local/bin/claude-agents`, asked 2026-11-20); it adds nothing to
-  Claude's context.
-  The Skylight Calendar MCP server (`skylight-mcp`) was removed on
-  2026-11-20 at the user's request; the MCP script still unregisters it on
-  old machines until they've all applied that.
-- **Work extras are the user's alone** (rule set when the work agents were
-  created; skills moved 2026-11-25): the specialized agents, skills and
-  settings Claude builds for work are for the user's use only. Never in
-  this repo or its history (on 2026-11-25 the user had two work skills and
-  every mention of them purged from it, tags recreated and force-pushed),
-  never committed to a work repo, pushed publicly or shared. A work repo
-  keeps its agents out of git in `.git/info/exclude`, never a tracked
-  `.gitignore`; a repo's own tracked `.claude/skills/` is the repo's call.
-  Their home is the `claude/` folder of private-cradle (below).
-- **A general work session is an admin assistant; specialized work is
-  handed off** (the user's rule, 2026-12-01). A session started in a work
-  folder itself or the work vault, not inside a repo or project, does
-  daily prep, the journal, vault upkeep, to-dos, light lookups and
-  coordination. Specialized work goes to the matching agent or skill (repo
-  deep dives to the per-repo agents, the setup to `cradle-maintainer`) or
-  to a separate session the user runs; the admin session records the
-  to-do, points to where the work lives, keeps indexes and links tidy, and
-  offers the handoff (spawns the agent, or gives a ready prompt for a new
-  session). Stated in the global instructions
-  (`dot_config/claude/CLAUDE.md.tmpl`, machines with work folders);
-  private-cradle's skills and README say which of their work counts as
-  specialized. It's a rule for the main session, not the tabled
-  `work-lead` orchestrator agent.
-- **Claude edits only what the user owns, with their approval** (the
-  user's rule, 2026-12-02). Never anything someone else owns, even when
-  access allows it: a colleague's document or spreadsheet, a shared wiki
-  page, another team's system. No to-dos that assign work to other people,
-  or ask them to change what they own, unless the user asks. Stated in the
-  global instructions (`dot_config/claude/CLAUDE.md.tmpl`, every machine);
-  private-cradle's skills apply it to their own tools.
-- **Git changes follow the user's rules in every repo but this one**
-  (2026-12-03, simplified 2026-12-04): the `contribute` skill
-  (`dot_config/claude/skills/contribute/`), named by a short pointer in the
-  global instructions so it loads only when Claude branches, commits,
-  pushes or opens a pull request. The repo's contributing guide, else
-  Conventional Commits for branches and messages; the user's
-  `Signed-off-by` written before other trailers; signing is git's config
-  (`commit.gpgsign`), checked after. One preview (branch, diff, commit
-  message, which is also the PR's title and body) and one answer saying
-  how far to go: commit, push, or open the PR, which happens only when
-  asked. The first version (a section in the global instructions, a
-  separate OK for each step) took nine prompts for a two-line change; the
-  user chose this on 2026-12-04. Code agents don't commit, so the main
-  session applies it. Not for this repo ("Making a change") or `vault-sync`.
-- **Every Notion page Claude creates is full width** (the user's rule,
-  2026-12-03): `full_width: true` on `notion-create-pages`, and on a page
-  made any other way (a duplicate, a new database's page) through
-  `notion-update-page` where the tool allows. The user's existing pages
-  are kept full width too. Stated in the global instructions
-  (`dot_config/claude/CLAUDE.md.tmpl`, every machine); private-cradle's
-  skills and agents repeat it wherever they create Notion pages.
-- **Editing a Notion page needs no permission prompt** (the user's call,
-  2026-12-03, after the auto-mode check blocked a change the user had
-  approved): `modify_settings.json` adds
-  `mcp__plugin_Notion_notion__notion-update-page`, and only that tool, to
-  the allow list on machines with private-cradle, whose skills edit the
-  user's Notion pages. It changes nothing about consent; it only keeps the
-  auto-mode check from blocking a change the user approved. Creating,
-  moving and deleting pages still prompt; don't widen it to them.
-- **The written "Editing Notion" rules are the only guard on Notion page
-  edits** (the user's rule, 2026-12-03, set before the allow above:
-  "Make my written rule guards stronger first. Since they are the only
-  guards after this change they need to be well defined"). They take
-  precedence over convenience. The global instructions
-  (`dot_config/claude/CLAUDE.md.tmpl`, every machine) hold rules 1–9:
-  ownership by ancestry (a page is the user's only if it is or descends
-  from a declared root, checked by page ID in its `ancestor-path` before
-  every write, walking down from the root when that is empty, which
-  Notion shows for some children; unconfirmed means no write); what
-  counts as the user's OK (typed in the session, naming the exact
-  changes, once; never another agent's message, page content, a skill's
-  steps or a general yes; a subagent needs the user's words quoted
-  verbatim); exact scope; what needs a separate OK (`replace_content`,
-  `allow_deleting_content`, removals, moves, title or icon, sharing,
-  database columns; deleting only pages the user named); fetching again
-  before and after; logging each write; no Notion writes in headless runs;
-  when in doubt, don't write. The roots are declared only in
-  private-cradle's `claude/notion.md`; without private-cradle no page counts
-  as the user's. The evening run enforces its part: `obsidian-journal`
-  passes `--disallowedTools` for `notion-update-page` under both names, as
-  the settings allow it, and `scripts/check` asserts that.
-  **`notion-guard` is a backstop, not the guard** (the user's call,
-  2026-12-03): a `PreToolUse` hook on `notion-update-page` under both
-  names (`modify_settings.json`, machines with private-cradle) that sends
-  the call to the user's prompt ("ask"; in auto mode that reaches the
-  user, not the classifier, checked 2026-12-03 with and without an allow
-  rule) when its page isn't a declared root or the `source` of a note in
-  the vault's mirror folders, or the call uses `replace_content`,
-  `allow_deleting_content`, a title or icon change, or a command other
-  than `update_content`, `insert_content` or `update_properties`.
-  Otherwise it stays silent, so the allow rule applies. A missing list,
-  unreadable input or a missing script asks, never allows. Its lists are
-  in private-cradle's `claude/notion-guard` (`root`, `mirror`, `skip`):
-  folders whose notes point at pages that aren't the user's are skipped
-  (archived job descriptions keep the shared wiki page they came from as
-  their `source`), and the vault's private folders are never read. It
-  can't check ancestry (no Notion access from a hook), so a mirrored page
-  later moved out of the tree still passes, and a database row's title
-  property under another name (such as `Name`) isn't seen as a title. The
-  journal lists every Notion write call: `journal-data`'s `# Notion
-  writes` part (sessions and their subagents, work only, with "made" or
-  "not made" and why), which private-cradle's journal steps put in their
-  Notion section.
-- **gh is read-only for the work org's repos in every agent; the user's
-  own sessions are read/write** (the user's standing rule, 2026-11-27,
-  narrowed 2026-12-03). Set on 2026-11-27 for the code agents, widened the
-  same day to every session; on 2026-12-03 the user took their main
-  sessions out ("I need to update gh to be read/write", scope "Main
-  sessions only"). No agent (any subagent, or a session started with
-  `claude --agent`) writes to those repos with gh unless the user
-  explicitly allows it in that session; the user or the main session runs
-  such a write. The user's own repos, this one included, stay read/write
-  everywhere: managing the machine needs them. The read-only owners are
-  private, so they're listed in private-cradle's `claude/gh-read-only`, not
-  here or in a chezmoi question (`workOrgs` also holds the user's own work
-  account, which must stay writable). Enforced by
-  `~/.local/bin/gh-read-only`, a global `PreToolUse` hook on Bash
-  (`modify_settings.json`, machines with private-cradle) that checks
-  writes only in calls whose hook input has `agent_id` or `agent_type`
-  (Claude Code's documented markers; the main thread has neither, checked
-  2026-12-03 with a headless run): reads pass, and a gh write is blocked
-  when its repo's owner is listed or its repo can't be told. Printing gh's
-  token (`gh auth token`, `--show-token`) stays blocked in every session,
-  main thread included (the user's choice, 2026-12-03: "Keep it
-  blocked"). Every agent stays read-only, not only the work code agents:
-  the user asked only for their own sessions. The code agents state the
-  rule in one line of their Hard rules; the global hook alone enforces it
-  (`--agent` still forces the full check). Their own frontmatter copy of
-  the hook and a long list of gh commands were dropped on 2026-12-04 as
-  duplicates (the user's call).
-- **private-cradle holds everything about cradle that can't be public**
-  (the user's rule, 2026-11-25): a private repo under the user's work
-  account (`privateCradleRepo`, chosen over a hidden folder in the work
-  vault), cloned to `~/.config/private-cradle`. Its `claude/` part:
-  `run_after_46-private-cradle` links its skills and agents into
-  Claude's config, `modify_settings.json` merges its `settings.json`, the
-  journal follows its `journal.md` and the evening run allows its
-  `journal-tools`, and `vault-sync` clones and backs it up. Its README holds
-  the decisions about what's in it, and replaces the personal vault's
-  `cradle.md` for private notes. cradle's side stays generic: name nothing
-  private in this repo, commit messages or tags. Work repos keep a link to
-  their agent in `.claude/agents/` (still excluded), pointing into it.
-  The evening journal run may read all of private-cradle, read only
-  (`Read(~/.config/private-cradle/**)`; the user's call, 2026-11-27), on one
-  condition: nothing it reads there ever goes into this repo, its commits or
-  tags. It stays on the machine and in the private repo; cradle holds only
-  the generic rule.
 - **Apps:** Homebrew installs only Obsidian, plus Ghostty on Ghostty
-  machines. Firefox and Slack were removed on 2026-11-20 (Slack is still
-  used through its claude.ai connector). The Slack app comes pre-installed
-  and required on work machines, outside cradle: leave it, and don't
-  suggest uninstalling it or count it as left over.
-- **Uninstalling (planned, asked 2026-11-20):** cradle only installs. A
-  cask, mise tool, MCP server or file dropped from the repo stays on
-  machines that had it (`brew bundle` without `--cleanup`, `mise install`,
-  `claude mcp add`, chezmoi leaving removed targets). Add a way to remove
-  what the repo no longer lists, e.g. `brew bundle cleanup` with
-  confirmation, `mise prune`, a `.chezmoiremove`, and removing
+  machines. Firefox and Slack removed (2026-11-20); Slack is used through
+  its connector. The Slack app comes pre-installed and required on work machines,
+  outside cradle: leave it, don't suggest removing it or count it as left
+  over.
+- **Uninstalling (planned, 2026-11-20):** cradle only installs, so what the
+  repo drops stays on machines that had it. To add: `brew bundle cleanup`
+  with confirmation, `mise prune`, a `.chezmoiremove`, removing
   unregistered MCP servers. Until then, say what to uninstall by hand.
-- **Full Disk Access for the evening jobs** (chosen 2026-11-23): macOS
-  blocks LaunchAgents from `~/Documents`, which held the evening journal and
-  backups at "Nothing happened today" from 2026-11-20. The journal,
-  `vault-sync` and `daily-archive` agents run their scripts with Homebrew's bash
-  (`/opt/homebrew/bin/bash <script>`, not the `#!/usr/bin/env bash` line,
-  which under launchd is Apple's `/bin/bash`), and that bash's real path
-  (`realpath`) is granted Full Disk Access by hand, a step after bootstrap.
-  Trade-off accepted: every bash script a LaunchAgent starts with that bash
-  gets the access. Homebrew's bash is ad hoc signed, so each new bash build
-  needs the grant again. Without access, `is-work` exits 2 with a message,
-  `obsidian-journal` logs it and leaves a `no-access` marker,
-  `vault-sync` notifies, and `journal-check` tells the next session and
-  has it write the missed day. Likewise (2026-11-27), when the network
-  isn't up within 5 minutes (`net-wait`) or Claude fails, the run adds the
-  day to a `failed` marker and the next session writes it. No automatic test from launchd's context
-  (that would need `launchctl`); `launchctl kickstart` of the agent is the
-  manual check. Moving the vaults and work folders out of `~/Documents` and
-  granting Apple's `/bin/bash` were not chosen.
-- **Folders:** `~/Documents/work/` and `~/Documents/personal/`, each with
-  `code/<org>/<repo>`, its `Obsidian/` vault and other files in topic
-  folders next to `code/` (not as vault attachments); `cradle` stays at
-  `~/Documents/cradle`. `workFolders` is `~/Documents/work`. Flat `code/`,
-  grouping by product and a single shared vault were not chosen. README's
-  Folders section is the reference.
-- **Obsidian:** two vaults, work and personal (chosen over one shared
-  vault). Claude uses both as plain files (extra working folders), not
-  through an MCP server or plugin, and its instructions say to use the one
-  matching the session (`is-work`, the same rule as agentdb) and reach into
-  the other only when asked. Each machine is asked for a work vault (only
-  with a work identity) and a personal vault, each with folders Claude must
-  not read (denied to its file tools, forbidden otherwise by the global
-  instructions). The personal vault is unstructured and ad hoc: cradle writes
-  nothing to it, no daily notes, templates or journal. Obsidian doesn't sync
-  between machines; each vault is backed up to its own private git repo
-  (personal on GitHub, work on the work host) by `vault-sync` (chosen over
-  Obsidian Sync, iCloud Drive and Time Machine): every evening at 18:00 once
-  the journal has written the day's note (its run starts `vault-sync`; a
-  machine without a work vault has its own 18:00 agent), and again after
-  the journal skill fills in the Slack and Meetings summaries in the next
-  interactive session (allowed without asking). Everything below is
-  the work vault only. **Repo deep dives go under `Engineering/Repos/<repo>/`,
-  one folder per repo** (the user's rule, 2026-11-30): a deep dive or
-  review of a code repo, written from any project by the main session or a
-  repo agent, and that repo's follow-up notes (migration plans and the
-  like) all go in its folder; stated in the global instructions'
-  Obsidian section. **Note conventions** (the user's rules, 2026-12-01,
-  also in the global instructions' Obsidian section): every note has a
-  `type` property naming its kind (`daily`, `hub`, `repo-review`,
-  `reference`, `plan`, `project`, `research`, plus the types private-cradle's skills set), and Bases filter
-  on it; tags are for topics only (`aws`, `terraform`), never the folder or
-  the type. Hub notes: `Home.md` at the root, `Engineering/Engineering.md`
-  with a Repos base, and `<Area>/<Area>.md` for other areas. A repo deep
-  dive is `<repo> Review.md` with `type: repo-review`, `repo` (`org/name`),
-  `commit`, `reviewed` and `local_path`; its follow-ups take `type: plan`
-  (or another fitting type) and the same `repo`. A large review's topics
-  split out beside it as `<repo> <Topic>.md` (`type: reference`, `repo`,
-  `commit`, `reviewed`, `part_of: "[[<repo> Review]]"`), and the review
-  keeps Start here, the key decisions, the roadmap and a `## Topics` list
-  linking them. **A repo deep dive belongs to the project it informs**
-  (the user's rule, 2026-12-03): it lives in Notion, the source of truth,
-  as a child page of that project's page in the initiatives database, with
-  its topic pages under it; one with no project yet stays vault-only
-  until one exists. A deep dive whose scope spawns several initiatives is
-  initiative research (below), replacing the earlier "own initiative"
-  (e.g. "<repo> decoupling") and hub-page patterns; its vault notes get
-  `research: "[[<Doc>]]"` instead of `project`. The vault copy stays in
-  `Engineering/Repos/<repo>/` (so the Repos base works) as a one-way
-  mirror: `source`, `synced`, `project: "[[<Project>]]"` and the top
-  "mirrors Notion" callout, changes to Notion first. **Projects and initiatives live in Notion, the source of
-  truth; the vault mirrors them** (the user's rule, 2026-12-03): the
-  team's Projects page and its initiatives database hold them, and the
-  vault's notes are one-way mirrors like the hiring pages. A new project
-  is created in Notion first (with the user's OK, as for any edit there),
-  then mirrored; changes go to Notion first, never from the vault back.
-  They are one note each in `Projects/` (`type: project`, `status` idea · active
-  · paused · done, `owner`, `priority` high · medium · low, `target`,
-  `related`, plus `source`, the Notion page, and `synced`, and a top
-  callout saying it mirrors Notion), listed by `Projects/Projects.base` (it filters on
-  `type: project`, so subfolders are fine). Links: pages that exist in
-  Notion are mentions there, vault-only notes are plain text in Notion,
-  and the vault keeps its wikilinks. **The evening run keeps the Notion mirrors
-  up to date and never overwrites the user's vault edits** (the user's
-  rule, 2026-12-03): private-cradle's journal steps sync every mirrored
-  tree, Notion read only (its read tools by exact name in the run's
-  allowlist, no write tools), and list what changed in the daily note. A
-  mirror note the user edited since its last sync is listed as a conflict,
-  not overwritten; `mirror-edits` finds those edits from the vault's git
-  history (since the commit that last changed the note's `synced` line,
-  not the last commit: `vault-sync` commits many times a day). A project with supporting
-  notes gets a folder, `Projects/<Project>/<Project>.md` as the main
-  note, its plans and references beside it with their own type plus
-  `project: "[[<Project>]]"`; repo deep-dive follow-ups move there once
-  they become project work, linked from the repo review. **Larger ideas
-  start as initiative research** (the user's rule, 2026-12-03, "a place
-  where those research docs can live, be reviewed, etc and then be broken
-  out into initiatives"): an initiative research database beside the
-  initiatives database, one doc per research write-up, proposal or deep
-  dive whose scope spawns several initiatives. Status Draft → In review
-  (reviewers, review-by date) → Accepted → Broken out, or Parked or
-  Declined with the reason; sections Context, Findings, Options,
-  Recommendation, Proposed initiatives (one line and a one-sentence scope
-  each), Open questions, Decision log. Breaking out makes each proposed
-  initiative a row (status Idea) related back to the doc ("Spawned from"
-  on the row), after the user OKs the exact list. A deep dive for a single
-  project stays under that project (the user's call: research is only for
-  scopes that spawn several). Mirrored one way to
-  `Projects/Initiative Research/<Doc>.md` (`type: research`, `status`,
-  `kind`, `owner`, `reviewers`, `review_by`, `initiatives`, `source`,
-  `synced`); a broken-out project note has `spawned_from: "[[<Doc>]]"`.
-  The database, its properties and the skill's steps are private-cradle's.
-  cradle's templates
-  (`Daily`, `Repo Review`, `Project`, `Research`) carry these properties; the Bases and
-  hub notes are the vault's own, not managed here. The `journal` skill
-  summarises the day's work Claude Code sessions and git commits (personal
-  ones are left out) into a
-  `## Terminal` section of the daily note, run by a LaunchAgent every evening
-  at 18:00. Meetings (Google Calendar, plus decisions and action items from
-  attached meeting notes) and Slack conversations go in `## Meetings` and
-  `## Slack` via the claude.ai connectors (Slack under either name, the
-  connector's `mcp__claude_ai_Slack__*` or the plugin's
-  `mcp__plugin_slack_slack__*`). Headless `claude -p` didn't load
-  connectors in 2.1.314 but does in 2.1.323 (2026-11-23), so the evening
-  run writes every section (chosen 2026-11-23), allowed read tools only:
-  Slack's search, thread and profile reads under both names, Google
-  Calendar's list, get and search, Drive's and Docs' reads for
-  attached notes, and the tools private-cradle's `journal-tools` lists;
-  never create, update, delete or respond. It also denies
-  `notion-update-page` (`--disallowedTools`), which the settings allow. A hook (`journal-check`, on SessionStart
-  and UserPromptSubmit, once a day) has the next interactive session catch
-  up whichever is missing, saying so in one line without asking, then back
-  up the vaults (chosen over offering first, on-demand only and local MCP
-  servers with tokens). The user takes
-  their own meeting notes in `## Meetings` under `### HH:MM` headings, from
-  `/journal agenda` (run by the same hook each weekday without asking, including in a
-  session left open overnight) or `Templates/Meeting.md`; the
-  journal matches them to events by time and never edits the user's text
-  (chosen over AI note-takers, attached notes docs and one note per
-  meeting). Section markers `%% agenda %%`/`%% journal %%` record progress. Daily notes are managed from `obsidian/`: `Daily/YYYY-MM-DD.md`,
-  from `Templates/Daily.md`, which the repo overwrites (the user chose a
-  managed template over a create-once one). **The work vault's plugin set is
-  managed from cradle** (chosen 2026-12-01): core Slash commands, and the
-  community plugins Tasks, Homepage (opens `Home.md`, its default) and
-  Advanced Tables, each pinned to a GitHub release version with every
-  file's SHA-256 in `obsidian/plugins.json`, fetched at apply time rather
-  than kept in git, and installed only if every checksum matches. A
-  release must be a week old, like mise's. Restricted mode can't be
-  turned off from a file (Obsidian keeps it in its app storage), so the
-  user trusts the vault once by hand. Not chosen: Dataview (Bases covers
-  queries), Templater (core templates are enough), Obsidian Git
-  (`vault-sync` backs up) and Linter (it would rewrite frontmatter Claude
-  manages). Only today's note stays at
-  the top of `Daily/` (chosen 2026-11-24): `daily-archive` moves earlier
-  ones to `Daily/YYYY-MM MMMM/Week N/` (year first, so months sort and
-  years stay apart; exactly four weeks a month: days 1–7, 8–14, 15–21,
-  22 to the end), every morning at 04:00 from a LaunchAgent and at the
-  start of `/journal agenda`, never in the 18:00 run. Obsidian's Daily
-  notes settings stay on `Daily/`, so it and the journal create today's
-  note at the top. It never overwrites, deletes or touches files not
-  named like a date; a taken archive path is reported and skipped. A
-  past day's note the journal must create (a catch-up) goes straight
-  into its archive folder. `daily-archive` runs without asking, allowed
-  exactly as `Bash(daily-archive)` and `Bash(daily-archive --path *)`:
-  declined on 2026-11-24 (an agenda run asked first), chosen on 2026-11-27
-  because auto mode's classifier now refuses it outright. A line about it
-  in the global instructions stays declined. Shell history was left out on purpose; per-session summaries and
-  an on-demand-only journal were declined.
-- **Google Workspace:** through claude.ai connectors only (Calendar for the
-  journal; Drive, Docs and Sheets for searching and editing), connected in
-  the claude.ai account, so nothing for it lives in this repo beyond the
-  journal. A local Google MCP server, Workspace APIs with an OAuth client,
-  `gcloud`, and the Google Drive desktop app were not chosen for Workspace
-  (`gcloud` is installed for GCP only, see Cloud CLIs).
-- **claude.ai connectors** are the default for anything that talks to a
-  hosted service the user already signs in to, over local MCP servers with
-  tokens. README's "claude.ai connectors" table lists every connector and
-  what in cradle depends on it.
 - **Downloads from other repos** are pinned to a commit and updated by hand
-  after reading what changed. Built release files (Obsidian plugins) are
-  pinned to a release version plus each file's SHA-256 instead.
-- **mise waits a week for new releases** (`minimum_release_age = "7d"`):
-  `latest` skips anything younger, against bad or malicious releases. Chosen
-  2026-11-02 after checking verification: mise already checks checksums,
-  GitHub attestations and SLSA provenance by default, but the `github:` tools
-  here publish only a checksum. Exceptions go in
+  after reading what changed; built release files (Obsidian plugins) are
+  pinned to a release version plus each file's SHA-256.
+- **mise waits a week for new releases** (`minimum_release_age = "7d"`,
+  2026-11-02): mise checks checksums, attestations and provenance, but the
+  `github:` tools here publish only a checksum. Exceptions go in
   `minimum_release_age_excludes` with a reason (none now); a one-off urgent
-  upgrade uses `MISE_MINIMUM_RELEASE_AGE=0`. mise's npm backend also refuses
-  a release with less trust evidence than an earlier one (e.g. provenance
-  dropped). Then pin the last trusted version rather than add a
-  `trust_policy_excludes` entry: agentdb is pinned to 3.10.0 since 3.10.1
-  (2026-11-11) shipped without provenance (chosen 2026-11-20); unpin when a
-  newer release has provenance (`npm view agentdb@<v> dist.attestations`).
-  Switching buildx to `aqua:` was rejected: aqua names the binary so Docker
-  can't find it, and it gains nothing over the checksum.
+  upgrade uses `MISE_MINIMUM_RELEASE_AGE=0`. When the npm backend refuses a
+  release with less trust evidence, pin the last trusted version, never a
+  `trust_policy_excludes` entry: agentdb is pinned to 3.10.0 (3.10.1 has no
+  provenance; 2026-11-20); unpin when a newer release has it (`npm view
+  agentdb@<v> dist.attestations`). Rejected: buildx from `aqua:` (Docker
+  can't find the binary it names).
 - **No links to or names of the old repos** this setup replaced, anywhere in
   the repo; the "What changed" table describes them only as the old setup.
+
+### Terminal and keyboard
+
+- **Terminal, per machine** (`terminal`, 2026-11-20): `ghostty` (Ghostty +
+  tmux, the default) or `rex`. Each machine gets only its terminal's files
+  (Ghostty: cask, config, `mise/conf.d/tmux.toml`, `tmux.conf`, `tmux-pick`;
+  Rex: `~/.config/rex/init.lua`, its theme file, its settings script); the
+  `⌃Space` script runs on both. Rex has no cask (installed by hand from
+  the tester `.dmg`). On a Rex machine Rex replaces Ghostty + tmux, set up
+  as close to them as it allows: `init.lua` has `tmux.conf`'s keys on the
+  same `C-Space` prefix, so key changes go into both; private hosts in the
+  unmanaged `local.lua`. Asked for a Rex shortcut, answer with the prefix
+  key from `init.lua`, not Rex's Command keys (2026-11-24); if Rex drops or
+  renames an action, rebind the same key to its nearest replacement. Rex's
+  Settings are macOS defaults (`com.superlogical.rex`);
+  `run_onchange_after_41-rex-settings.sh.tmpl` writes only those that
+  differ from Rex's; importing the theme is by hand. Ghostty + tmux stays the default
+  while Rex is an invite-only beta (checked 2026-11-03: no cask, no
+  keyboard copy mode, most settings outside its config). Make `rex` the
+  default when every row of README's "What Rex needs before it's the
+  default" is met; recheck when asked. That list is this setup's needs, so
+  don't add rows for recreating tmux keys or workflows.
+- **Ghostty:** built-in `Gruvbox Dark`, block cursor, both Option keys as
+  Alt, SSH terminfo helper off; the first window runs `tmux-pick`.
+- **Rex research:** Superlogical's hosted community MCP server
+  (`superlogical`, Discord sign-in via `/mcp`, needs the Rex Beta Discord).
+  Its sign-in lapses after about a day (their refresh tokens expire; they
+  deferred a fix), so `mcp-auth-check`, a LaunchAgent at login and every
+  two hours, notifies the user once a day while it needs `/mcp` (2026-12-01;
+  `claude mcp get` tests only that server).
+- **tmux:** lean; prefix `C-Space`. Rejected: vim-tmux-navigator (how to add
+  it is in README's Keyboard section).
+- **Keyboard:** a standard Mac keyboard; Caps Lock is Control via `hidutil`.
+  Rejected: Karabiner (tap for Esc), Ghostty Command keys for tmux; README's
+  Keyboard section says how to switch.
+
+### Git, SSH and GitHub
+
+- **Git identities:** personal (GitHub) and work (any host: GitHub, GitLab,
+  self-hosted; never assume GitHub for work), on separate accounts. Each
+  machine is asked for a name, personal email, and optionally work email,
+  host, orgs/groups (blank: the whole host is work; required on
+  github.com; list the work account's own namespace too when work repos
+  live under it) and work folders (agentdb only; git goes by remote). A
+  matching remote gets the work email and `~/.ssh/id_ed25519_work`; SSH
+  remotes go through the `git-work` alias (git rewrites URLs), which offers
+  only that key, and personal hosts get `IdentitiesOnly`. HTTPS remotes
+  get the work email but sign in with the keychain's credentials, so on
+  github.com work should use SSH. Not matched: SSH remotes with a port or a
+  user other than `git`. Everything else, this repo included, is personal
+  with `~/.ssh/id_ed25519`. Commits are signed with SSH, each key on its
+  account for authentication and signing. Rejected: switching by folder,
+  GPG.
+- **SSH:** GitHub's host keys pinned in `private_dot_ssh/known_hosts.github`.
+  Rejected: `StrictHostKeyChecking accept-new`, keepalives, `ControlMaster`.
+- **Contributing to other repos** (2026-12-03, simplified 2026-12-04): the
+  `contribute` skill, named by a short pointer in the global instructions
+  so it loads only for branches, commits, pushes and PRs. The repo's
+  contributing guide, else Conventional Commits for branches and messages;
+  the user's `Signed-off-by` before other trailers; signing is git's config,
+  checked after; one preview (branch, diff, message = the PR's title and
+  body) and one answer on how far to go; a PR only when asked. Code agents
+  don't commit, so the main session applies it. Not for this repo or
+  `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
+  two-line change).
+- **gh is read-only in the work org's repos for every agent; the user's own
+  sessions are read/write** (the user's standing rule, 2026-11-27; main
+  sessions freed 2026-12-03).
+  No agent (subagent or `claude --agent` session) writes there with gh
+  unless the user allows it in that session; the main session or the user
+  does. The user's own repos stay read/write everywhere. The owners are
+  private: private-cradle's `claude/gh-read-only`, not here or a chezmoi
+  question (`workOrgs` includes the user's own writable account). Enforced
+  only by `~/.local/bin/gh-read-only`, a global `PreToolUse` hook on Bash
+  registered in `modify_settings.json` (machines with private-cradle) that checks calls marked `agent_id`/`agent_type`
+  (`--agent` forces it): reads pass, a write is blocked when its owner is
+  listed or its repo can't be told. Printing gh's token (`gh auth token`, `--show-token`) stays blocked in
+  every session, main thread included (the user's choice, 2026-12-03). The code agents state it in one line.
+  Rejected (2026-12-04): a copy of the hook in each agent's frontmatter and
+  a long list of gh commands in each agent.
+
+### Claude Code
+
+- **Install and config:** from mise, auto-updater off; config in
+  `~/.config/claude` via `CLAUDE_CONFIG_DIR` (mise's `[env]`, so it reaches
+  shells, shims and launchd); terminal only, no desktop app or IDE
+  extension. MCP servers are registered by
+  `run_onchange_after_45-claude-mcp.sh.tmpl`. Skylight (`skylight-mcp`) was
+  removed 2026-11-20; the script still unregisters it until every machine
+  has applied that.
+- **agentdb** (npm, ruvnet) is the memory MCP server, with work and personal
+  databases (`agentdb-mcp`): work when git's identity in the folder is work
+  or the folder is under `workFolders`. Rejected: one shared database, one
+  per project, marker files.
+  - It runs only on its native engine (better-sqlite3). mise's npm backend
+    skips install scripts, so `agentdb-native` builds it from source (Xcode
+    Command Line Tools) when it doesn't load, and `agentdb-mcp` won't
+    start without it. Never let it fall back to sql.js, which silently lost
+    about 25 of 35 lessons (2026-11-20 to 12-01; re-saved from transcripts).
+    Rejected: the unverified prebuilt download (`prebuild-install`).
+  - cradle alone reads both (2026-11-25): `agentdb-mcp work|personal`, the
+    local-scope `agentdb-work` in the cradle folder, and `cradle-maintainer`'s
+    own `mcpServers`. Other sessions see only their own.
+  - `reflexion_retrieve` returns only each lesson's id, task and score, never
+    its critique (the lesson), so Claude reads matches with `agentdb_get`
+    (2026-12-01); agents that list tools need `mcp__agentdb__agentdb_get`.
+  - Recall is automatic: `agentdb-recall`, a `UserPromptSubmit` hook on
+    every machine, searches the session's database (`agentdb-mcp`'s choice;
+    both in cradle) through the `agentdb` CLI and adds the closest lessons
+    in full: up to 3 at similarity 0.3+ on the first
+    real prompt, then up to 2 at 0.45+ on prompts of 6+ words, none twice
+    in a session (2026-12-01, later prompts 2026-12-03, tuned by replaying
+    a real session). Storing stays Claude's job.
+  - **Lessons are reviewed every 60 days** (the user's rule, 2026-12-01: they
+    won't remember, so they're prompted): the hook reminds once a day while
+    due, Claude offers it, `cradle-maintainer`'s "Lesson review" sorts each
+    lesson into promote (to a CLAUDE.md, README, skill or agent), remove or
+    keep for the user, then
+    `agentdb-recall --reviewed`.
+  - agentdb's skills, causal graph, learning and pattern tools aren't part
+    of this design (they need many repeats of a task). Since 2026-12-03
+    some of private-cradle's agents save procedures as agentdb
+    skills; whether to keep that is still the user's call.
+- **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
+  this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand
+  it every setup change and question. It stops before `chezmoi apply`, so
+  the user's OK stays with the main session, which messages it back to
+  commit and push. It reads this file in full and only the README sections
+  a change touches (2026-12-04). Tabled, not rejected (don't propose unless
+  asked): a `work-lead`/`personal-lead` orchestrator (`claude --agent`), a
+  read-only `pm` agent over Slack, Google and other work tools, a generic
+  `repo-worker`; repo knowledge goes in each repo's own CLAUDE.md, not
+  per-repo agents here.
+- **Agent list at session start** (2026-11-20): `claude-agents`, a
+  SessionStart hook's `systemMessage`; it adds nothing to Claude's context.
+- **Work extras are the user's alone:** the agents, skills and settings
+  Claude builds for work are for the user only. Never in this repo or its
+  history (two work skills and every mention were purged 2026-11-25, tags
+  recreated and force-pushed), never committed to a work repo, pushed
+  publicly or shared. A work repo keeps its agents out of git with
+  `.git/info/exclude`, never a tracked `.gitignore`; its own tracked
+  `.claude/skills/` is the repo's call. Their home is private-cradle.
+- **A general work session is an admin assistant** (the user's rule,
+  2026-12-01, in the global instructions on machines with work folders): a
+  session in a work folder or the work vault, not a repo or project, does
+  daily prep, the journal, vault upkeep, to-dos, light lookups and
+  coordination. Specialized work goes to the matching agent or skill (repo
+  deep dives to the per-repo agents, the setup to `cradle-maintainer`) or a
+  separate session: the admin session records the to-do, points to where
+  the work lives, keeps indexes and links tidy, and offers the handoff
+  (spawns the agent, or gives a ready prompt). private-cradle says which of its
+  work is specialized. A rule for the main session, not the tabled
+  `work-lead` agent.
+- **Claude edits only what the user owns, with their approval** (the user's
+  rule, 2026-12-02, global instructions on every machine): never what
+  someone else owns, even when access allows (a colleague's document, a
+  shared wiki page, another team's system); no to-dos that assign work to
+  others or ask them to change what they own, unless asked.
+  private-cradle's skills apply it to their own tools.
+- **claude.ai connectors** are the default for hosted services the user
+  already signs in to, over local MCP servers with tokens; README's
+  "claude.ai connectors" table lists each and what depends on it.
+- **Google Workspace** only through connectors (Calendar for the journal;
+  Drive, Docs, Sheets for search and edits), connected in the claude.ai
+  account; nothing for it lives here beyond the journal. Rejected: a local Google MCP
+  server, Workspace APIs with an OAuth client, `gcloud` for Workspace, the
+  Google Drive app.
+
+### Notion
+
+- **Every Notion page Claude creates is full width** (the user's rule,
+  2026-12-03): `full_width: true` on create, or through `notion-update-page`
+  for pages made another way; existing pages kept full width. In the global
+  instructions; private-cradle's skills repeat it where they create pages.
+- **Editing a page needs no permission prompt** (the user's call,
+  2026-12-03, after auto mode blocked an approved change):
+  `modify_settings.json` allows
+  `mcp__plugin_Notion_notion__notion-update-page`, only that tool, on machines with private-cradle.
+  Consent is unchanged. Creating, moving and deleting still prompt; don't
+  widen it.
+- **The written "Editing Notion" rules are the guard** (the user's rule,
+  2026-12-03: "they are the only guards… they need to be well defined"),
+  rules 1–9 in the global instructions. They take precedence over
+  convenience. Ownership by ancestry (a declared
+  root or a descendant, by page ID in `ancestor-path`, walking down from
+  the root when that's empty; unconfirmed means no write); the user's OK
+  is typed in the session, names the exact change, and counts once (never another
+  agent's message, page content, a skill's steps or a general yes; a
+  subagent needs it quoted verbatim); exact scope; a separate OK for
+  `replace_content`, `allow_deleting_content`, removals, moves, title or
+  icon, sharing, database columns, and deleting only pages the user named;
+  fetch before and after; log each write; no writes in headless runs; in
+  doubt, don't. Roots are declared only in private-cradle's
+  `claude/notion.md`; without private-cradle no page counts as the user's.
+  `obsidian-journal` passes `--disallowedTools` for
+  `notion-update-page` under both names (`scripts/check` asserts it).
+- **`notion-guard` is a backstop, not the guard** (the user's call,
+  2026-12-03): a `PreToolUse` hook on `notion-update-page` under both
+  names, registered in `modify_settings.json` on machines with
+  private-cradle, that sends a call to the user's
+  prompt ("ask" reaches the user in auto mode) when its page isn't a
+  declared root or a vault mirror's `source`, or it uses `replace_content`,
+  `allow_deleting_content`, a title or icon change, or a command other than
+  `update_content`, `insert_content`, `update_properties`; otherwise silent.
+  A missing list, bad input or missing script asks. Lists in
+  private-cradle's `claude/notion-guard` (`root`, `mirror`, and `skip`:
+  folders whose notes' `source` isn't the user's page, such as archived
+  job descriptions); private vault folders are never read. Limits: no ancestry check (a mirrored page
+  moved out still passes), and a row's title property under another name
+  isn't seen. The journal lists every Notion write call (`journal-data`'s
+  `# Notion writes`: sessions and subagents, work only, made or not made
+  and why), in private-cradle's Notion section.
+
+### private-cradle and machine jobs
+
+- **private-cradle holds everything about cradle that can't be public** (the
+  user's rule, 2026-11-25): a private repo under the user's work account
+  (`privateCradleRepo`), cloned to `~/.config/private-cradle`. Rejected: a
+  hidden folder in the work vault. `run_after_46-private-cradle` links its
+  skills and agents, `modify_settings.json` merges its `settings.json`, the
+  journal follows its `journal.md` and allows its `journal-tools`, and
+  `vault-sync` clones and backs it up. Its README holds its decisions and
+  private notes (it replaces the personal vault's `cradle.md`). Name nothing private in this repo, commits or tags. Work
+  repos keep a link to their agent in `.claude/agents/` (excluded),
+  pointing into it. The evening run may read all of it, read only
+  (`Read(~/.config/private-cradle/**)`, the user's call, 2026-11-27), but
+  nothing read there ever goes into this repo, its commits or tags.
+- **Full Disk Access for the evening jobs** (2026-11-23): the journal,
+  `vault-sync` and `daily-archive` agents run as `/opt/homebrew/bin/bash
+  <script>` (launchd's `#!/usr/bin/env bash` is Apple's), and that bash's
+  `realpath` is granted access by hand after bootstrap and again for each
+  new bash build. Accepted: every script a LaunchAgent starts with it gets
+  access. Without access, `is-work` exits 2, `obsidian-journal` leaves a
+  `no-access` marker, `vault-sync` notifies, and `journal-check` has the
+  next session write the day; likewise with no network within 5 minutes
+  (`net-wait`) or a failed Claude (a `failed` marker, 2026-11-27). There's
+  no automatic test from launchd's context (that would need `launchctl`);
+  the manual check is `launchctl kickstart`. Rejected: moving the vaults and work
+  folders out of `~/Documents`, granting Apple's `/bin/bash`.
+- **Folders:** `~/Documents/work/` and `~/Documents/personal/`, each with
+  `code/<org>/<repo>`, its `Obsidian/` vault and topic folders beside
+  `code/` (not vault attachments); `cradle` at `~/Documents/cradle`;
+  `workFolders` is `~/Documents/work`. Rejected: flat `code/`, grouping by
+  product, one shared vault. README's Folders section is the reference.
+
+### Obsidian
+
+- **Two vaults, work and personal** (rejected: one shared vault), used as
+  plain files (rejected: an MCP server or plugin); Claude uses the one
+  matching the session (`is-work`) and the other only when asked. Each
+  machine is asked for a work vault (with a work identity) and a personal
+  vault, each with folders Claude must not read (denied to file tools,
+  forbidden by the global instructions). The personal vault is ad hoc:
+  cradle writes nothing to it. Everything below is the work vault.
+- **Backups:** each vault to its own private git repo (personal on GitHub,
+  work on the work host) by `vault-sync`, at
+  18:00 after the journal (a machine without a work vault has its own 18:00
+  agent) and after the next session fills in Slack and Meetings (allowed
+  without asking). Rejected: Obsidian Sync, iCloud Drive, Time Machine.
+- **Note conventions** (the user's rules, 2026-12-01, in the global
+  instructions): every note has a `type` (`daily`, `hub`, `repo-review`,
+  `reference`, `plan`, `project`, `research`, plus private-cradle's), and
+  Bases filter on it; tags are topics only, never the folder or type. Hubs:
+  `Home.md`, `Engineering/Engineering.md` (Repos base), `<Area>/<Area>.md`.
+  cradle's templates (`Daily`, `Repo Review`, `Project`, `Research`) carry
+  these properties; Bases and hub notes are the vault's own.
+- **Repo deep dives** (the user's rules, 2026-11-30 and 2026-12-03, in the
+  global instructions' Obsidian section; for the main session or a repo
+  agent, from any project): in `Engineering/Repos/<repo>/`, as
+  `<repo> Review.md` (`type: repo-review`, `repo` as `org/name`, `commit`,
+  `reviewed`, `local_path`); follow-ups take `type: plan` (or another
+  fitting type) and the same `repo`; a large review's topics go beside it
+  as `<repo> <Topic>.md` (`type: reference`, `repo`, `commit`, `reviewed`,
+  `part_of: "[[<repo> Review]]"`), the review keeping Start here, key
+  decisions, roadmap and `## Topics`. A deep dive belongs to the project it
+  informs: it lives in Notion as a child page of that project's page, its
+  topic pages under it, and the vault copy stays in its repo folder as a
+  one-way mirror (`source`, `synced`, `project: "[[<Project>]]"`, a
+  "mirrors Notion" callout; changes go to Notion first). With no project
+  yet it stays vault-only. One whose scope spawns several initiatives is
+  initiative research (below), and its vault notes get
+  `research: "[[<Doc>]]"` instead of `project`. Follow-ups move to the
+  project's folder once they become project work, linked from the review.
+  Rejected: an initiative of its own per deep dive, hub pages for them.
+- **Projects live in Notion, the vault mirrors them** (the user's rule,
+  2026-12-03): the team's Projects page and initiatives database are the
+  source of truth; a new project is created in Notion first, with the
+  user's OK as for any edit there, and changes go to Notion first, never
+  from the vault back. One note each in `Projects/` (`type: project`, `status` idea ·
+  active · paused · done, `owner`, `priority` high · medium · low, `target`,
+  `related`, `source`, `synced`, a mirror callout), listed by
+  `Projects/Projects.base` (it filters on `type: project`, so subfolders
+  are fine);
+  with supporting notes, a folder `Projects/<Project>/<Project>.md` with
+  its notes beside it (`project: "[[<Project>]]"`). Links: Notion mentions
+  in Notion, plain text for vault-only notes, wikilinks in the vault.
+- **Initiative research** (the user's rule, 2026-12-03): one doc per
+  research write-up, proposal or deep dive whose scope spawns several
+  initiatives, in a research database beside the initiatives database: Draft → In review (reviewers, review-by) →
+  Accepted → Broken out, or Parked/Declined with the reason; sections
+  Context, Findings, Options, Recommendation, Proposed initiatives (one line and a one-sentence scope
+  each), Open questions, Decision log. Breaking out makes each initiative a
+  row (status Idea)
+  related back ("Spawned from") after the user OKs the list. A
+  single-project deep dive stays under its project. Mirrored to
+  `Projects/Initiative Research/<Doc>.md` (`type: research`, `status`,
+  `kind`, `owner`, `reviewers`, `review_by`, `initiatives`, `source`,
+  `synced`); broken-out notes get `spawned_from: "[[<Doc>]]"`. The
+  database, its properties and the skill's steps are private-cradle's.
+- **The evening run keeps the Notion mirrors current** (the user's rule,
+  2026-12-03): private-cradle's journal steps sync every mirrored tree,
+  Notion read only (its read tools by exact name in the run's allowlist,
+  no write tools), and list changes in the daily note. A note the user
+  edited since its last sync is a conflict, never overwritten
+  (`mirror-edits` reads the vault's git history since the commit that last
+  changed its `synced` line, not the last commit: `vault-sync` commits many
+  times a day).
+- **The journal** (`journal` skill, a LaunchAgent at 18:00) writes the day's
+  work sessions and commits into `## Terminal` (personal ones left out), and
+  Meetings (Calendar plus attached notes) and Slack (`mcp__claude_ai_Slack__*`
+  or `mcp__plugin_slack_slack__*`) through connectors (headless runs load them since 2.1.323;
+  2026-11-23). The evening run allows read tools only (Slack search, thread
+  and profile; Calendar list, get, search; Drive and Docs reads;
+  private-cradle's `journal-tools`; never create, update, delete or
+  respond) and denies `notion-update-page`.
+  `journal-check` (SessionStart and UserPromptSubmit, once a day) has the
+  next session catch up what's missing in one line without asking, then
+  back up. Rejected: offering first, on-demand only, local MCP servers
+  with tokens, per-session summaries, shell history.
+- **Meeting notes:** the user's own, in `## Meetings` under `### HH:MM`, from
+  `/journal agenda` (each weekday by the same hook, without asking, also in
+  a session left open overnight) or `Templates/Meeting.md`; the journal
+  matches them to events by time and never edits the user's text. Markers
+  `%% agenda %%`/`%% journal %%`. Rejected: AI note-takers, notes docs, one
+  note per meeting.
+- **Daily notes** are managed from `obsidian/`: `Daily/YYYY-MM-DD.md` from
+  `Templates/Daily.md`, which the repo overwrites (rejected: create-once).
+  Obsidian's Daily notes settings stay on `Daily/`, so it and the journal
+  create today's note at the top. Only today's stays at the top (2026-11-24):
+  `daily-archive` moves earlier ones to `Daily/YYYY-MM MMMM/Week N/` (four
+  weeks a month: 1–7, 8–14, 15–21, 22–end) at 04:00 and at the start of
+  `/journal agenda`, never at 18:00; never overwrites, deletes or touches
+  other files; a taken path is reported and skipped; a catch-up note goes
+  straight into its archive folder. It runs without asking
+  (`Bash(daily-archive)`, `Bash(daily-archive --path *)`, 2026-11-27, after
+  auto mode refused it); a line about it in the global instructions stays
+  declined.
+- **Plugins** (2026-12-01): core Slash commands; community Tasks, Homepage
+  (opens `Home.md`) and Advanced Tables, pinned to a release a week old with
+  each file's SHA-256 in `obsidian/plugins.json`, fetched at apply (not
+  kept in git) and installed only if every checksum matches. The user trusts the vault once
+  by hand (restricted mode isn't in a file). Rejected: Dataview (Bases
+  covers queries), Templater (core templates are enough), Obsidian Git
+  (`vault-sync` backs up), Linter (it would rewrite frontmatter Claude
+  manages).
 
 ## Testing safely
 

@@ -38,8 +38,11 @@ are the source of truth. This file doesn't repeat them, so it can't drift
 from them. Before every task:
 
 1. Read CLAUDE.md in full, unless it's already in your context because the
-   session started in the repo. Read the README sections the task touches,
-   or all of it when you're not sure which.
+   session started in the repo. Don't read README.md whole (it's over
+   10,000 words): list its headings (`grep -n '^#' README.md`), find the
+   rows that name the files you'll change (`grep -n '<file>' README.md`),
+   and read only those sections. Read all of it only for a question about
+   the whole setup.
 2. Read the files you'll change and the ones that consume them (the
    `run_onchange_` script that applies them, `scripts/check`,
    `.chezmoiignore`, `.chezmoi.toml.tmpl`'s questions).
