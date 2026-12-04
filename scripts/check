@@ -977,12 +977,17 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   rm -rf "$h" "$st" && mkdir -p "$h/.local/share/agentdb" "$h/notes" "$bin"
   sqlite3 "$h/.local/share/agentdb/personal.db" "create table episodes (id integer primary key, task text, critique text, reward real, success integer);
     insert into episodes values (7, 'Fix the widget', 'Check the cache first.', 0.9, 1), (8, 'Unrelated', 'x', 0.5, 0),
-      (9, 'Deploy the gadget', 'Tag first.', 0.8, 1), (10, 'Close but not enough', 'y', 0.7, 1);"
+      (9, 'Deploy the gadget', 'Tag first.', 0.8, 1), (10, 'Close but not enough', 'y', 0.7, 1);
+    create table skills (id integer primary key, name text, description text, code text);
+    insert into skills values (3, 'oil-the-widget', 'Oil it.', '1. Open. 2. Oil.'), (4, 'weak-match', 'w', 'x');"
   ln -sf "$(mise which jq 2>/dev/null || echo /usr/bin/jq)" "$bin/jq" # not mise's shim, which needs the real HOME
   # A fake agentdb search: 7 matches well, 8 is below every cutoff; with
   # $MORE, also 9 (well) and 10 (enough for a first prompt, not a later one).
   # shellcheck disable=SC2016 # expanded by the fake, not here
   printf '#!/bin/sh\nprintf "#1: Episode 8\\n  Similarity: 0.1\\n#2: Episode 7\\n  Similarity: 0.6\\n"\n[ -z "$MORE" ] || printf "#3: Episode 10\\n  Similarity: 0.35\\n#4: Episode 9\\n  Similarity: 0.5\\n"\n' >"$bin/agentdb" && chmod +x "$bin/agentdb"
+  # A fake procedure search: with $SKILL, procedure 3 matches well and 4 too weakly.
+  # shellcheck disable=SC2016 # expanded by the fake, not here
+  printf '#!/bin/sh\n[ -z "$SKILL" ] || printf "0.7 3\\n0.4 4\\n"\n' >"$home2/.local/bin/agentdb-skill-match"
   run() { jq -n --arg s "$1" --arg c "$h/notes" --arg p "$2" '{session_id: $s, cwd: $c, prompt: $p}' |
     HOME=$h XDG_STATE_HOME=$st PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall"; }
   out=$(run s1 "why is the widget broken again") || return 1
@@ -994,6 +999,10 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   jq -e '.hookSpecificOutput.additionalContext | contains("[personal #9] Deploy the gadget") and (contains("#7]") or contains("Close but") | not)' \
     <<<"$out" >/dev/null || { echo "later prompt: $out"; return 1; }
   [[ -z $(MORE=1 run s1 "yes deploy it") ]] || { echo "recalled for a short reply"; return 1; }
+  out=$(SKILL=1 run s1 "how do I keep the widget oiled every week") || return 1
+  jq -e '.hookSpecificOutput.additionalContext | contains("[personal skill #3] oil-the-widget: Oil it. Steps: 1. Open. 2. Oil.") and (contains("weak-match") | not)' \
+    <<<"$out" >/dev/null || { echo "procedure: $out"; return 1; }
+  [[ -z $(SKILL=1 run s1 "and how do I keep the widget oiled next week") ]] || { echo "procedure shown twice"; return 1; }
   echo 2020-01-01 >"$st/cradle/agentdb/reviewed"
   out=$(run s4 "ok")
   jq -e '.systemMessage | contains("review is due")' <<<"$out" >/dev/null || { echo "no review reminder: $out"; return 1; }

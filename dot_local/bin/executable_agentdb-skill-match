@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# agentdb-skill-match <database file> <query> [k]: prints "<similarity> <id>"
+# for agentdb's stored skills (procedures) closest to the query, best first.
+# agentdb's own `skill search` ranks by a blend of similarity and success
+# and doesn't print the similarity, which agentdb-recall needs to leave out
+# weak matches; this embeds the query with agentdb's own model the way its
+# skill search does (embedQuery against the stored skill embeddings) and
+# reads the database read-only. Runs on the global node, as agentdb-mcp.
+set -euo pipefail
+(($# >= 2)) || { echo "usage: agentdb-skill-match <db> <query> [k]" >&2; exit 64; }
+cd "$HOME"
+dir=$(realpath "$(mise where npm:agentdb)/node_modules/agentdb")
+exec mise exec -- node --input-type=module -e '
+import { createRequire } from "node:module";
+const [dir, db, query, k] = process.argv.slice(1);
+const { EmbeddingService } = await import(dir + "/dist/src/index.js");
+const Database = createRequire(dir + "/package.json")("better-sqlite3");
+const embedder = new EmbeddingService({ model: "Xenova/all-MiniLM-L6-v2", dimension: 384, provider: "transformers" });
+await embedder.initialize();
+const q = await embedder.embedQuery(query);
+const norm = v => Math.sqrt(v.reduce((s, x) => s + x * x, 0));
+const qn = norm(q);
+const rows = new Database(db, { readonly: true, fileMustExist: true })
+  .prepare("SELECT s.id, e.embedding FROM skills s JOIN skill_embeddings e ON s.id = e.skill_id").all();
+const out = rows.map(r => {
+  const v = new Float32Array(r.embedding.buffer, r.embedding.byteOffset, r.embedding.byteLength / 4);
+  let dot = 0;
+  for (let i = 0; i < v.length; i++) dot += v[i] * q[i];
+  return [dot / (qn * norm(v) || 1), r.id];
+}).sort((a, b) => b[0] - a[0]).slice(0, Number(k));
+for (const [s, id] of out) console.log(s.toFixed(3), id);
+' "$dir" "$1" "$2" "${3:-5}" 2>/dev/null

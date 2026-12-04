@@ -7,7 +7,9 @@
 #   words) gets up to 3 per database at similarity 0.3 or more; each later
 #   one of 6+ words up to 2 at 0.45 or more (a new task in a long session),
 #   never one the session was already shown. Slash commands and messages
-#   from other sessions or agents are skipped. Tuned 2026-12-03 by replaying
+#   from other sessions or agents are skipped. The same prompts also bring
+#   up the closest procedure agents saved as agentdb skills (similarity 0.55
+#   or more, from agentdb-skill-match), one per prompt, never twice. Tuned 2026-12-03 by replaying
 #   a two-day session's 74 prompts: about one in five brought up a lesson.
 # - review: every 60 days, once a day until it's done, reminds the user
 #   (and has Claude offer) to review the lessons with cradle-maintainer.
@@ -60,7 +62,7 @@ if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* &
 {{- else }}
   dbs=(personal)
 {{- end }}
-  lessons=""
+  lessons="" procedures=""
   for db in "${dbs[@]}"; do
     file=$HOME/.local/share/agentdb/$db.db
     [[ -s $file ]] || continue
@@ -74,8 +76,25 @@ if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* &
     lessons+=$(sqlite3 -readonly "$file" \
       "select '- [$db #' || id || '] ' || task || ' (' || case when success then 'worked' else 'failed' end || ', reward ' || reward || '): ' || replace(replace(coalesce(critique, ''), char(10), ' '), char(13), ' ') from episodes where id in ($ids)" 2>/dev/null)$'\n'
   done
+  # Procedures agents saved as agentdb skills: the closest one at 0.55 or
+  # more, not shown yet (2026-12-04; replaying 93 prompts gave 4).
+  for db in "${dbs[@]}"; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    id=$("$(dirname "$0")/agentdb-skill-match" "$file" "${prompt:0:500}" 3 2>/dev/null |
+      while read -r score id; do
+        awk -v s="$score" 'BEGIN { exit !(s >= 0.55) }' && ! grep -qx "$db:skill:$id" "$marker" && echo "$id"
+      done | head -1)
+    [[ $id =~ ^[0-9]+$ ]] || continue
+    echo "$db:skill:$id" >>"$marker"
+    procedures+=$(sqlite3 -readonly "$file" \
+      "select '- [$db skill #' || id || '] ' || name || ': ' || coalesce(description, '') || ' Steps: ' || replace(replace(coalesce(code, ''), char(10), ' '), char(13), ' ') from skills where id = $id" 2>/dev/null)$'\n'
+  done
   if [[ -n ${lessons//[[:space:]]/} ]]; then
     context+=("Lessons from past sessions (agentdb), found by this prompt; use what applies, ignore the rest, and don't search for these again:"$'\n'"${lessons%$'\n'}")
+  fi
+  if [[ -n ${procedures//[[:space:]]/} ]]; then
+    context+=("A procedure an agent saved in agentdb, found by this prompt (not yet reviewed into a skill: where it differs from a skill, agent or written rule, those win; use it only if it fits):"$'\n'"${procedures%$'\n'}")
   fi
 fi
 

@@ -121,13 +121,23 @@ personal database. Started elsewhere, the session may be on the work
 database: put the lesson in your report instead. Decisions and rules go in
 CLAUDE.md or README.md, never in agentdb or Claude Code's memory.
 
+**Keep agentdb's procedures in line with the rules.** Agents save
+procedures as agentdb skills. Whenever you change a written rule or
+procedure (a skill or its mode files, an agent, the global instructions,
+private-cradle's `notion.md` or README), `skill_search` both databases
+(`agentdb-personal`, and `agentdb-work` where connected) on that topic,
+`skill_get` the matches, and fix any that the change contradicts or
+duplicates: `skill_update` to match it, or `skill_delete` when the written
+rule now covers it. List what you changed in your report.
+
 ## Lesson review
 
 Every 60 days `agentdb-recall` has a session offer the user this review;
 when it's handed to you:
 
-1. Read every lesson in both databases: `agentdb_list` (limit 500) on
-   `agentdb-personal` and, where it's connected, `agentdb-work`.
+1. Read every lesson and every procedure in both databases: `agentdb_list`
+   (limit 500) and `skill_list` on `agentdb-personal` and, where it's
+   connected, `agentdb-work`, with `skill_get` for each procedure's steps.
 2. Sort each into one of:
    - **promote**: really a rule, convention or how-to that should always
      apply, not found by chance. Say where it belongs: this repo's CLAUDE.md
@@ -137,11 +147,18 @@ when it's handed to you:
    - **remove**: stale (the setup changed), a duplicate, or too specific to
      help again;
    - **keep**: everything else.
+
+   Procedures (agentdb skills) go the same way: **fold** a stable one into
+   the skill, mode file or agent it belongs to (private-cradle for work
+   ones), then delete it; **merge** near-copies into one; **remove** one
+   that repeats a written rule or is stale. Keep only what isn't written
+   down anywhere yet.
 3. Return a table (database, id, task, verdict, where to, why) and change
    nothing yet; the user decides each row.
 4. When messaged back with their choices: make the promotions (this repo
    through "Making a change", stopping before `chezmoi apply` as always;
    private-cradle by editing it and running `vault-sync`), remove the agreed
-   lessons with `agentdb_delete` on their server, then run
+   lessons with `agentdb_delete` and the agreed procedures with
+   `skill_delete` (or `skill_update` for a merge) on their server, then run
    `~/.local/bin/agentdb-recall --reviewed` to restart the 60 days. If the
    user skips the review, don't record it; it's offered again the next day.

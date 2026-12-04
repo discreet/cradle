@@ -300,10 +300,20 @@ proposed again without a reason. How a decision evolved is in git
     lesson into promote (to a CLAUDE.md, README, skill or agent), remove or
     keep for the user, then
     `agentdb-recall --reviewed`.
-  - agentdb's skills, causal graph, learning and pattern tools aren't part
-    of this design (they need many repeats of a task). Since 2026-12-03
-    some of private-cradle's agents save procedures as agentdb
-    skills; whether to keep that is still the user's call.
+  - **agentdb skills are a reviewed staging area for procedures** (the
+    user's choice, 2026-12-04, option A plus two additions; rejected:
+    stopping them, keeping them unreviewed). Agents save a procedure
+    they'd repeat, update an existing one rather than add a near-copy,
+    and never save one that restates a written rule (they point to it).
+    `cradle-maintainer` keeps them in line: after changing a written rule
+    it searches both databases' procedures on that topic and updates or
+    deletes what conflicts. The 60-day review folds stable ones into
+    their skill, mode file or agent, merges copies and deletes the
+    folded, stale and duplicate ones. `agentdb-recall` also brings up the
+    closest procedure (similarity 0.55+, one per prompt, never twice;
+    `agentdb-skill-match` scores them, since agentdb's own search doesn't
+    print a similarity), marked as unreviewed, with written rules winning.
+    agentdb's causal graph, learning and pattern tools aren't used.
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
   this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand
   it every setup change and question. It stops before `chezmoi apply`, so
