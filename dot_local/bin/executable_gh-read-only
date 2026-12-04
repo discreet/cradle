@@ -1,6 +1,12 @@
 #!/usr/bin/python3 -I
-# Claude Code PreToolUse hook on Bash, for every session and agent: gh may
-# read anywhere, but may only write to repos whose owner is not read-only.
+# Claude Code PreToolUse hook on Bash: in every agent, gh may read anywhere,
+# but may only write to repos whose owner is not read-only. The user's own
+# sessions (the main thread, not an agent) may write anywhere; there only
+# printing gh's token (`auth token`, --show-token, `auth status -t`) is
+# blocked, found by a plain text match. Claude Code marks an agent's calls
+# with agent_id (a subagent) or agent_type (a session started with
+# --agent); `--agent` on the command line, as the work agents' own
+# frontmatter hooks pass it, checks anyway.
 # The read-only owners (GitHub orgs or users, one per line) are private, so
 # they're listed in private-cradle's claude/gh-read-only, not here.
 #
@@ -67,6 +73,7 @@ KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
             "while", "until", "time"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 GH_WORD = re.compile(r"(^|[^\w.-])gh($|[^\w.-])")
+TOKEN = re.compile(r"\bauth\s+(token\b|status\b[^;&|\n]*\s-[A-Za-z]*t\b)|--show-token")
 URL = re.compile(r"github\.com[/:]([^/\s]+)/", re.I)
 
 
@@ -342,12 +349,20 @@ def main():
         data = json.loads(raw)
         line = data.get("tool_input", {}).get("command", "")
         cwd = data.get("cwd") or os.getcwd()
+        agent = "--agent" in sys.argv[1:] or bool(data.get("agent_id") or data.get("agent_type"))
     except (ValueError, AttributeError):
         if GH_WORD.search(raw):
             print("gh-read-only: unreadable hook input; refusing gh.", file=sys.stderr)
             return 2
         return 0
     if not isinstance(line, str):
+        return 0
+    if not agent:
+        plain = re.sub(r"[\"'\\\\]", "", line)
+        if GH_WORD.search(plain) and TOKEN.search(plain):
+            print("Blocked: gh would print its token. If the user wants this, they "
+                  "run it themselves as `! <command>`.", file=sys.stderr)
+            return 2
         return 0
     try:
         check_line(line, cwd)

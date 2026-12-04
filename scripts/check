@@ -287,7 +287,7 @@ Project agents:
     and .hooks == [{type: "command", command: "\($h)/.local/bin/claude-agents"}])' \
     "$home/.config/claude/settings.json" >/dev/null || { echo "no agent list hook"; return 1; }
 }
-gh_read_only() { # every session reads any repo with gh; listed owners' repos refuse writes
+gh_read_only() { # agents read any repo with gh, listed owners' repos refuse their writes; main sessions write; no session prints the token
   local hook=$home3/.local/bin/gh-read-only g=$tmp/gh line want dir cmd st bad=0 guard
   [[ ! -e $home/.local/bin/gh-read-only ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $hook ]] || { echo "not installed with private-cradle"; return 1; }
@@ -300,10 +300,32 @@ gh_read_only() { # every session reads any repo with gh; listed owners' repos re
   for dir in work mine plain; do git init -q "$g/$dir"; done
   git -C "$g/work" remote add origin git@github.com:Example-Org/repo.git
   git -C "$g/mine" remote add origin git@github.com:someone/repo.git
-  run() { # run <home> <folder> <command>
-    jq -n --arg c "$3" --arg d "$g/$2" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' |
-      HOME=$g/$1 "$hook" 2>/dev/null
+  run() { # run <home> <folder> <command> [sub|main|cli|flag]: who runs it, a subagent by default
+    local who=${4:-sub} x='{"agent_id": "a1", "agent_type": "some-agent"}' args=()
+    case $who in
+      main) x='{}' ;;
+      cli) x='{"agent_type": "some-agent"}' ;;
+      flag) x='{}' args=(--agent) ;;
+    esac
+    jq -n --arg c "$3" --arg d "$g/$2" --argjson x "$x" \
+      '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}} + $x' |
+      HOME=$g/$1 "$hook" "${args[@]}" 2>/dev/null
   }
+  # The user's own session writes anywhere; an agent, however it's marked, doesn't.
+  for who in main:0 cli:2 flag:2; do
+    run home work 'gh pr merge 1' "${who%:*}"; st=$?
+    [[ $st == "${who#*:}" ]] || { echo "exit $st, not ${who#*:}, for a ${who%:*} write"; bad=1; }
+  done
+  run nolist plain 'gh pr view 1 | bash -c "gh pr close 1"' main ||
+    { echo "the main session's gh was checked"; bad=1; }
+  # ...but no session prints gh's token.
+  # shellcheck disable=SC2016 # the hook reads these commands; nothing expands here
+  for cmd in 'gh auth token' 'cd /tmp && gh auth status --show-token' 'gh auth status -h github.com -t' \
+    'echo "$(gh auth token)"' 'bash -c "gh auth token"'; do
+    run home work "$cmd" main; st=$?
+    [[ $st == 2 ]] || { echo "main session printed the token (exit $st): $cmd"; bad=1; }
+  done
+  run home work 'gh auth status' main || { echo "main session's gh auth status blocked"; bad=1; }
   while IFS='|' read -r want dir cmd; do
     run home "$dir" "$cmd"; st=$?
     [[ $st == "$want" ]] || { echo "exit $st, not $want, in $dir: $cmd"; bad=1; }
@@ -1017,7 +1039,7 @@ check "Claude: session start lists user and project agents" claude_agents
 check "Claude: private-cradle's settings add their deny and allow rules" private_cradle_settings
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
-check "Claude: gh reads any repo, refuses writes to listed owners, fails closed" gh_read_only
+check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: notion-update-page asks for unknown pages and risky edits, fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings

@@ -388,21 +388,34 @@ are listed so they aren't proposed again without a reason.
   writes` part (sessions and their subagents, work only, with "made" or
   "not made" and why), which private-cradle's journal steps put in their
   Notion section.
-- **gh is read-only for the work org's repos, in every session and agent**
-  (the user's standing rule, 2026-11-27; first set for the code agents only,
-  widened the same day). Unless the user explicitly allows a write in that
-  session, no Claude session or agent writes to those repos with gh; the
-  user runs such a write themselves (`! <command>`). The user's own repos,
-  this one included, stay read/write: managing the machine needs them. The
-  read-only owners are private, so they're listed in private-cradle's
-  `claude/gh-read-only`, not here or in a chezmoi question (`workOrgs` also
-  holds the user's own work account, which must stay writable). Enforced by
+- **gh is read-only for the work org's repos in every agent; the user's
+  own sessions are read/write** (the user's standing rule, 2026-11-27,
+  narrowed 2026-12-03). Set on 2026-11-27 for the code agents, widened the
+  same day to every session; on 2026-12-03 the user took their main
+  sessions out ("I need to update gh to be read/write", scope "Main
+  sessions only"). No agent (any subagent, or a session started with
+  `claude --agent`) writes to those repos with gh unless the user
+  explicitly allows it in that session; the user or the main session runs
+  such a write. The user's own repos, this one included, stay read/write
+  everywhere: managing the machine needs them. The read-only owners are
+  private, so they're listed in private-cradle's `claude/gh-read-only`, not
+  here or in a chezmoi question (`workOrgs` also holds the user's own work
+  account, which must stay writable). Enforced by
   `~/.local/bin/gh-read-only`, a global `PreToolUse` hook on Bash
-  (`modify_settings.json`, machines with private-cradle): reads pass, and a
-  gh write is blocked when its repo's owner is listed or its repo can't be
-  told. A hook only in the code agents' frontmatter was the first version;
-  the user chose everywhere. The code agents also state the rule in their
-  Hard rules.
+  (`modify_settings.json`, machines with private-cradle) that checks
+  writes only in calls whose hook input has `agent_id` or `agent_type`
+  (Claude Code's documented markers; the main thread has neither, checked
+  2026-12-03 with a headless run): reads pass, and a gh write is blocked
+  when its repo's owner is listed or its repo can't be told. Printing gh's
+  token (`gh auth token`, `--show-token`) stays blocked in every session,
+  main thread included (the user's choice, 2026-12-03: "Keep it
+  blocked"). Fail safe for the agents:
+  private-cradle's work code agents also run it from their own
+  frontmatter with `--agent` (checked whatever the input says), through
+  the same wrapper as the global hook, so a missing script blocks only
+  commands naming gh, never all Bash. Every agent stays read-only, not
+  only the work code agents: the user asked only for their own sessions.
+  The code agents also state the rule in their Hard rules.
 - **private-cradle holds everything about cradle that can't be public**
   (the user's rule, 2026-11-25): a private repo under the user's work
   account (`privateCradleRepo`, chosen over a hidden folder in the work

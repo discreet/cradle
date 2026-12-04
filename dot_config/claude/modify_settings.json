@@ -97,8 +97,9 @@
 {{-   $_ := set $hooks "SessionStart" (append (get $hooks "SessionStart" | default list) (dict "hooks" (list $rex))) -}}
 {{- end -}}
 {{- /*
-  With private-cradle, which lists the owners whose repos are gh read-only:
-  every Bash call in every session and agent goes through gh-read-only. If
+  With private-cradle, which lists the owners whose repos are gh read-only
+  for agents: every Bash call goes through gh-read-only, which checks only
+  agents' calls (the main session's gh is read/write). If
   the script is missing or fails (not exit 0 or 2), only commands naming gh
   are blocked, so a broken hook can't take Bash away from the session that
   has to fix it.
