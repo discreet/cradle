@@ -313,6 +313,22 @@ are listed so they aren't proposed again without a reason.
   or ask them to change what they own, unless the user asks. Stated in the
   global instructions (`dot_config/claude/CLAUDE.md.tmpl`, every machine);
   private-cradle's skills apply it to their own tools.
+- **Git changes follow one rule in every repo** (the user's rule,
+  2026-12-03, for every session and code agent): the repo's contributing
+  guide when it has one, else Conventional Commits for branch names
+  (`<type>/<short-kebab-description>`) and messages; every commit carries
+  the user's `Signed-off-by` (written before other trailers, since `-s`
+  appends after them) and an SSH signature (`-S`, checked after); the
+  branch name, the diff and the commit message are each shown to the user
+  first, unless they gave it exactly; commit, push and a pull request each
+  need their explicit go-ahead, and a pull request's title and body are the
+  commit's subject and body, nothing added. Stated in the global
+  instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every
+  machine). Signing itself is git's config (`commit.gpgsign`, a signing key
+  per identity), under Git identities. Two exceptions, the user's choice the
+  same day: this repo keeps its own flow ("Making a change", commit and
+  push without asking), so rules 2–5 don't bind it; and scheduled backup
+  commits (`vault-sync`) aren't code changes and are excluded.
 - **Every Notion page Claude creates is full width** (the user's rule,
   2026-12-03): `full_width: true` on `notion-create-pages`, and on a page
   made any other way (a duplicate, a new database's page) through

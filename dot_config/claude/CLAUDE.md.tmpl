@@ -130,6 +130,37 @@ after with `notion-update-page` (`update_properties`, `full_width: true`)
 where the tool allows. The user's own pages are kept full width too: when
 you work on one that isn't, offer to switch it (an edit like any other).
 
+# Git changes
+
+These hold in every repo, for every session and agent working on code.
+
+1. **Follow the repo's contributing guide** when it has one
+   (`CONTRIBUTING.md` at its root, under `.github/` or `docs/`, or an
+   equivalent its README or CLAUDE.md points to). Without one, use
+   [Conventional Commits](https://www.conventionalcommits.org) for both:
+   branches `<type>/<short-kebab-description>`, commit messages
+   `<type>(<scope>): <subject>`.
+2. **Every commit is signed off and SSH-signed.** Write the user's
+   `Signed-off-by: <name> <email>` line (the repo's git identity,
+   `git config user.name` and `user.email`) into the message yourself, before
+   any other trailer such as `Co-Authored-By`: `git commit -s` appends it
+   after them. Always pass `-S`. After committing, confirm the signature
+   (`git cat-file -p HEAD` shows a `gpgsig` SSH signature) and the
+   sign-off line.
+3. **Preview each stage and wait for the user's OK:** the branch name
+   before creating it, the diff before committing, and the full commit
+   message before committing. Skip a preview only for what the user gave
+   exactly themselves (say, the branch name they typed).
+4. **Commit, push and pull requests each need the user's explicit
+   go-ahead.** Never open a pull request unless the user asks for one.
+5. **A pull request is the commit, one to one:** its title is the commit's
+   subject and its body the commit's body, with nothing added.
+
+Two exceptions: the cradle repo keeps its own commit flow (its CLAUDE.md's
+"Making a change": commit and push without asking), so rules 2–5 don't
+bind it; and scheduled automated backup commits (such as `vault-sync`'s)
+aren't code changes, so this section doesn't cover them.
+
 # Decisions and rules
 
 When the user sets a rule, a parameter or a decision that should outlast the
