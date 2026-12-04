@@ -70,3 +70,8 @@ and happens in an agent.
   (`type: research`, `status`, `kind`, `owner`, `reviewers`, `review_by`,
   `initiatives` as wikilinks, `source`, `synced`), and a project note
   broken out of one has `spawned_from: "[[<Doc>]]"`.
+- Moving a mirror note (one with `synced`) to another folder: move it
+  unchanged and run `vault-sync` before editing it, so the move is
+  committed on its own. `mirror-edits` looks past an exact move to the
+  note's last sync; a move committed together with edits counts as a
+  sync and hides the user's edits made before it.

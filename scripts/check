@@ -512,6 +512,7 @@ obsidian_apply() { # merges into existing settings, writes the templates; nothin
   mkdir -p "$vault/.obsidian"
   echo '{"autorun":true,"folder":"Old"}' >"$vault/.obsidian/daily-notes.json"
   echo '{"file-explorer":false,"slash-command":false}' >"$vault/.obsidian/core-plugins.json"
+  echo '{"readableLineLength":true,"mine":1}' >"$vault/.obsidian/app.json"
   echo '{}' >"$tmp/plugins-none.json"
   obsidian_run "$tmp/plugins-none.json" offline || return 1
   jq -e '."file-explorer" == false and ."slash-command" == true' "$vault/.obsidian/core-plugins.json" >/dev/null ||
@@ -519,6 +520,8 @@ obsidian_apply() { # merges into existing settings, writes the templates; nothin
   jq -e '. == {"autorun":true,"folder":"Daily","format":"YYYY-MM-DD","template":"Templates/Daily"}' \
     "$vault/.obsidian/daily-notes.json" >/dev/null || { cat "$vault/.obsidian/daily-notes.json"; return 1; }
   jq -e '.folder == "Templates"' "$vault/.obsidian/templates.json" >/dev/null || return 1
+  jq -e '.readableLineLength == false and .mine == 1' "$vault/.obsidian/app.json" >/dev/null ||
+    { cat "$vault/.obsidian/app.json"; return 1; }
   local t
   for t in "$repo"/obsidian/Templates/*.md; do
     cmp "$t" "$vault/Templates/${t##*/}" || return 1
