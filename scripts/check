@@ -182,7 +182,7 @@ obsidian_instructions() {
 }
 personal_vault_only() { # no journal, hooks or daily notes; the vault is still Claude's
   local h=$tmp/home-personal f bad=0
-  for f in .config/claude/skills/journal .local/bin/journal-data \
+  for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
     Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
@@ -369,14 +369,14 @@ EOF
   [[ $st == 2 ]] || { echo "missing script let gh through (exit $st)"; bad=1; }
   return "$bad"
 }
-notion_guard() { # notion-update-page asks for pages not known to be the user's, and for risky edits
+notion_guard() { # main sessions can't write to Notion; an agent's notion-update-page asks for unknown pages and risky edits
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $home3/.local/bin/notion-guard ]] || { echo "not installed with private-cradle"; return 1; }
   jq -e '[.hooks.PreToolUse[]?.matcher] | all(. == "Bash")' "$home/.config/claude/settings.json" >/dev/null ||
     { echo "hook registered without private-cradle"; bad=1; }
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher ==
-    "mcp__plugin_Notion_notion__notion-update-page|mcp__claude_ai_Notion__notion-update-page") | .hooks[0].command' \
+    "mcp__plugin_Notion_notion__notion-.*|mcp__claude_ai_Notion__notion-.*") | .hooks[0].command' \
     "$home3/.config/claude/settings.json") && [[ -n $guard ]] || { echo "hook not registered with private-cradle"; return 1; }
   # The work vault's copy (home has one, with private folders), rendered as with private-cradle.
   mkdir -p "$n/home/.config/private-cradle/claude"
@@ -392,7 +392,7 @@ notion_guard() { # notion-update-page asks for pages not known to be the user's,
   printf -- '---\nsource: https://app.notion.com/p/66666666666666666666666666666666\n---\n' >"$vault/Team Stuff/NG/d.md"
   # want (allow: no output; ask: an ask) | the tool input
   while IFS='|' read -r want json; do
-    out=$(printf '%s' "{\"tool_name\": \"mcp__plugin_Notion_notion__notion-update-page\", \"tool_input\": $json}" |
+    out=$(printf '%s' "{\"tool_name\": \"mcp__plugin_Notion_notion__notion-update-page\", \"agent_id\": \"a1\", \"tool_input\": $json}" |
       HOME=$n/home "$hook") || { echo "failed on $json"; bad=1; continue; }
     if [[ $want == allow ]]; then
       [[ -z $out ]] || { echo "asked for $json: $out"; bad=1; }
@@ -417,10 +417,33 @@ ask|{"page_id": "11111111111111111111111111111111", "command": "update_propertie
 ask|{"page_id": "11111111111111111111111111111111", "command": "update_properties", "properties": {"title": "New"}}
 ask|{"page_id": "11111111111111111111111111111111", "command": "apply_template", "template_id": "x"}
 EOF
+  # Who: reads pass anywhere; writes are refused in a main session; an agent's other writes get no answer.
+  decide() {
+    local r
+    r=$(printf '%s' "$2" | HOME=$n/home "$hook" ${1:+"$1"} | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)
+    echo "${r:-none}"
+  }
+  while IFS='|' read -r want args json; do
+    out=$(decide "$args" "$json")
+    [[ $out == "$want" ]] || { echo "want $want, got $out: $args $json"; bad=1; }
+  done <<'EOF'
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-fetch", "tool_input": {"id": "x"}}
+none||{"tool_name": "mcp__claude_ai_Notion__notion-search", "tool_input": {"query": "x"}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-query-data-sources", "tool_input": {}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-get-comments", "tool_input": {}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "11111111111111111111111111111111", "command": "update_content"}}
+deny||{"tool_name": "mcp__claude_ai_Notion__notion-create-pages", "tool_input": {}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-move-pages", "tool_input": {}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-brand-new-tool", "tool_input": {}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "agent_id": "a1", "tool_input": {}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-delete-pages", "agent_type": "notion", "tool_input": {}}
+none|--agent|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "11111111111111111111111111111111", "command": "update_content"}}
+ask|--agent|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "77777777777777777777777777777777", "command": "update_content"}}
+EOF
   # Bad input, no lists, or a missing script: each asks.
   asks() { jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
   echo 'not json' | HOME=$n/home "$hook" | asks || { echo "bad input didn't ask"; bad=1; }
-  json='{"tool_input": {"page_id": "11111111111111111111111111111111", "command": "update_content"}}'
+  json='{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "agent_id": "a1", "tool_input": {"page_id": "11111111111111111111111111111111", "command": "update_content"}}'
   echo "$json" | HOME=$n/nolists "$hook" | asks || { echo "no lists didn't ask"; bad=1; }
   guard=${guard//$home3/$n/missing}
   echo "$json" | sh -c "$guard" | asks || { echo "a missing script didn't ask"; bad=1; }
@@ -1040,7 +1063,7 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
-check "Claude: notion-update-page asks for unknown pages and risky edits, fails closed" notion_guard
+check "Claude: no Notion writes in main sessions; an agent's page edits ask for unknown pages and risky edits; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings
 check "Obsidian: global instructions name both vaults and private folders" obsidian_instructions

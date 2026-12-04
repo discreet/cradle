@@ -18,6 +18,7 @@ scripts
 {{- end }}
 {{- if not .workVault }}
 .config/claude/skills/journal
+.config/claude/skills/vault-notes
 .local/bin/journal-data
 .local/bin/obsidian-journal
 .local/bin/journal-check

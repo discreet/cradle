@@ -52,7 +52,7 @@ elif grep -q '^## ' <<<"$data"; then
     # use. What the run reads there never goes into cradle (CLAUDE.md).
     tools+=("Read(~/.config/private-cradle/**)")
   fi
-  # Never a Notion write (the global instructions' "Editing Notion"):
+  # Never a Notion write (the `notion-editing` skill):
   # the settings may allow notion-update-page, and a deny wins over that.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)
   if ! net-wait; then

@@ -113,7 +113,7 @@ and every tag.
 | A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
-| Rules for writing to Notion | the global instructions' "Editing Notion" (`dot_config/claude/CLAUDE.md.tmpl`), in generic words; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
+| Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
@@ -353,17 +353,28 @@ proposed again without a reason. How a decision evolved is in git
 
 - **Every Notion page Claude creates is full width** (the user's rule,
   2026-12-03): `full_width: true` on create, or through `notion-update-page`
-  for pages made another way; existing pages kept full width. In the global
-  instructions; private-cradle's skills repeat it where they create pages.
+  for pages made another way; existing pages kept full width. In the
+  `notion-editing` skill; private-cradle's skills repeat it where they
+  create pages.
 - **Editing a page needs no permission prompt** (the user's call,
   2026-12-03, after auto mode blocked an approved change):
   `modify_settings.json` allows
   `mcp__plugin_Notion_notion__notion-update-page`, only that tool, on machines with private-cradle.
   Consent is unchanged. Creating, moving and deleting still prompt; don't
   widen it.
-- **The written "Editing Notion" rules are the guard** (the user's rule,
+- **Main sessions only read Notion; agents write it** (the user's rule,
+  2026-12-04): every write goes to an agent, the one for its area or
+  private-cradle's generic `notion` agent, with the exact change and the
+  user's approval quoted word for word. `notion-guard` enforces it: it
+  runs on every Notion tool, lets reads (`fetch`, `search`, `get-*`,
+  `list-*`, `query-*`…) through everywhere, and refuses any other tool,
+  new ones included, without `agent_id`/`agent_type` (`--agent` forces the
+  agent check). The global instructions keep only a short "Notion"
+  section; the full rules are the `notion-editing` skill, which the agents
+  load. Rejected: only big jobs to an agent, a rule without the hook.
+- **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
-  rules 1–9 in the global instructions. They take precedence over
+  rules 1–9 in the `notion-editing` skill. They take precedence over
   convenience. Ownership by ancestry (a declared
   root or a descendant, by page ID in `ancestor-path`, walking down from
   the root when that's empty; unconfirmed means no write); the user's OK
@@ -378,9 +389,10 @@ proposed again without a reason. How a decision evolved is in git
   `obsidian-journal` passes `--disallowedTools` for
   `notion-update-page` under both names (`scripts/check` asserts it).
 - **`notion-guard` is a backstop, not the guard** (the user's call,
-  2026-12-03): a `PreToolUse` hook on `notion-update-page` under both
-  names, registered in `modify_settings.json` on machines with
-  private-cradle, that sends a call to the user's
+  2026-12-03): a `PreToolUse` hook on every Notion tool under both names,
+  registered in `modify_settings.json` on machines with private-cradle.
+  Besides refusing main-session writes, it sends an agent's
+  `notion-update-page` call to the user's
   prompt ("ask" reaches the user in auto mode) when its page isn't a
   declared root or a vault mirror's `source`, or it uses `replace_content`,
   `allow_deleting_content`, a title or icon change, or a command other than
@@ -428,6 +440,10 @@ proposed again without a reason. How a decision evolved is in git
 
 ### Obsidian
 
+- **Every session loads only the vault basics** (2026-12-04): the global
+  instructions keep the vaults, the general note rules, `type` and hubs;
+  deep dives, projects and research are the `vault-notes` skill (work-vault
+  machines only), Notion writes the `notion-editing` skill.
 - **Two vaults, work and personal** (rejected: one shared vault), used as
   plain files (rejected: an MCP server or plugin); Claude uses the one
   matching the session (`is-work`) and the other only when asked. Each
@@ -448,8 +464,8 @@ proposed again without a reason. How a decision evolved is in git
   cradle's templates (`Daily`, `Repo Review`, `Project`, `Research`) carry
   these properties; Bases and hub notes are the vault's own.
 - **Repo deep dives** (the user's rules, 2026-11-30 and 2026-12-03, in the
-  global instructions' Obsidian section; for the main session or a repo
-  agent, from any project): in `Engineering/Repos/<repo>/`, as
+  `vault-notes` skill, which the global instructions point to; for the
+  main session or a repo agent, from any project): in `Engineering/Repos/<repo>/`, as
   `<repo> Review.md` (`type: repo-review`, `repo` as `org/name`, `commit`,
   `reviewed`, `local_path`); follow-ups take `type: plan` (or another
   fitting type) and the same `repo`; a large review's topics go beside it
@@ -466,7 +482,7 @@ proposed again without a reason. How a decision evolved is in git
   project's folder once they become project work, linked from the review.
   Rejected: an initiative of its own per deep dive, hub pages for them.
 - **Projects live in Notion, the vault mirrors them** (the user's rule,
-  2026-12-03): the team's Projects page and initiatives database are the
+  2026-12-03; `vault-notes` skill): the team's Projects page and initiatives database are the
   source of truth; a new project is created in Notion first, with the
   user's OK as for any edit there, and changes go to Notion first, never
   from the vault back. One note each in `Projects/` (`type: project`, `status` idea ·
@@ -477,7 +493,8 @@ proposed again without a reason. How a decision evolved is in git
   with supporting notes, a folder `Projects/<Project>/<Project>.md` with
   its notes beside it (`project: "[[<Project>]]"`). Links: Notion mentions
   in Notion, plain text for vault-only notes, wikilinks in the vault.
-- **Initiative research** (the user's rule, 2026-12-03): one doc per
+- **Initiative research** (the user's rule, 2026-12-03; `vault-notes`
+  skill): one doc per
   research write-up, proposal or deep dive whose scope spawns several
   initiatives, in a research database beside the initiatives database: Draft → In review (reviewers, review-by) →
   Accepted → Broken out, or Parked/Declined with the reason; sections

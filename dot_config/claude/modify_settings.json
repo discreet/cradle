@@ -110,15 +110,16 @@
 {{- end -}}
 {{- /*
   With private-cradle, where editing a Notion page runs without a prompt
-  (above): every notion-update-page call, under the plugin's name or the
-  connector's, goes through notion-guard, which sends it to the user's
-  prompt when the page isn't known to be theirs or the edit rewrites,
-  deletes, renames or changes the icon. If the script is missing or fails,
-  every call asks.
+  (above): every Notion call, under the plugin's name or the connector's,
+  goes through notion-guard. It refuses writes in main sessions (agents
+  make them), and sends an agent's notion-update-page to the user's prompt
+  when the page isn't known to be theirs or the edit rewrites, deletes,
+  renames or changes the icon. If the script is missing or fails, every
+  call asks.
 */ -}}
 {{- if .privateCradleRepo -}}
-{{-   $notion := printf `h=%s; in=$(cat); if [ -x "$h" ]; then out=$(printf '%%s' "$in" | "$h") && { printf '%%s' "$out"; exit 0; }; fi; printf '%%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"notion-guard is missing or failed, so this Notion edit needs your OK; chezmoi apply restores it"}}'` (joinPath .chezmoi.homeDir ".local/bin/notion-guard") -}}
-{{-   $entry := dict "matcher" "mcp__plugin_Notion_notion__notion-update-page|mcp__claude_ai_Notion__notion-update-page" "hooks" (list (dict "type" "command" "command" $notion)) -}}
+{{-   $notion := printf `h=%s; in=$(cat); if [ -x "$h" ]; then out=$(printf '%%s' "$in" | "$h") && { printf '%%s' "$out"; exit 0; }; fi; printf '%%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"notion-guard is missing or failed, so this Notion call needs your OK; chezmoi apply restores it"}}'` (joinPath .chezmoi.homeDir ".local/bin/notion-guard") -}}
+{{-   $entry := dict "matcher" "mcp__plugin_Notion_notion__notion-.*|mcp__claude_ai_Notion__notion-.*" "hooks" (list (dict "type" "command" "command" $notion)) -}}
 {{-   $_ := set $hooks "PreToolUse" (append (get $hooks "PreToolUse" | default list) $entry) -}}
 {{- end -}}
 {{- $_ := set $managed "hooks" $hooks -}}

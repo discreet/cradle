@@ -1,8 +1,17 @@
 #!/usr/bin/python3 -I
-# Claude Code PreToolUse hook on notion-update-page (under the Notion
-# plugin's name and the connector's), installed with private-cradle, where
-# that tool runs without a permission prompt. It sends a call to the user's
-# permission prompt ("ask") when:
+# Claude Code PreToolUse hook on every Notion tool (under the Notion plugin's
+# name and the connector's), installed with private-cradle.
+#
+# Who writes: Notion reads pass everywhere. A write (any tool not known to
+# be a read, so new tools count as writes) is refused in the user's own
+# sessions, the main thread: they hand Notion writes to an agent (the
+# user's rule, 2026-12-04). Claude Code marks an agent's calls with
+# agent_id (a subagent) or agent_type (a session started with --agent);
+# `--agent` on the command line checks as an agent. Agents' writes other
+# than notion-update-page get no answer, so normal permissions apply.
+#
+# notion-update-page runs without a permission prompt, so in an agent this
+# sends it to the user's permission prompt ("ask") when:
 #
 # - its page isn't known to be the user's: a declared root, or the `source`
 #   property of a note in one of the work vault's mirror folders. Both lists
@@ -18,7 +27,7 @@
 # applies. In auto mode an "ask" goes to the user, not the classifier
 # (checked 2026-12-03). A missing list, an unreadable vault or input that
 # doesn't parse means asking, never allowing. The hook checks which page and
-# how, not what the edit says: the written "Editing Notion" rules still
+# how, not what the edit says: the `notion-editing` skill's rules still
 # decide whether a change is the user's to make.
 import json
 import os
@@ -29,6 +38,14 @@ LISTS = os.path.expanduser("~/.config/private-cradle/claude/notion-guard")
 VAULT = {{ .workVault | toJson }}
 PRIVATE = {{ splitList ";" .workVaultPrivate | toJson }}
 EDITS = {"update_content", "insert_content", "update_properties"}
+READS = {"fetch", "search", "view-version", "connector-search", "read-session-event", "wait-session"}
+READ_PREFIXES = ("get-", "list-", "query-", "search-", "download-", "calendar-list-")
+
+
+def is_read(tool):
+    name = str(tool).rsplit("__", 1)[-1]
+    name = name[len("notion-"):] if name.startswith("notion-") else name
+    return name in READS or name.startswith(READ_PREFIXES)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 
@@ -125,6 +142,21 @@ try:
         raise ValueError
 except (ValueError, AttributeError):
     ask(["its input didn't parse, so the page can't be checked"])
+
+tool = call.get("tool_name") or ""
+if is_read(tool):
+    sys.exit(0)
+if not ("--agent" in sys.argv[1:] or call.get("agent_id") or call.get("agent_type")):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "notion-guard: main sessions don't write to Notion. "
+        "Hand this to a Notion agent (the one for that area, or the generic notion agent) "
+        "with the exact change and the user's approval quoted word for word.",
+    }}))
+    sys.exit(0)
+if not str(tool).endswith("notion-update-page"):
+    sys.exit(0)
 
 reasons = []
 pid = page_id(tool_input.get("page_id"))
