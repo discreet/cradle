@@ -352,7 +352,10 @@ proposed again without a reason. How a decision evolved is in git
   or per agent (the user's earlier layout), and handing work to separate
   sessions when an agent can do it. The hub starts in the work folder so
   lessons land in the work database. Changing the Rex layout to match is
-  deferred until the user asks. A rule for the main session, not the
+  deferred until the user asks. When unsure, the user runs `/workflow`
+  (the `workflow` skill, 2026-12-04): a verdict (hub, hub → agent, or a new
+  session in its own tab), the next step ready, and drift signs; it never
+  opens tabs itself. A rule for the main session, not the
   tabled `work-lead` agent. private-cradle says which of its work is
   specialized.
 - **Claude edits only what the user owns, with their approval** (the user's

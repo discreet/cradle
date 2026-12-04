@@ -255,6 +255,12 @@ this, so it's the cheapest and most consistent way to work.
   closed once the pull request is open; or a long setup project in this
   repo. A one-line change can stay in the hub: the repo's agent edits, and the
   hub commits it with the `contribute` skill.
+- **Not sure where a task belongs?** Type `/workflow` (or ask "should this
+  be its own session?") in the hub. The `workflow` skill answers hub, hub →
+  an agent, or a new session in its own tab, with the next step ready: the
+  brief for the agent, or the folder and a first prompt for the new session.
+  It also points out signs the hub is drifting (reading code itself, long
+  inline Notion work, a session running for days).
 - **Keep the hub fresh:** start a new session each morning, or `/clear`
   between unrelated work. The journal hook adds the day's agenda and the
   lesson hook brings back what's relevant, so little is lost.
@@ -480,6 +486,7 @@ it runs `claude`: in a shell, through its shims (the evening journal) or with
 | Global instructions, rules, agents, commands | Plain files under `dot_config/claude/`. `CLAUDE.md` there says this Mac is managed from this repo, and that Claude edits only what you own, with your approval (never a colleague's document, a shared wiki or another team's system, and no to-dos for other people unless you ask), and how every repo's git changes are made ("Git changes": a pointer to the `contribute` skill, below); add rules as `dot_config/claude/rules/*.md` and agents as `dot_config/claude/agents/<name>.md`. |
 | Skill: vault-notes (work vault) | `dot_config/claude/skills/vault-notes/`: where repo deep dives, project notes and initiative research live in the work vault, their properties, and how they mirror Notion one way. The global instructions point to it, so it loads only when Claude writes one of those notes |
 | Skill: notion-editing | `dot_config/claude/skills/notion-editing/`: the rules for every Notion write (ownership by ancestry, what counts as your OK, exact scope, what needs a separate OK, checks before and after, logging, full-width pages). The agents that write to Notion load it; the global instructions keep only a short "Notion" section |
+| Skill: workflow | `dot_config/claude/skills/workflow/`: `/workflow` checks where a task should run under the one-hub workflow ("Working with Claude"): in the hub, handed to an agent, or in a separate session in its own tab, with the next step ready and any signs the hub is drifting |
 | Skill: contribute | `dot_config/claude/skills/contribute/`: your rules for contributing to a repo other than cradle: the repo's contributing guide or Conventional Commits, your sign-off, and one preview (branch, diff, commit message = PR text) with one answer on how far to go (commit, push or open the PR). The global instructions point to it, so it loads only when Claude branches or commits |
 | Rex (Rex machines) | Rex's `rex` skill (`dot_config/claude/skills/rex/`, the stub `rex skill setup` writes; it reads its guide from the installed `rex`) and its SessionStart hook (`modify_settings.json`), which tells Rex which session Claude runs in. Rex adds both itself at first launch; they're in the repo so applying doesn't remove them. |
 | Agent list at session start | `~/.local/bin/claude-agents`, a SessionStart hook (`modify_settings.json`, every machine) on startup, `/resume` and `/clear`. It shows you, not Claude, the custom agents the session can use, as `SessionStart:startup says: User agents: ...`: user agents from `~/.config/claude/agents/` and project agents from every `.claude/agents/` between the session's folder and its repo root, each with its name and the first sentence of its description. It follows symlinks, skips broken links and files without a name and description, and lists an agent once where Claude Code would use only one (the closest project agent; a project agent over a user one of the same name). It reads the files at each start, so it lists agents this repo doesn't manage too, and prints nothing when there are none. Built-in agents aren't listed. |
