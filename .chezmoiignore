@@ -26,6 +26,7 @@ scripts
 .local/bin/daily-archive
 .local/bin/net-wait
 Library/LaunchAgents/local.obsidian-journal.plist
+Library/LaunchAgents/local.obsidian-morning.plist
 Library/LaunchAgents/local.daily-archive.plist
 {{- end }}
 {{- if not .privateCradleRepo }}

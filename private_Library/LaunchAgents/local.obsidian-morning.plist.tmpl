@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Weekdays at 09:30 (or on waking, if the Mac was asleep then), Claude runs
+  private-cradle's morning steps; see obsidian-journal's morning mode.
+  Installed only when chezmoi was given a vault. Loaded by
+  run_onchange_after_30-launch-agents.sh.
+  Run with Homebrew's bash, the program that needs Full Disk Access to read
+  ~/Documents (README: After bootstrap).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.obsidian-morning</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/bash</string>
+    <string>{{ .chezmoi.homeDir }}/.local/bin/obsidian-journal</string>
+    <string>morning</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+{{- range $day := list 1 2 3 4 5 }}
+    <dict>
+      <key>Weekday</key>
+      <integer>{{ $day }}</integer>
+      <key>Hour</key>
+      <integer>9</integer>
+      <key>Minute</key>
+      <integer>30</integer>
+    </dict>
+{{- end }}
+  </array>
+  <key>StandardOutPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/obsidian-journal.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/obsidian-journal.log</string>
+</dict>
+</plist>

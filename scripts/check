@@ -184,7 +184,8 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   local h=$tmp/home-personal f bad=0
   for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
-    Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.daily-archive.plist; do
+    Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-morning.plist \
+    Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
   done
   for f in .local/bin/vault-sync Library/LaunchAgents/local.vault-sync.plist; do
@@ -600,6 +601,20 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   touch "$st/cradle/journal/agenda-checked-$today"
   run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "failed day written twice"; return 1; }
+  # This morning's run failed: tell the user why, run the morning steps, once;
+  # an earlier day's marker is dropped quietly.
+  rm -rf "$st"; mkdir -p "$st/cradle/journal"
+  printf '%s\tno network within 5 minutes\n' "$today" >"$st/cradle/journal/morning-failed"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
+  says "this morning's run failed (no network within 5 minutes" "obsidian-journal.log" "morning.md for today" \
+    "obsidian-journal morning" || return 1
+  mkdir -p "$st/cradle/journal"
+  printf '%s\tno network within 5 minutes\n' "$today" >"$st/cradle/journal/morning-failed"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
+  run /somewhere >/dev/null
+  [[ -z $(run /somewhere) ]] || { echo "morning failure told twice"; return 1; }
+  printf '2026-01-05\tthe Claude run failed\n' >"$st/cradle/journal/morning-failed"
+  [[ -z $(run /somewhere) && ! -e $st/cradle/journal/morning-failed ]] || { echo "an old morning failure was raised"; return 1; }
   rm -rf "$st"
 }
 journal_data() { # today's work sessions and commits only, without the evening run's own
@@ -836,6 +851,53 @@ evening_run() { # the journal (only when there's work to journal), then the back
   out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 CLAUDEFAIL=1 "$home/.local/bin/obsidian-journal") || return 1
   [[ $out == *"journal run failed"* && $(tail -1 "$log") == vault-sync ]] || { echo "claude failed: $out"; return 1; }
   [[ $(sort -u "$e/state/cradle/journal/failed") == "$(date +%F)" ]] || { echo "no failed marker"; return 1; }
+}
+morning_run() { # private-cradle's morning steps, whatever the day held, then the backup
+  local e=$tmp/evening log=$tmp/evening/order out
+  # Reuses evening_run's stubs and journal-tools; a stub osascript (mise's
+  # shims come first on the script's PATH) records notifications.
+  rm -f "$log" "$e/state/cradle/journal/failed"
+  printf '#!/bin/sh\necho "$@" >>"%s/notified"\n' "$e" >"$e/.local/share/mise/shims/osascript"
+  chmod +x "$e/.local/share/mise/shims/osascript"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning) || return 1
+  [[ $out == "No morning steps." && ! -e $log ]] || { echo "ran without morning steps: $out"; return 1; }
+  echo "1. Refresh." >"$e/.config/private-cradle/claude/morning.md"
+  HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning >/dev/null || return 1
+  [[ $(head -1 "$log") == "claude -p Follow the steps in $e/.config/private-cradle/claude/morning.md"*"Don't run vault-sync"* &&
+    $(sed -n 2p "$log") == vault-sync ]] || { echo "quiet morning:"; cat "$log"; return 1; }
+  local t
+  for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
+    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page'; do
+    grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
+  done
+  ! grep -qE 'journal skill|create_|update_|delete_|respond_|send_|submit_' "$log" ||
+    { echo "morning run journals or may write:"; cat "$log"; return 1; }
+  # A failure is raised (log line with the re-run command, morning-failed marker
+  # with the day and reason), never the journal's failed marker; still backs up.
+  local mf=$e/state/cradle/journal/morning-failed
+  for t in "CLAUDEFAIL:the Claude run failed" "OFFLINE:no network within 5 minutes" \
+    "NOACCESS:no access to ~/Documents"; do
+    rm -f "$log" "$mf" "$e/notified"
+    out=$(env HOME="$e" XDG_STATE_HOME="$e/state" "${t%%:*}=1" "$home/.local/bin/obsidian-journal" morning) || return 1
+    [[ $out == *"${t#*:}"*"run: obsidian-journal morning"* && $(tail -1 "$log") == vault-sync &&
+      $(cut -f1 "$mf") == "$(date +%F)" && $(cut -f2 "$mf") == "${t#*:}"* && ! -e $e/state/cradle/journal/failed &&
+      $(cat "$e/notified") == *"Morning run failed"* ]] ||
+      { echo "morning failure ${t%%:*}: $out"; return 1; }
+  done
+  [[ ! -e $e/state/cradle/journal/no-access ]] || { echo "morning left the journal's no-access marker"; return 1; }
+  # Re-run by hand once fixed: a good run clears the marker; so does a good evening run.
+  HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning >/dev/null || return 1
+  [[ ! -e $mf ]] || { echo "marker kept after a good morning run"; return 1; }
+  printf '%s\tx\n' "$(date +%F)" >"$mf"
+  HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
+  [[ ! -e $mf ]] || { echo "marker kept after a good evening run"; return 1; }
+  # The agent runs the morning mode on weekdays at 09:30.
+  local p=$home/Library/LaunchAgents/local.obsidian-morning.plist
+  [[ $(plutil -extract ProgramArguments.2 raw "$p") == morning &&
+    $(plutil -extract StartCalendarInterval raw "$p") == 5 &&
+    $(plutil -extract StartCalendarInterval.4.Weekday raw "$p") == 5 &&
+    $(plutil -extract StartCalendarInterval.0.Hour raw "$p") == 9 &&
+    $(plutil -extract StartCalendarInterval.0.Minute raw "$p") == 30 ]] || { echo "morning agent schedule"; return 1; }
 }
 ssh_host() { # ssh_host <ssh config> <alias> <expected hostname>
   local got
@@ -1084,6 +1146,7 @@ check "Obsidian: journal-data finds the day's work sessions and commits only" jo
 check "Obsidian: daily-archive moves past daily notes into month and week folders" daily_archive
 check "Obsidian: vault-sync backs up, merges other machines, stops on conflicts" vault_sync
 check "Obsidian: the evening run journals first, then backs up" evening_run
+check "Obsidian: the weekday morning run follows private-cradle's morning steps, then backs up" morning_run
 check "Obsidian: mirror-edits finds edits to mirror notes since their last sync" mirror_edits
 check "Obsidian: sessions catch up missing summaries and add today's agenda, once each" journal_check
 check "JSON settings parse" jq empty "$repo"/obsidian/*.json "$home/.config/claude/settings.json" \

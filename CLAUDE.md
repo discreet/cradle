@@ -439,15 +439,16 @@ proposed again without a reason. How a decision evolved is in git
   (`privateCradleRepo`), cloned to `~/.config/private-cradle`. Rejected: a
   hidden folder in the work vault. `run_after_46-private-cradle` links its
   skills and agents, `modify_settings.json` merges its `settings.json`, the
-  journal follows its `journal.md` and allows its `journal-tools`, and
+  journal follows its `journal.md` (the weekday morning run its
+  `morning.md`) and allows its `journal-tools`, and
   `vault-sync` clones and backs it up. Its README holds its decisions and
   private notes (it replaces the personal vault's `cradle.md`). Name nothing private in this repo, commits or tags. Work
   repos keep a link to their agent in `.claude/agents/` (excluded),
   pointing into it. The evening run may read all of it, read only
   (`Read(~/.config/private-cradle/**)`, the user's call, 2026-11-27), but
   nothing read there ever goes into this repo, its commits or tags.
-- **Full Disk Access for the evening jobs** (2026-11-23): the journal,
-  `vault-sync` and `daily-archive` agents run as `/opt/homebrew/bin/bash
+- **Full Disk Access for the evening jobs** (2026-11-23): the journal
+  (evening and morning), `vault-sync` and `daily-archive` agents run as `/opt/homebrew/bin/bash
   <script>` (launchd's `#!/usr/bin/env bash` is Apple's), and that bash's
   `realpath` is granted access by hand after bootstrap and again for each
   new bash build. Accepted: every script a LaunchAgent starts with it gets
@@ -549,6 +550,22 @@ proposed again without a reason. How a decision evolved is in git
   and profile; Calendar list, get, search; Drive and Docs reads;
   private-cradle's `journal-tools`; never create, update, delete or
   respond) and denies `notion-update-page`.
+  **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
+  weekdays only, since it acts whatever the day held and would otherwise
+  create weekend notes): `obsidian-journal morning`, its own LaunchAgent,
+  follows private-cradle's `morning.md` with the same tools and deny,
+  then `vault-sync` (so the evening run treats those lines as its own, not
+  the user's edits). No journal and no `failed` marker. A failure is
+  raised, not just logged (the user's rule, 2026-12-04: "If it fails,
+  that should be raised so it can be fixed, and everything can be
+  refreshed for the day"): a macOS notification and a `morning-failed`
+  marker (day and reason), which `journal-check` turns into a one-line
+  report in the next session (reason, log) and a catch-up of the morning
+  steps there; `obsidian-journal morning` re-runs it by hand; a good
+  morning or evening run clears it. Rejected: retrying on wake or network
+  (launchd has no such trigger without another agent), the script editing
+  the daily note (it may not exist yet; the catch-up session writes it).
+  Nothing without `morning.md`.
   `journal-check` (SessionStart and UserPromptSubmit, once a day) has the
   next session catch up what's missing in one line without asking, then
   back up. Rejected: offering first, on-demand only, local MCP servers

@@ -11,6 +11,9 @@
 #   summary, once a day until a run succeeds;
 # - when the evening run failed (its failed marker: no network, or Claude
 #   failed), writes those days' whole summaries, once;
+# - when today's weekday morning run failed (its morning-failed marker), tells
+#   the user why and where the log is, so it gets fixed, and runs
+#   private-cradle's morning steps for today, once;
 # - on a weekday, adds today's meetings to today's daily note (as headings to
 #   take notes under), if they aren't there yet.
 # Each day is checked once, so later prompts return after two file tests. The
@@ -27,7 +30,7 @@ agenda=""
 ((weekday <= 5)) && [[ ! -e $state/agenda-checked-$today ]] && agenda=1
 noaccess=""
 [[ -e $state/no-access && ! -e $state/no-access-told-$today ]] && noaccess=1
-[[ -n $agenda || -n $noaccess || -e $state/failed || ! -e $state/checked-$day ]] || exit 0
+[[ -n $agenda || -n $noaccess || -e $state/failed || -e $state/morning-failed || ! -e $state/checked-$day ]] || exit 0
 
 IFS=$'\t' read -r event cwd < <(jq -r '[.hook_event_name // "SessionStart", .cwd // ""] | @tsv')
 [[ $cwd != "$state" ]] || exit 0
@@ -64,6 +67,13 @@ if [[ -e $state/failed ]]; then
     [[ $missed != "$day" ]] || touch "$state/checked-$day"
   done < <(sort -u "$state/failed")
   rm -f "$state/failed"
+fi
+if [[ -e $state/morning-failed ]]; then
+  IFS=$'\t' read -r failed why <"$state/morning-failed" || true
+  if [[ $failed == "$today" ]]; then
+    tasks+=("tell the user that this morning's run failed ($why; ~/Library/Logs/obsidian-journal.log) and help fix it; then follow ~/.config/private-cradle/claude/morning.md for today (the steps it couldn't run) and run vault-sync; once it's fixed, \`obsidian-journal morning\` re-runs the scheduled job by hand")
+  fi
+  rm -f "$state/morning-failed" # an earlier day's: the evening run had it
 fi
 if [[ ! -e $state/checked-$day ]]; then
   touch "$state/checked-$day"

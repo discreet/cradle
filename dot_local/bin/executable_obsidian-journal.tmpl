@@ -9,7 +9,21 @@
 # (no-access) that journal-check reports in the next Claude Code session.
 # When the network isn't up within 5 minutes (net-wait) or Claude fails, it
 # adds the day to another marker (failed), and the next session writes it.
+# `obsidian-journal morning` (the local.obsidian-morning LaunchAgent, weekdays
+# at 09:30) runs only private-cradle's morning steps (claude/morning.md), with
+# the same tools, and then the backup; it skips the journal and does nothing
+# without those steps. When it can't run (no access, no network, Claude
+# failed) it posts a notification and leaves a morning-failed marker, which
+# journal-check turns into a catch-up in the next session; re-running
+# `obsidian-journal morning` by hand redoes the day, and a good run (or a good
+# evening run) clears the marker.
 set -euo pipefail
+mode=${1:-evening}
+steps=$HOME/.config/private-cradle/claude/morning.md
+if [[ $mode == morning && ! -f $steps ]]; then
+  echo "No morning steps."
+  exit 0
+fi
 
 # launchd's PATH is minimal: mise's shims (claude), ~/.local/bin, Apple's git,
 # and Homebrew's bash for the scripts this runs.
@@ -18,17 +32,30 @@ PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:$HOME/.local/bin:/Library/
 dir="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
 vault={{ .workVault | quote }}
 mkdir -p "$dir"
-echo "== $(date)"
+echo "== $(date)${1:+ ($1)}"
+# morning_failed <reason>: say so in the log, a notification and the marker.
+morning_failed() {
+  echo "The morning run didn't run: $1. Fix it, then run: obsidian-journal morning"
+  printf '%s\t%s\n' "$(date +%F)" "$1" >"$dir/morning-failed"
+  osascript -e "display notification \"$1. Log: ~/Library/Logs/obsidian-journal.log\" with title \"Morning run failed\"" 2>/dev/null || true
+}
 
 data=$(journal-data) && status=0 || status=$?
 if ((status == 2)); then
   bash=$(realpath "$BASH")
   echo "No access to the work folders in ~/Documents: grant Full Disk Access to $bash" \
     "(System Settings > Privacy & Security > Full Disk Access). Nothing was journaled."
-  echo "$(date +%F) $bash" >"$dir/no-access"
+  # The morning's own marker carries it: no-access would have today's
+  # journal written in the morning.
+  if [[ $mode == morning ]]; then
+    morning_failed "no access to ~/Documents (grant Full Disk Access to $bash)"
+  else
+    echo "$(date +%F) $bash" >"$dir/no-access"
+  fi
 elif ((status != 0)); then
   echo "journal-data failed ($status)."
-elif grep -q '^## ' <<<"$data"; then
+  [[ $mode != morning ]] || morning_failed "journal-data failed ($status)"
+elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   rm -f "$dir/no-access"
   # Read-only tools only: Slack (under the connector's name or the Slack
   # plugin's; a session has one or the other), Google Calendar, and Drive
@@ -55,7 +82,17 @@ elif grep -q '^## ' <<<"$data"; then
   # Never a Notion write (the `notion-editing` skill):
   # the settings may allow notion-update-page, and a deny wins over that.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)
-  if ! net-wait; then
+  if [[ $mode == morning ]]; then
+    if ! net-wait; then
+      morning_failed "no network within 5 minutes"
+    elif ! (cd "$dir" && claude -p "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you." \
+      --permission-mode acceptEdits --allowedTools "${tools[@]}" \
+      --disallowedTools "${deny[@]}"); then
+      morning_failed "the Claude run failed"
+    else
+      rm -f "$dir/morning-failed"
+    fi
+  elif ! net-wait; then
     echo "No network, so nothing was journaled; the next Claude Code session writes it."
     date +%F >>"$dir/failed"
   elif ! (cd "$dir" && claude -p "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you." \
@@ -63,6 +100,8 @@ elif grep -q '^## ' <<<"$data"; then
     --disallowedTools "${deny[@]}"); then
     echo "The journal run failed; the next Claude Code session writes it."
     date +%F >>"$dir/failed"
+  else
+    rm -f "$dir/morning-failed" # its steps ran again
   fi
 else
   rm -f "$dir/no-access"
