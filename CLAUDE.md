@@ -488,6 +488,16 @@ proposed again without a reason. How a decision evolved is in git
   `reference`, `plan`, `project`, `research`, plus private-cradle's), and
   Bases filter on it; tags are topics only, never the folder or type. Hubs:
   `Home.md`, `Engineering/Engineering.md` (Repos base), `<Area>/<Area>.md`.
+  **To-dos** (the user's rule, 2026-12-04): a quick item that doesn't
+  take long but mustn't be forgotten (bigger work is a project or an
+  action item in its owning note), a definition that's learned: when
+  unsure, Claude asks and adds the call to private-cradle's
+  `claude/todo-examples.md`. Each lives in one place (an
+  area's where its skill says, such as a hub note's Action items; a
+  project's next steps in its project note; anything else in a daily
+  note), deferred with a Tasks start date (`🛫 YYYY-MM-DD`), tagged
+  `#waiting` when it's someone else's move (the one non-topic tag);
+  `Home.md`'s "Now" and "Waiting on others" Tasks queries list them.
   cradle's templates (`Daily`, `Repo Review`, `Project`, `Research`) carry
   these properties; Bases and hub notes are the vault's own.
 - **Repo deep dives** (the user's rules, 2026-11-30 and 2026-12-03, in the

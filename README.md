@@ -575,7 +575,17 @@ or MCP server:
 - **The work vault** is structured and automated, as below.
 - **Note types:** every note has a `type` property (`daily`, `hub`,
   `repo-review`, `reference`, `plan`, `project`, `research`, or one a skill sets), and Bases filter
-  on it; tags are only for topics like `aws` or `terraform`. Hub notes tie
+  on it; tags are only for topics like `aws` or `terraform` (plus
+  `#waiting` on a to-do that's someone else's move). A to-do is a quick
+  item that doesn't take long but mustn't be forgotten; bigger work is a
+  project or an action item in its owning note. When Claude can't tell,
+  it asks, and the answer joins a short list of examples in private-cradle
+  (`claude/todo-examples.md`), so the definition adapts. Each to-do lives in
+  one place: an area's where its skill says (such as a hub note's Action
+  items), a project's next steps in its project note, anything else in a
+  daily note; a deferred one carries a Tasks start date (`🛫`), and
+  `Home.md` lists them in two Tasks queries, "Now" and "Waiting on
+  others". Hub notes tie
   areas together: `Home.md` at the root, `Engineering/Engineering.md` (with
   a Repos base) and `<Area>/<Area>.md` for other areas. Claude's global
   instructions say all of this, so notes it writes follow it.

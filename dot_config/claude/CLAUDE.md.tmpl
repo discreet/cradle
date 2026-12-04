@@ -160,7 +160,21 @@ are kept out only by this rule.
   `hub`, `repo-review`, `reference`, `plan`, `project`, `research`, or the
   type a skill sets. Bases
   filter on it. Tags are for topics only (e.g. `aws`, `terraform`), never
-  the folder or the note's type.
+  the folder or the note's type; the one exception is `#waiting` on a
+  to-do.
+- A to-do is a quick item that doesn't take long but mustn't be
+  forgotten; bigger work is a project, or an action item in the note that
+  owns it. The definition is learned: when unsure whether something is a
+  to-do, a project or a note, ask, and add the user's call as an example
+  to private-cradle's `claude/todo-examples.md` (read it before
+  deciding).
+- Each to-do (a Tasks `- [ ]`) lives in one place: an area's in the note
+  its skill names (such as a hub note's Action items), a project's next
+  steps in its project note, anything else in a daily note; other notes
+  point there instead of repeating it. Defer one with a start date
+  (`🛫 YYYY-MM-DD`), not by leaving it out; tag it `#waiting` when it's
+  someone else's move. `Home.md`'s "Now" and "Waiting on others" queries
+  list them.
 - Hub notes (`type: hub`) tie the vault together: `Home.md` at its root,
   `Engineering/Engineering.md` (with a Repos base), and `<Area>/<Area>.md`
   in other area folders that have one.
