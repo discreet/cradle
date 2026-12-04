@@ -313,22 +313,20 @@ are listed so they aren't proposed again without a reason.
   or ask them to change what they own, unless the user asks. Stated in the
   global instructions (`dot_config/claude/CLAUDE.md.tmpl`, every machine);
   private-cradle's skills apply it to their own tools.
-- **Git changes follow one rule in every repo** (the user's rule,
-  2026-12-03, for every session and code agent): the repo's contributing
-  guide when it has one, else Conventional Commits for branch names
-  (`<type>/<short-kebab-description>`) and messages; every commit carries
-  the user's `Signed-off-by` (written before other trailers, since `-s`
-  appends after them) and an SSH signature (`-S`, checked after); the
-  branch name, the diff and the commit message are each shown to the user
-  first, unless they gave it exactly; commit, push and a pull request each
-  need their explicit go-ahead, and a pull request's title and body are the
-  commit's subject and body, nothing added. Stated in the global
-  instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every
-  machine). Signing itself is git's config (`commit.gpgsign`, a signing key
-  per identity), under Git identities. Two exceptions, the user's choice the
-  same day: this repo keeps its own flow ("Making a change", commit and
-  push without asking), so rules 2–5 don't bind it; and scheduled backup
-  commits (`vault-sync`) aren't code changes and are excluded.
+- **Git changes follow the user's rules in every repo but this one**
+  (2026-12-03, simplified 2026-12-04): the `contribute` skill
+  (`dot_config/claude/skills/contribute/`), named by a short pointer in the
+  global instructions so it loads only when Claude branches, commits,
+  pushes or opens a pull request. The repo's contributing guide, else
+  Conventional Commits for branches and messages; the user's
+  `Signed-off-by` written before other trailers; signing is git's config
+  (`commit.gpgsign`), checked after. One preview (branch, diff, commit
+  message, which is also the PR's title and body) and one answer saying
+  how far to go: commit, push, or open the PR, which happens only when
+  asked. The first version (a section in the global instructions, a
+  separate OK for each step) took nine prompts for a two-line change; the
+  user chose this on 2026-12-04. Code agents don't commit, so the main
+  session applies it. Not for this repo ("Making a change") or `vault-sync`.
 - **Every Notion page Claude creates is full width** (the user's rule,
   2026-12-03): `full_width: true` on `notion-create-pages`, and on a page
   made any other way (a duplicate, a new database's page) through
@@ -409,13 +407,12 @@ are listed so they aren't proposed again without a reason.
   when its repo's owner is listed or its repo can't be told. Printing gh's
   token (`gh auth token`, `--show-token`) stays blocked in every session,
   main thread included (the user's choice, 2026-12-03: "Keep it
-  blocked"). Fail safe for the agents:
-  private-cradle's work code agents also run it from their own
-  frontmatter with `--agent` (checked whatever the input says), through
-  the same wrapper as the global hook, so a missing script blocks only
-  commands naming gh, never all Bash. Every agent stays read-only, not
-  only the work code agents: the user asked only for their own sessions.
-  The code agents also state the rule in their Hard rules.
+  blocked"). Every agent stays read-only, not only the work code agents:
+  the user asked only for their own sessions. The code agents state the
+  rule in one line of their Hard rules; the global hook alone enforces it
+  (`--agent` still forces the full check). Their own frontmatter copy of
+  the hook and a long list of gh commands were dropped on 2026-12-04 as
+  duplicates (the user's call).
 - **private-cradle holds everything about cradle that can't be public**
   (the user's rule, 2026-11-25): a private repo under the user's work
   account (`privateCradleRepo`, chosen over a hidden folder in the work
