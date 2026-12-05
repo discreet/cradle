@@ -430,6 +430,7 @@ EOF
 0|aws sts get-caller-identity
 0|aws s3 ls --profile acct-b/ReadOnly
 0|aws --profile=acct-b/ReadOnly ec2 describe-instances
+0|aws compute-optimizer get-enrollment-status --region us-west-2
 0|AWS_PROFILE=acct-b/ReadOnly aws s3 ls
 0|export AWS_PROFILE=acct-b/ReadOnly && aws s3 ls
 0|env AWS_PROFILE=acct-b/ReadOnly aws s3 ls

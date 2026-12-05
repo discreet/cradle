@@ -156,8 +156,12 @@ proposed again without a reason. How a decision evolved is in git
   in Granted's keychain store. **No plaintext AWS keys**, anywhere: no
   `~/.aws/credentials`, no key variables. The start URL, region, accounts
   and role names are private: private-cradle (its README has the populate
-  command). Rejected: aws-vault, `aws configure sso` profiles, a managed
-  `~/.aws/config` template.
+  command). Default region `us-east-1` (the user's call, 2026-12-05):
+  `AWS_DEFAULT_REGION` in mise's `[env]`, which reaches shells, shims and
+  so every Claude session and agent; `--region` wins. Rejected: a region in
+  each profile through `granted sso populate --default-region` (needs a
+  re-populate, and a forgotten flag drops it). Rejected: aws-vault, `aws
+  configure sso` profiles, a managed `~/.aws/config` template.
 - **Claude uses AWS read-only only** (the user's rule, 2026-12-05): every
   Claude session, main thread and agents alike, and prd included, uses
   read-only roles; the user's write roles are theirs alone, in the

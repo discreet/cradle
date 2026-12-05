@@ -15,6 +15,9 @@ GOPATH = "{{env.HOME}}/.local/share/go"
 # reaches claude however mise runs it: activated shells, shims (launchd,
 # scripts) and `mise exec`.
 CLAUDE_CONFIG_DIR = "{{env.HOME}}/.config/claude"
+# AWS's default region, for the terminal and every Claude session and agent
+# (the generated SSO profiles have none). --region, or AWS_REGION, wins.
+AWS_DEFAULT_REGION = "us-east-1"
 
 [tools]
 # Languages
