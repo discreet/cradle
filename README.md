@@ -451,9 +451,9 @@ the `superlogical` MCP server.
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
 | `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
-| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal and the weekday morning run (see Obsidian); installed only when a work vault is set |
+| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed) and the weekday morning run (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, from the vault's git history (a note moved unchanged, in a commit of its own, keeps its last sync; the `vault-notes` skill says to move mirror notes that way), so a sync doesn't overwrite them; installed only when a work vault is set |
-| `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
+| `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network (Claude's API, and github.com over HTTPS and SSH for the backups) before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_mcp-auth-check`, `private_Library/LaunchAgents/local.mcp-auth-check.plist.tmpl` | At login and every two hours, posts a macOS notification when an MCP server that signs in (Superlogical's) needs `/mcp` again; once a day while it stays signed out, never just for being offline. Log: `~/Library/Logs/mcp-auth-check.log` |
 | `dot_local/bin/executable_daily-archive.tmpl`, `private_Library/LaunchAgents/local.daily-archive.plist.tmpl` | Moves the work vault's past daily notes into month and week folders every morning (see Obsidian); installed only when a work vault is set |
 | `.githooks/commit-msg` | Rejects commit messages that aren't Conventional Commits. `bootstrap.sh` turns it on with `git config core.hooksPath .githooks` |
@@ -737,9 +737,21 @@ or MCP server:
   section. It needs Full Disk Access for Homebrew's bash (Getting started,
   After bootstrap); without it, the log says so instead of "Nothing
   happened today", and the next session tells you and writes that day's
-  summary. It waits up to 5 minutes for the network (`net-wait`); if it's
-  still down, or the Claude run fails, the log says so and the next
-  session writes that day's whole summary without asking. For whatever else it couldn't write, a hook (`journal-check`, run when Claude starts and on
+  summary. It keeps the Mac awake while it runs (`caffeinate`; closing
+  the lid on battery still sleeps it) and waits up to 5 minutes for the
+  network (`net-wait`: Claude's API and github.com). A run that fails the
+  network's way (no network, a timeout, a name that doesn't resolve, the
+  Mac asleep mid-run) is tried again, 3 attempts 3 minutes apart; before
+  each retry `vault-sync` commits what the cut-off attempt wrote, and the
+  retry is told to refresh it in place, so nothing is written twice. A
+  second LaunchAgent, `local.obsidian-journal-retry`, runs
+  `obsidian-journal retry` at 20:00: if the 18:00 run failed or never
+  finished, it runs it again, taking the day back so a session doesn't
+  write it too; otherwise it does nothing. Only one evening run goes at a
+  time. If it still fails (or the Claude run fails some other way), the
+  log says so and the next session writes that day's whole summary
+  without asking. A connector that times out partway (Ashby, Slack) gets
+  two more tries inside the run; what's still missing is caught up below. For whatever else it couldn't write, a hook (`journal-check`, run when Claude starts and on
   each message, checking once a day) looks at the last weekday's note; if its Meetings section isn't
   summarised yet (marked `%% journal %%`, hidden in reading view) or its
   Slack section is empty, Claude says in one line that it's catching up and
@@ -755,8 +767,8 @@ or MCP server:
   evening run's read-only tools, then runs `vault-sync`, so the evening
   run sees what it wrote as its own and updates it rather than adding a
   copy. Without `morning.md` it does nothing. It logs to the same file.
-  When it can't run (no access to `~/Documents`, no network within 5
-  minutes, or the Claude run fails), it posts a macOS notification and
+  It retries network failures as the evening run does. When it can't run
+  (no access to `~/Documents`, no network, or the Claude run fails), it posts a macOS notification and
   leaves a `morning-failed` marker with the reason; `journal-check` then
   has the next Claude Code session that day tell you why (with the log
   path) so it gets fixed, and run the morning steps for the day itself.

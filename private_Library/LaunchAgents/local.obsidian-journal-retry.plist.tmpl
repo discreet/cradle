@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Every evening at 20:00 (or on waking), retries the 18:00 journal run
+  (local.obsidian-journal) if it failed or never finished; otherwise does
+  nothing. See obsidian-journal's retry mode.
+  Installed only when chezmoi was given a vault. Loaded by
+  run_onchange_after_30-launch-agents.sh.
+  Run with Homebrew's bash, the program that needs Full Disk Access to read
+  ~/Documents (README: After bootstrap).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.obsidian-journal-retry</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/bash</string>
+    <string>{{ .chezmoi.homeDir }}/.local/bin/obsidian-journal</string>
+    <string>retry</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>20</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/obsidian-journal.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/obsidian-journal.log</string>
+</dict>
+</plist>

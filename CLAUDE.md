@@ -601,6 +601,18 @@ proposed again without a reason. How a decision evolved is in git
   (launchd has no such trigger without another agent), the script editing
   the daily note (it may not exist yet; the catch-up session writes it).
   Nothing without `morning.md`.
+  **Network trouble is retried before it's handed off** (the user's call,
+  2026-12-05, after runs died on a timeout, ENOTFOUND, an SSH push and
+  sleep): the runs keep the Mac awake (`caffeinate`), `net-wait` checks
+  Claude's API and github.com (HTTPS and SSH), and a Claude run that fails
+  the network's way gets 3 attempts 3 minutes apart (morning too), with
+  `vault-sync` committing a cut-off attempt's writes first and the retry
+  told to refresh in place, never add a copy. `local.obsidian-journal-retry`
+  (20:00, `obsidian-journal retry`) reruns a failed or unfinished evening
+  run and otherwise does nothing; it takes the day off the `failed` marker
+  before running, and one lock covers both evening agents, so a day is
+  never written by two runs. The next session's catch-up stays the last
+  resort.
   `journal-check` (SessionStart and UserPromptSubmit, once a day) has the
   next session catch up what's missing in one line without asking, then
   back up. Rejected: offering first, on-demand only, local MCP servers

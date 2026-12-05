@@ -184,7 +184,8 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   local h=$tmp/home-personal f bad=0
   for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
-    Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-morning.plist \
+    Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
+    Library/LaunchAgents/local.obsidian-morning.plist \
     Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
   done
@@ -957,13 +958,16 @@ evening_run() { # the journal (only when there's work to journal), then the back
     { echo "its own vault-sync agent beside the journal's"; return 1; }
   # The stubs expand $2 and $WORK when they run, not here.
   # shellcheck disable=SC2016
-  printf '#!/bin/sh\necho claude "$@" >>"%s"\n[ -z "$CLAUDEFAIL" ]\n' "$log" >"$e/.local/share/mise/shims/claude"
+  # NETFAIL: the first $NETFAIL attempts fail the network's way (a counter file).
+  printf '#!/bin/sh\necho claude "$@" >>"%s"\nif [ -n "$NETFAIL" ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); echo $((n + 1)) >"%s.n"\n  [ "$n" -ge "$NETFAIL" ] || { echo "API Error: Request timed out."; exit 1; }; fi\n[ -z "$CLAUDEFAIL" ]\n' "$log" "$log" "$log" >"$e/.local/share/mise/shims/claude"
+  # Retries wait 3 minutes; not here.
+  printf '#!/bin/sh\necho sleep "$@" >>"%s"\n' "$log" >"$e/.local/share/mise/shims/sleep"
   # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ -z "$OFFLINE" ]\n' >"$e/.local/bin/net-wait"
   printf '#!/bin/sh\necho vault-sync >>"%s"\n' "$log" >"$e/.local/bin/vault-sync"
   # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ -n "$NOACCESS" ] && exit 2\n[ -n "$WORK" ] && echo "## ~/code"\nexit 0\n' >"$e/.local/bin/journal-data"
-  chmod +x "$e"/.local/bin/* "$e/.local/share/mise/shims/claude"
+  chmod +x "$e"/.local/bin/* "$e/.local/share/mise/shims/claude" "$e/.local/share/mise/shims/sleep"
   mkdir -p "$e/.config/private-cradle/claude"
   printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' 'Bash(mirror-edits <vault>)' >"$e/.config/private-cradle/claude/journal-tools"
   HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" >/dev/null || return 1
@@ -998,16 +1002,55 @@ evening_run() { # the journal (only when there's work to journal), then the back
   # No network, or Claude fails: the day goes in the failed marker; still backs up.
   rm "$log"
   out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 OFFLINE=1 "$home/.local/bin/obsidian-journal") || return 1
-  [[ $out == *"No network"* && $(cat "$log") == vault-sync ]] || { echo "offline: $out"; cat "$log"; return 1; }
+  [[ $out == *"journal run failed (no network within 5 minutes)"* && $(grep -c '^sleep 180' "$log") == 2 &&
+    $(grep -v '^sleep' "$log") == vault-sync ]] || { echo "offline: $out"; cat "$log"; return 1; }
   out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 CLAUDEFAIL=1 "$home/.local/bin/obsidian-journal") || return 1
   [[ $out == *"journal run failed"* && $(tail -1 "$log") == vault-sync ]] || { echo "claude failed: $out"; return 1; }
   [[ $(sort -u "$e/state/cradle/journal/failed") == "$(date +%F)" ]] || { echo "no failed marker"; return 1; }
+  [[ $(grep -c '^claude' "$log") == 1 ]] || { echo "a non-network failure was retried"; cat "$log"; return 1; }
+  # The network drops mid-run: tried again after a pause, with what the cut-off
+  # attempt wrote committed first and the retry told to refresh it in place.
+  local j=$e/state/cradle/journal
+  rm -f "$log" "$log.n" "$j/failed"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 NETFAIL=1 "$home/.local/bin/obsidian-journal") || return 1
+  [[ $(grep -c '^claude' "$log") == 2 && $(sed -n 2,3p "$log") == $'sleep 180\nvault-sync' &&
+    $(sed -n 1p "$log") != *"cut off"* && $(sed -n 4p "$log") == *"cut off"*"never add a second copy"* &&
+    ! -e $j/failed && ! -e $j/evening-pending ]] || { echo "network retry: $out"; cat "$log"; return 1; }
+  rm -f "$log" "$log.n"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 NETFAIL=3 "$home/.local/bin/obsidian-journal") || return 1
+  [[ $(grep -c '^claude' "$log") == 3 && $out == *"journal run failed (the Claude run lost the network)"* &&
+    $(cat "$j/failed") == "$(date +%F)" ]] || { echo "three network failures: $out"; cat "$log"; return 1; }
+  # The 20:00 retry: takes the failed day back and runs it as a retry...
+  rm -f "$log" "$log.n"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+  [[ $(grep -c '^claude' "$log") == 1 && $(head -1 "$log") == *"cut off"* && ! -e $j/failed ]] ||
+    { echo "retry of a failed day: $out"; cat "$log"; return 1; }
+  # ...then does nothing once the day is done, or a session has taken it.
+  rm -f "$log"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+  [[ $out == *"Nothing to retry"* && ! -e $log ]] || { echo "retry after a good run: $out"; return 1; }
+  # A run that never finished (the Mac slept, it was killed) is retried too.
+  date +%F >"$j/evening-pending"
+  HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry >/dev/null || return 1
+  [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/evening-pending ]] || { echo "retry of an unfinished run"; cat "$log"; return 1; }
+  # One run at a time: a live one makes the next stop; a stale lock is cleared.
+  rm -f "$log"
+  mkdir -p "$j/running-evening" && echo $$ >"$j/running-evening/pid"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal") || return 1
+  [[ $out == *"already going"* && ! -e $log ]] || { echo "ran beside a live run: $out"; return 1; }
+  echo 999999 >"$j/running-evening/pid"
+  HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
+  [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/running-evening ]] || { echo "stale lock kept"; return 1; }
+  rm -f "$log"
+  local p=$home/Library/LaunchAgents/local.obsidian-journal-retry.plist
+  [[ $(plutil -extract ProgramArguments.2 raw "$p") == retry &&
+    $(plutil -extract StartCalendarInterval.Hour raw "$p") == 20 ]] || { echo "retry agent schedule"; return 1; }
 }
 morning_run() { # private-cradle's morning steps, whatever the day held, then the backup
   local e=$tmp/evening log=$tmp/evening/order out
   # Reuses evening_run's stubs and journal-tools; a stub osascript (mise's
   # shims come first on the script's PATH) records notifications.
-  rm -f "$log" "$e/state/cradle/journal/failed"
+  rm -f "$log" "$log.n" "$e/state/cradle/journal/failed"
   printf '#!/bin/sh\necho "$@" >>"%s/notified"\n' "$e" >"$e/.local/share/mise/shims/osascript"
   chmod +x "$e/.local/share/mise/shims/osascript"
   out=$(HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning) || return 1

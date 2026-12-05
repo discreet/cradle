@@ -7,8 +7,19 @@
 # the backup includes the summary. Log: ~/Library/Logs/obsidian-journal.log.
 # Without access to the work folders it says so here and leaves a marker
 # (no-access) that journal-check reports in the next Claude Code session.
-# When the network isn't up within 5 minutes (net-wait) or Claude fails, it
-# adds the day to another marker (failed), and the next session writes it.
+# The Mac stays awake while it runs (caffeinate; closing the lid on battery
+# still sleeps it). Each Claude run first waits up to 5 minutes for the
+# network (net-wait), and one that fails the network's way (no network, a
+# timeout, a name that doesn't resolve, the Mac asleep mid-run) is tried
+# again, 3 attempts 3 minutes apart; before a retry, vault-sync commits what
+# the cut-off attempt wrote, and the retry is told to refresh it in place,
+# so no section is written twice. When the evening run still fails, it adds
+# the day to another marker (failed), and the next session writes it.
+# `obsidian-journal retry` (the local.obsidian-journal-retry LaunchAgent, at
+# 20:00) retries today's evening run when it failed or never finished (the
+# Mac slept, the run was killed), taking the day back from the failed
+# marker so a session doesn't write it too; otherwise it does nothing. A
+# run already going (the evening and retry share one) makes another stop.
 # `obsidian-journal morning` (the local.obsidian-morning LaunchAgent, weekdays
 # at 09:30) runs only private-cradle's morning steps (claude/morning.md), with
 # the same tools, and then the backup; it skips the journal and does nothing
@@ -31,13 +42,87 @@ PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:$HOME/.local/bin:/Library/
 # journal-data leaves out sessions in this folder, so this run isn't journaled.
 dir="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
 vault={{ .workVault | quote }}
+today=$(date +%F)
 mkdir -p "$dir"
 echo "== $(date)${1:+ ($1)}"
+# One run per mode at a time: a second one leaves it to the first.
+lock=$dir/running-${mode/retry/evening}
+if ! mkdir "$lock" 2>/dev/null; then
+  pid=$(cat "$lock/pid" 2>/dev/null || true)
+  if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
+    echo "A $mode run is already going ($pid)."
+    exit 0
+  fi
+  rm -rf "$lock" && mkdir "$lock"
+fi
+echo $$ >"$lock/pid"
+trap 'rm -rf "$lock"' EXIT
+# Keep the Mac awake until this script ends.
+/usr/bin/caffeinate -i -w $$ >/dev/null 2>&1 &
+# Retry: only when today's evening run is still pending (it began but
+# never finished) or failed and no session has taken the day yet.
+retry=""
+if [[ $mode == retry ]]; then
+  if [[ $(cat "$dir/evening-pending" 2>/dev/null) != "$today" ]] && ! grep -qx "$today" "$dir/failed" 2>/dev/null; then
+    echo "Nothing to retry: today's evening run hasn't failed (or a session took the day)."
+    exit 0
+  fi
+  echo "Today's evening run didn't finish; trying again."
+  mode=evening retry=1
+  if [[ -f $dir/failed ]]; then
+    grep -vx "$today" "$dir/failed" >"$dir/failed.new" || true
+    if [[ -s $dir/failed.new ]]; then mv "$dir/failed.new" "$dir/failed"; else rm -f "$dir/failed" "$dir/failed.new"; fi
+  fi
+fi
+[[ $mode != evening ]] || echo "$today" >"$dir/evening-pending"
 # morning_failed <reason>: say so in the log, a notification and the marker.
 morning_failed() {
   echo "The morning run didn't run: $1. Fix it, then run: obsidian-journal morning"
   printf '%s\t%s\n' "$(date +%F)" "$1" >"$dir/morning-failed"
   osascript -e "display notification \"$1. Log: ~/Library/Logs/obsidian-journal.log\" with title \"Morning run failed\"" 2>/dev/null || true
+}
+
+# claude_run <prompt> <allowed tools...> -- <denied tools...>: up to 3
+# attempts while failures look like the network's; the reason for the
+# last failure is in $why.
+again=" An earlier attempt at this was cut off and may have written part of it: refresh what it wrote in place, and never add a second copy of a section, heading or line."
+claude_run() {
+  local prompt=$1 out i allow=() deny=()
+  shift
+  while (($#)) && [[ $1 != -- ]]; do allow+=("$1"); shift; done
+  (($#)) && shift
+  deny=("$@")
+  [[ -z $retry ]] || prompt+=$again
+  out=$(mktemp)
+  for ((i = 1; i <= 3; i++)); do
+    if ((i > 1)); then
+      echo "Network trouble ($why); trying again in 3 minutes (attempt $i of 3)."
+      sleep 180
+    fi
+    if ! net-wait; then
+      why="no network within 5 minutes"
+      continue
+    fi
+    if ((i > 1)); then
+      # Commit what the cut-off attempt wrote, so the next one sees it as
+      # its own, not as the user's edits (mirror-edits).
+      if command -v vault-sync >/dev/null; then vault-sync || true; fi
+      [[ $prompt == *"$again" ]] || prompt+=$again
+    fi
+    if (cd "$dir" && claude -p "$prompt" --permission-mode acceptEdits \
+      --allowedTools "${allow[@]}" --disallowedTools "${deny[@]}") 2>&1 | tee "$out"; then
+      rm -f "$out"
+      return 0
+    fi
+    if ! grep -Eqi "timed out|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|reach the API|Connection error|socket hang up|fetch failed|went to sleep|network" "$out"; then
+      why="the Claude run failed"
+      rm -f "$out"
+      return 1
+    fi
+    why="the Claude run lost the network"
+  done
+  rm -f "$out"
+  return 1
 }
 
 data=$(journal-data) && status=0 || status=$?
@@ -82,24 +167,18 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   # Never a Notion write (the `notion-editing` skill):
   # the settings may allow notion-update-page, and a deny wins over that.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)
+  why=""
   if [[ $mode == morning ]]; then
-    if ! net-wait; then
-      morning_failed "no network within 5 minutes"
-    elif ! (cd "$dir" && claude -p "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you." \
-      --permission-mode acceptEdits --allowedTools "${tools[@]}" \
-      --disallowedTools "${deny[@]}"); then
-      morning_failed "the Claude run failed"
+    if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you." \
+      "${tools[@]}" -- "${deny[@]}"; then
+      morning_failed "$why"
     else
       rm -f "$dir/morning-failed"
     fi
-  elif ! net-wait; then
-    echo "No network, so nothing was journaled; the next Claude Code session writes it."
-    date +%F >>"$dir/failed"
-  elif ! (cd "$dir" && claude -p "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you." \
-    --permission-mode acceptEdits --allowedTools "${tools[@]}" \
-    --disallowedTools "${deny[@]}"); then
-    echo "The journal run failed; the next Claude Code session writes it."
-    date +%F >>"$dir/failed"
+  elif ! claude_run "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you." \
+    "${tools[@]}" -- "${deny[@]}"; then
+    echo "The journal run failed ($why); the next Claude Code session writes it."
+    echo "$today" >>"$dir/failed"
   else
     rm -f "$dir/morning-failed" # its steps ran again
   fi
@@ -107,5 +186,6 @@ else
   rm -f "$dir/no-access"
   echo "Nothing happened today."
 fi
+[[ $mode != evening ]] || rm -f "$dir/evening-pending"
 # Back up the vaults once today's note is written (installed with a vault repo).
 if command -v vault-sync >/dev/null; then vault-sync; fi
