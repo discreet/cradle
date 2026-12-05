@@ -67,7 +67,9 @@ RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
 # <tool>` doesn't run it, `mise exec -- <tool>` does).
 SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
                       "direnv": {"exec"}}
-SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;", "&>"}
+SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
+# Redirections, as the tokenizer splits them (2>&1 is "2", ">&", "1").
+REDIRECTIONS = {">", ">>", "<", ">&", "<&", "&>", "&>>", ">|", "<>", "<<", "<<<", "<<-"}
 KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
             "while", "until", "time"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -270,8 +272,18 @@ def check_line(line, env, depth=0):
     if not WORD.search(plain):
         return
     cmd = []
+    skip = False
     for t in tokens(line) + [";"]:
-        if t in SEPARATORS or (t and set(t) <= set(";&|()<>\n")):
+        if skip:  # a redirection's target: not an argument
+            skip = False
+            if t not in SEPARATORS:
+                continue
+        if t in REDIRECTIONS:
+            # Its file descriptor (the 2 of 2>&1) and its target aren't arguments.
+            if cmd and cmd[-1].isdigit():
+                cmd.pop()
+            skip = True
+        elif t in SEPARATORS or (t and set(t) <= set(";&|()<>\n")):
             check_command(cmd, env, depth)
             cmd = []
         else:

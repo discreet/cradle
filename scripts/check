@@ -438,6 +438,12 @@ EOF
 0|aws --version
 0|aws s3 ls s3://public --no-sign-request
 0|mise ls granted
+0|granted --version 2>&1 | head -1
+0|terraform plan 2>&1 | tail -5
+0|terraform -chdir=infra validate &>/dev/null
+0|aws s3 ls --profile acct-b/ReadOnly 2>/dev/null
+0|aws sts get-caller-identity >&2
+0|aws budgets describe-budgets --profile org/Billing --account-id 1 2> err.txt
 0|mise which terraform
 0|aws ce get-cost-and-usage --profile org/Billing --time-period Start=2026-11-01,End=2026-12-01
 0|AWS_PROFILE=org/Billing aws budgets describe-budgets --account-id 1
@@ -461,6 +467,10 @@ EOF
 2|aws s3 ls --profile sneaky/ReadOnly
 2|aws s3 ls --profile keys/ReadOnly
 2|aws s3 ls --profile nope
+2|aws s3 ls --profile acct-b/Admin 2>&1
+2|terraform apply 2>&1 | tee apply.log
+2|granted sso populate https://example.invalid/start 2>/dev/null
+2|aws budgets update-budget --profile org/Billing --account-id 1 2>&1
 2|aws budgets update-budget --profile org/Billing --account-id 1 --new-budget file://b.json
 2|AWS_PROFILE=org/Billing aws s3 rm s3://x/y
 2|AWS_PROFILE=org/Billing terraform apply
