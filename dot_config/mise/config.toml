@@ -69,6 +69,9 @@ docker-compose = "latest"
 # Cloud & Kubernetes
 aws-cli = "latest"
 "aqua:aws/session-manager-plugin" = "latest" # for `aws ssm start-session`
+# AWS sign-in: IAM Identity Center profiles, `assume` in the terminal,
+# `granted credential-process` behind each profile (keys stay in the keychain)
+granted = "latest"
 # Google Cloud CLI. Its macOS installer needs one exact Python minor and
 # fails without it, so python is pinned to that minor and installed first.
 # When `mise install` warns "Python 3.X was not found", bump the pin to 3.X.

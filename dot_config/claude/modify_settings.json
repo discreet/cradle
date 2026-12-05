@@ -106,7 +106,32 @@
 */ -}}
 {{- if .privateCradleRepo -}}
 {{-   $guard := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)'; then echo "gh is blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2; fi` (joinPath .chezmoi.homeDir ".local/bin/gh-read-only") -}}
-{{-   $_ := set $hooks "PreToolUse" (list (dict "matcher" "Bash" "hooks" (list (dict "type" "command" "command" $guard)))) -}}
+{{- /*
+  The same way, aws-read-only: every Claude session, main and agents, uses
+  AWS only through the read-only profiles private-cradle's
+  claude/aws-read-only lists. A missing or failing script blocks only
+  commands naming the AWS tools, AWS key variables or ~/.aws.
+*/ -}}
+{{-   $aws := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq '(^|[^[:alnum:]_.-])(aws|terraform|tofu|terragrunt|granted|assume|assumego)([^[:alnum:]_.-]|$)|AWS_[A-Z_]*(KEY|TOKEN)|\.aws/'; then echo "AWS tools are blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2; fi` (joinPath .chezmoi.homeDir ".local/bin/aws-read-only") -}}
+{{-   $_ := set $hooks "PreToolUse" (list (dict "matcher" "Bash" "hooks" (list (dict "type" "command" "command" $guard) (dict "type" "command" "command" $aws)))) -}}
+{{- /*
+  Claude's AWS credentials: AWS_PROFILE is the list's default read-only
+  profile, so sessions reach AWS without the user assuming anything, and
+  key variables a session inherits from a shell that ran `assume` are
+  blanked, so they can't win over the profile. File tools can't change
+  ~/.aws or read plain-text keys.
+*/ -}}
+{{-   $awsList := joinPath .chezmoi.homeDir ".config/private-cradle/claude/aws-read-only" -}}
+{{-   if stat $awsList -}}
+{{-     $default := regexFind "(?m)^default[ \t]+[^#\n]+" (include $awsList) | trimPrefix "default" | trim -}}
+{{-     if $default -}}
+{{-       $_ := set $managed.env "AWS_PROFILE" $default -}}
+{{-     end -}}
+{{-   end -}}
+{{-   range list "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" "AWS_SESSION_TOKEN" -}}
+{{-     $_ := set $managed.env . "" -}}
+{{-   end -}}
+{{-   $_ := set $managed.permissions "deny" (concat $managed.permissions.deny (list "Edit(~/.aws/**)" "Read(~/.aws/credentials)")) -}}
 {{- end -}}
 {{- /*
   With private-cradle, where editing a Notion page runs without a prompt

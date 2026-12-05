@@ -370,6 +370,149 @@ EOF
   [[ $st == 2 ]] || { echo "missing script let gh through (exit $st)"; bad=1; }
   return "$bad"
 }
+aws_read_only() { # every Claude session uses AWS through read-only SSO profiles only; fails closed for AWS commands alone
+  local hook=$home3/.local/bin/aws-read-only a=$tmp/aws want cmd st bad=0 guard out
+  [[ ! -e $home/.local/bin/aws-read-only ]] || { echo "installed without private-cradle"; bad=1; }
+  [[ -x $hook ]] || { echo "not installed with private-cradle"; return 1; }
+  guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[1].command' \
+    "$home3/.config/claude/settings.json") && [[ $guard == *aws-read-only* ]] ||
+    { echo "hook not registered with private-cradle"; return 1; }
+  mkdir -p "$a/home/.config/private-cradle/claude" "$a/home/.aws" "$a/nolist" "$a/home/.config/claude"
+  printf '%s\n' '# read-only roles' 'role ReadOnly' 'role Audit' 'reads-only Billing' 'default acct-a/Audit # the default' \
+    >"$a/home/.config/private-cradle/claude/aws-read-only"
+  # Settings: the default profile for Claude, inherited keys blanked, ~/.aws out of the file tools' reach.
+  out=$(HOME=$a/home chezmoi --config "$tmp/home-selfhosted.toml" --persistent-state "$tmp/aws.boltdb" \
+    cat "$a/home/.config/claude/settings.json") || return 1
+  jq -e '.env.AWS_PROFILE == "acct-a/Audit" and .env.AWS_ACCESS_KEY_ID == "" and .env.AWS_SESSION_TOKEN == ""
+    and .env.AWS_SECRET_ACCESS_KEY == "" and (.permissions.deny | index("Edit(~/.aws/**)") != null)' <<<"$out" >/dev/null ||
+    { echo "settings lack the AWS profile, blanked keys or deny rules"; jq '.env, .permissions.deny' <<<"$out"; bad=1; }
+  jq -e '.env.AWS_PROFILE == null and .env.AWS_ACCESS_KEY_ID == null' "$home/.config/claude/settings.json" >/dev/null ||
+    { echo "AWS settings without private-cradle"; bad=1; }
+  cat >"$a/home/.aws/config" <<'EOF'
+[profile acct-a/Audit]
+granted_sso_role_name = Audit
+credential_process = granted credential-process --profile acct-a/Audit
+
+[profile acct-b/ReadOnly]
+granted_sso_role_name = ReadOnly
+credential_process = granted credential-process --profile acct-b/ReadOnly
+
+[profile acct-b/Admin]
+granted_sso_role_name = Admin
+credential_process = granted credential-process --profile acct-b/Admin
+
+[profile sneaky/ReadOnly]
+granted_sso_role_name = ReadOnly
+role_arn = arn:aws:iam::1:role/Admin
+source_profile = acct-b/Admin
+
+[profile keys/ReadOnly]
+sso_role_name = ReadOnly
+
+[profile org/Billing]
+granted_sso_role_name = Billing
+credential_process = granted credential-process --profile org/Billing
+EOF
+  printf '[keys/ReadOnly]\naws_access_key_id = x\n' >"$a/home/.aws/credentials"
+  run() { # run <home> <command> [env...]
+    jq -n --arg c "$2" '{tool_name: "Bash", tool_input: {command: $c}}' |
+      env -u AWS_PROFILE -u AWS_DEFAULT_PROFILE -u AWS_ACCESS_KEY_ID -u AWS_SESSION_TOKEN \
+        HOME="$a/$1" "${@:3}" "$hook" 2>/dev/null
+  }
+  # The main thread and agents alike: the hook doesn't look at who runs it.
+  while IFS='|' read -r want cmd; do
+    run home "$cmd"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $cmd"; bad=1; }
+  done <<'EOF'
+0|ls -la
+0|git commit -m "assume aws terraform apply only in prose"
+0|aws sts get-caller-identity
+0|aws s3 ls --profile acct-b/ReadOnly
+0|aws --profile=acct-b/ReadOnly ec2 describe-instances
+0|AWS_PROFILE=acct-b/ReadOnly aws s3 ls
+0|export AWS_PROFILE=acct-b/ReadOnly && aws s3 ls
+0|env AWS_PROFILE=acct-b/ReadOnly aws s3 ls
+0|aws configure list-profiles
+0|aws sso login
+0|aws --version
+0|aws s3 ls s3://public --no-sign-request
+0|aws ce get-cost-and-usage --profile org/Billing --time-period Start=2026-11-01,End=2026-12-01
+0|AWS_PROFILE=org/Billing aws budgets describe-budgets --account-id 1
+0|AWS_PROFILE=org/Billing terraform plan
+0|terraform fmt -recursive
+0|terraform -chdir=infra validate
+0|terraform plan -out tf.plan
+0|terraform state list
+0|granted --version
+0|granted sso login
+0|cat ~/.aws/config 2>/dev/null | grep profile
+0|bash -c 'aws s3 ls'
+0|echo "$(aws sts get-caller-identity)"
+2|aws s3 ls --profile acct-b/Admin
+2|aws --profile acct-b/Admin s3 rm s3://x/y
+2|AWS_PROFILE=acct-b/Admin aws s3 ls
+2|export AWS_PROFILE=acct-b/Admin; aws s3 ls
+2|env AWS_PROFILE=acct-b/Admin aws s3 ls
+2|env -u AWS_PROFILE aws s3 ls
+2|unset AWS_PROFILE; aws s3 ls
+2|aws s3 ls --profile sneaky/ReadOnly
+2|aws s3 ls --profile keys/ReadOnly
+2|aws s3 ls --profile nope
+2|aws budgets update-budget --profile org/Billing --account-id 1 --new-budget file://b.json
+2|AWS_PROFILE=org/Billing aws s3 rm s3://x/y
+2|AWS_PROFILE=org/Billing terraform apply
+2|AWS_ACCESS_KEY_ID=AKIA AWS_SECRET_ACCESS_KEY=x aws s3 ls
+2|export AWS_SESSION_TOKEN=abc
+2|AWS_CONFIG_FILE=/tmp/c aws s3 ls
+2|aws configure set aws_access_key_id AKIA
+2|aws configure export-credentials
+2|terraform apply -auto-approve
+2|terraform -chdir=x destroy
+2|terraform state rm aws_s3_bucket.x
+2|terraform workspace new foo
+2|terraform import aws_s3_bucket.x y
+2|terraform init -migrate-state
+2|terraform test
+2|AWS_PROFILE=acct-b/Admin terraform plan
+2|terragrunt run --all apply
+2|tofu apply
+2|granted credential-process --profile acct-b/ReadOnly
+2|granted sso populate https://example.invalid/start
+2|assume acct-b/Admin
+2|source assume acct-a/Audit
+2|cat ~/.aws/credentials
+2|echo "[profile x]" >> ~/.aws/config
+2|sed -i '' s/Audit/Admin/ ~/.aws/config
+2|sudo aws s3 ls
+2|mise exec -- aws s3 ls
+2|bash -c 'aws s3 ls --profile acct-b/Admin'
+2|echo "$(aws s3 ls --profile acct-b/Admin)"
+2|A=aws; $A s3 ls
+2|aws s3 ls 'unterminated
+EOF
+  # The session's own profile counts; keys inherited from a shell that ran assume block it.
+  run home 'aws s3 ls' AWS_PROFILE=acct-b/Admin; st=$?
+  [[ $st == 2 ]] || { echo "the session's write profile passed (exit $st)"; bad=1; }
+  run home 'aws s3 ls' AWS_PROFILE=acct-b/ReadOnly || { echo "the session's read-only profile blocked"; bad=1; }
+  # A reads-only default: reads pass, anything else doesn't.
+  run home 'aws ce get-cost-forecast' AWS_PROFILE=org/Billing || { echo "a read on the reads-only default blocked"; bad=1; }
+  run home 'aws budgets delete-budget --account-id 1 --budget-name b' AWS_PROFILE=org/Billing; st=$?
+  [[ $st == 2 ]] || { echo "a write on the reads-only default passed (exit $st)"; bad=1; }
+  run home 'aws s3 ls' AWS_ACCESS_KEY_ID=AKIA; st=$?
+  [[ $st == 2 ]] || { echo "inherited keys passed (exit $st)"; bad=1; }
+  run nolist 'aws s3 ls --profile acct-b/ReadOnly'; st=$?
+  [[ $st == 2 ]] || { echo "passed without the list (exit $st)"; bad=1; }
+  echo 'not json, aws' | "$hook" 2>/dev/null; st=$?
+  [[ $st == 2 ]] || { echo "bad input not refused (exit $st)"; bad=1; }
+  # A missing script blocks only commands naming AWS tools.
+  guard=${guard//$home3/$a/nolist}
+  echo '{"tool_input": {"command": "chezmoi apply"}}' | sh -c "$guard" 2>/dev/null || { echo "missing script blocked chezmoi"; bad=1; }
+  for cmd in 'aws s3 ls' 'terraform apply' 'cat ~/.aws/credentials'; do
+    echo "{\"tool_input\": {\"command\": \"$cmd\"}}" | sh -c "$guard" 2>/dev/null; st=$?
+    [[ $st == 2 ]] || { echo "missing script let through (exit $st): $cmd"; bad=1; }
+  done
+  return "$bad"
+}
 notion_guard() { # main sessions can't write to Notion; an agent's notion-update-page asks for unknown pages and risky edits
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
@@ -1142,6 +1285,7 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
+check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: no Notion writes in main sessions; an agent's page edits ask for unknown pages and risky edits; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings

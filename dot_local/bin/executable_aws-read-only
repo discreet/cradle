@@ -1,0 +1,367 @@
+#!/usr/bin/python3 -I
+# Claude Code PreToolUse hook on Bash: every Claude session, the main thread
+# and agents alike, uses AWS only through read-only profiles. The user's
+# write roles are for the user, in the terminal (`assume`), never Claude.
+#
+# A profile is read-only when ~/.aws/config gives it an SSO role (Granted's
+# granted_sso_role_name, or sso_role_name) listed as read-only, and nothing
+# else that could bring other credentials (keys, role_arn, source_profile,
+# a credential_process other than Granted's, an entry in
+# ~/.aws/credentials). The read-only role names and the default profile are
+# private, so they're in private-cradle's claude/aws-read-only, not here:
+#   role <permission set name>        read-only: any command may use it
+#   reads-only <permission set name>  a role that can also write (billing,
+#                                     say): only commands that read may use it
+#   default <profile>                 what Claude sessions use when none is named
+# (cradle's Claude settings set AWS_PROFILE to it and blank the key vars.)
+#
+# Checked, in each simple command of the line:
+# - aws: the profile it would use (--profile, AWS_PROFILE set on the line or
+#   exported earlier in it, the session's AWS_PROFILE, else the default)
+#   must be read-only, or reads-only with an operation that reads (get-,
+#   list-, describe-, batch-get-, lookup-, search-, view-, head-, s3 ls).
+#   `aws configure` may only list or get; `sso
+#   login/logout`, help and --no-sign-request need no check.
+# - terraform, tofu, terragrunt: apply, destroy, import, test, refresh,
+#   taint, untaint, force-unlock, login, logout, init -migrate-state, and
+#   state and workspace changes are refused; anything that reaches AWS
+#   (plan, init, show, output, state list...) needs a read-only profile.
+# - granted: only help, --version, doctor and `sso login`; assume and
+#   assumego: never (they hand a shell credentials).
+# - anywhere in the line: setting AWS key, token, config-file or role
+#   variables, mentioning ~/.aws/credentials, or writing ~/.aws/config.
+# These tools behind another program (sudo, xargs, mise exec, a variable)
+# are refused, since their arguments can't be checked; `env` and `bash -c
+# '...'` are followed. Blocking is exit 2 with a reason Claude sees;
+# anything else passes.
+#
+# It guards against using a write role by mistake or habit, not against
+# hiding the tools on purpose, and it reads the command, not the program:
+# a profile named inside a script, an SDK call or a kubeconfig's exec
+# entry is out of its reach.
+import configparser
+import json
+import os
+import re
+import shlex
+import sys
+
+LIST_FILE = os.path.expanduser("~/.config/private-cradle/claude/aws-read-only")
+AWS_CONFIG = os.path.expanduser("~/.aws/config")
+AWS_CREDENTIALS = os.path.expanduser("~/.aws/credentials")
+
+GUARDED = {"aws", "terraform", "tofu", "terragrunt", "granted", "assume", "assumego"}
+TF_WRITES = {"apply", "destroy", "import", "test", "refresh", "taint", "untaint",
+             "force-unlock", "login", "logout"}
+TF_OFFLINE = {"fmt", "validate", "version", "help", "-version", "-help", "--version", "--help"}
+TF_STATE_WRITES = {"mv", "rm", "push", "replace-provider"}
+TF_WORKSPACE_WRITES = {"new", "delete"}
+AWS_VALUE_OPTS = {"--profile", "--region", "--output", "--endpoint-url", "--query",
+                  "--cli-read-timeout", "--cli-connect-timeout", "--ca-bundle",
+                  "--color", "--cli-binary-format"}
+RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
+           "xargs", "nohup", "time", "sudo", "doas", "timeout", "nice",
+           "watch", "parallel", "ssh", "script", "su", "find", "mise", "npx",
+           "uvx", "uv", "pipx", "aws-vault", "direnv", "op"}
+SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;", "&>"}
+KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
+            "while", "until", "time"}
+ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+WORD = re.compile(r"(^|[^\w.-])(aws|terraform|tofu|terragrunt|granted|assume|assumego)($|[^\w.-])")
+CREDENTIAL_VARS = re.compile(
+    r"\bAWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY|SESSION_TOKEN|SECURITY_TOKEN|CONFIG_FILE"
+    r"|SHARED_CREDENTIALS_FILE|WEB_IDENTITY_TOKEN_FILE|ROLE_ARN|CONTAINER_CREDENTIALS_FULL_URI"
+    r"|CONTAINER_CREDENTIALS_RELATIVE_URI|CONTAINER_AUTHORIZATION_TOKEN)\s*=")
+CREDENTIALS_FILE = re.compile(r"\.aws/credentials\b")
+CONFIG_FILE = re.compile(r"\.aws/config\b")
+WRITES_FILE = re.compile(r">>?\s*\S*\.aws/config|\btee\b|\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-[a-z]*i|\bcp\b|\bmv\b"
+                         r"|\bln\b|\brm\b|\bchmod\b|\btruncate\b|\binstall\b|\bdd\b")
+PROFILE_VARS = ("AWS_PROFILE", "AWS_DEFAULT_PROFILE")
+
+
+class Deny(Exception):
+    pass
+
+
+def read_list():
+    """(read-only roles, reads-only roles, default profile), or None when the list is missing."""
+    try:
+        with open(LIST_FILE) as f:
+            lines = [w for w in (line.split("#")[0].split(None, 1) for line in f) if w]
+    except OSError:
+        return None
+    roles = {v.strip() for k, *rest in lines if k == "role" for v in rest}
+    reads = {v.strip() for k, *rest in lines if k == "reads-only" for v in rest}
+    defaults = [v.strip() for k, *rest in lines if k == "default" for v in rest]
+    return roles, reads, (defaults[0] if defaults else None)
+
+
+def read_only(profile, reading):
+    """None when the profile may run this command (`reading`: it only reads), else why not."""
+    listed = read_list()
+    if listed is None:
+        return "the read-only list (%s) is missing, so no profile can be checked" % LIST_FILE
+    roles, reads = listed[0], listed[1]
+    if os.path.exists(AWS_CREDENTIALS):
+        creds = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            creds.read(AWS_CREDENTIALS)
+        except configparser.Error:
+            return "~/.aws/credentials doesn't parse"
+        if creds.has_section(profile):
+            return "profile %s has keys in ~/.aws/credentials" % profile
+    config = configparser.ConfigParser(interpolation=None, strict=False)
+    try:
+        config.read(AWS_CONFIG)
+    except configparser.Error:
+        return "~/.aws/config doesn't parse"
+    section = "default" if profile == "default" else "profile " + profile
+    if not config.has_section(section):
+        return "profile %s isn't in ~/.aws/config" % profile
+    p = config[section]
+    for key in ("aws_access_key_id", "role_arn", "source_profile", "credential_source",
+                "web_identity_token_file"):
+        if key in p:
+            return "profile %s gets credentials from %s, not a read-only SSO role" % (profile, key)
+    cp = p.get("credential_process", "")
+    if cp and not re.match(r"^\s*granted\s+credential-process\b", cp):
+        return "profile %s runs its own credential_process" % profile
+    role = p.get("granted_sso_role_name") or p.get("sso_role_name")
+    if not role:
+        return "profile %s names no SSO role" % profile
+    if role in reads and not reading:
+        return ("profile %s uses %s, which can also write, so only commands that "
+                "read (get, list, describe...) may use it" % (profile, role))
+    if role not in roles and role not in reads:
+        return "profile %s uses %s, which isn't read-only" % (profile, role)
+    return None
+
+
+def session_profile(env):
+    """The profile a command uses when it names none."""
+    for var in PROFILE_VARS:
+        if var in env:
+            if env[var]:
+                return env[var]
+            continue  # unset or blank here
+    listed = read_list()
+    if listed and listed[2] and "AWS_PROFILE" not in env:
+        return listed[2]
+    return "default"
+
+
+def check_profile(what, profile, reading=True):
+    keys = [k for k in ("AWS_ACCESS_KEY_ID", "AWS_SESSION_TOKEN") if os.environ.get(k)]
+    if keys:
+        raise Deny("this Claude session has %s in its environment (started from a shell "
+                   "after assume?), which would win over any profile; quit and start "
+                   "Claude from a shell without them" % " and ".join(keys))
+    why = read_only(profile, reading)
+    if why:
+        raise Deny("%s would use AWS profile %s: %s. Claude sessions use read-only "
+                   "profiles only; name one with --profile or AWS_PROFILE" % (what, profile, why))
+
+
+def tokens(line):
+    lex = shlex.shlex(line.replace("`", " $( "), posix=True,
+                      punctuation_chars=";&|()<>\n")
+    lex.wordchars += "$@%+:,{}[]^!#~=*?"
+    lex.whitespace = " \t\r"
+    lex.commenters = ""
+    try:
+        return list(lex)
+    except ValueError:
+        raise Deny("the command line doesn't parse, and it mentions an AWS tool")
+
+
+def positional(args, value_opts=()):
+    out, i = [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("-"):
+            if a in value_opts:
+                i += 1
+        else:
+            out.append(a)
+        i += 1
+    return out
+
+
+def flag_value(args, name):
+    for i, a in enumerate(args):
+        if a == name and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith(name + "="):
+            return a[len(name) + 1:]
+    return None
+
+
+def check_aws(args, env):
+    if any(a in ("help", "--version") for a in args[:1]) or "--no-sign-request" in args:
+        return
+    words = positional(args, AWS_VALUE_OPTS)
+    group = words[0] if words else ""
+    sub = words[1] if len(words) > 1 else ""
+    if group in ("", "help") or sub == "help":
+        return
+    if group == "configure":
+        if sub in ("list", "list-profiles", "get"):
+            return
+        raise Deny("aws configure %s writes AWS config or prints credentials; "
+                   "the user does that in the terminal" % sub)
+    if group == "sso" and sub in ("login", "logout"):
+        return
+    profile = flag_value(args, "--profile") or session_profile(env)
+    reading = bool(re.match(r"(get|list|describe|batch-get|lookup|search|view|head)-", sub)) or (
+        group == "s3" and sub == "ls")
+    check_profile("aws " + " ".join(words[:2]), profile, reading)
+
+
+def check_terraform(tool, args, env):
+    words = [a for a in args if not a.startswith("-chdir")]
+    sub = next((a for a in words if not a.startswith("-")), "")
+    if not sub or sub in TF_OFFLINE or any(a in ("-help", "--help", "-h") for a in args):
+        return
+    rest = positional(words[words.index(sub) + 1:])
+    writes = TF_WRITES & set(positional(words)) if tool == "terragrunt" else (
+        {sub} & TF_WRITES)
+    if sub == "state" and rest[:1] and rest[0] in TF_STATE_WRITES:
+        writes = {"state " + rest[0]}
+    if sub == "workspace" and rest[:1] and rest[0] in TF_WORKSPACE_WRITES:
+        writes = {"workspace " + rest[0]}
+    if sub == "init" and any(a.lstrip("-").split("=")[0] in ("migrate-state", "force-copy")
+                             for a in args):
+        writes = {"init -migrate-state"}
+    if writes:
+        raise Deny("%s %s changes infrastructure or state; Claude sessions only read "
+                   "(plan, show, output). The user runs it in the terminal"
+                   % (tool, sorted(writes)[0]))
+    check_profile("%s %s" % (tool, sub), session_profile(env))
+
+
+def check_granted(args):
+    words = positional(args, {"--aws-config-file"})
+    if not words and all(a in ("--help", "-h", "--version", "-v") for a in args):
+        return
+    if words[:1] in (["help"], ["doctor"]) or words[:2] == ["sso", "login"]:
+        if "--aws-config-file" not in " ".join(args):
+            return
+    raise Deny("granted %s writes AWS config or hands out credentials; the user "
+               "runs it in the terminal" % " ".join(words[:2]))
+
+
+def check_line(line, env, depth=0):
+    if depth > 3:
+        raise Deny("AWS tools nested too deep to check")
+    plain = re.sub(r"[\"'\\\\]", "", line)
+    if CREDENTIAL_VARS.search(plain):
+        raise Deny("the command sets AWS credential variables; Claude sessions use "
+                   "read-only profiles only, never keys or tokens")
+    if CREDENTIALS_FILE.search(plain):
+        raise Deny("the command touches ~/.aws/credentials; AWS keys are never kept in "
+                   "plain text, and Claude doesn't read or write them")
+    if CONFIG_FILE.search(plain) and WRITES_FILE.search(plain):
+        raise Deny("the command may write ~/.aws/config; the user changes it in the "
+                   "terminal (granted sso populate)")
+    if not WORD.search(plain):
+        return
+    cmd = []
+    for t in tokens(line) + [";"]:
+        if t in SEPARATORS or (t and set(t) <= set(";&|()<>\n")):
+            check_command(cmd, env, depth)
+            cmd = []
+        else:
+            cmd.append(t)
+
+
+def check_command(cmd, env, depth):
+    """Check one simple command; `export`/`unset` change env for the rest of the line."""
+    local = dict(env)
+    i = 0
+    while i < len(cmd) and (cmd[i] in KEYWORDS or ASSIGNMENT.match(cmd[i])):
+        if ASSIGNMENT.match(cmd[i]):
+            name, value = cmd[i].split("=", 1)
+            if os.path.basename(value) in GUARDED:
+                raise Deny("an AWS tool assigned to a variable can't be checked; run it directly")
+            local[name] = value
+            check_line(value, env, depth + 1)
+        i += 1
+    if i >= len(cmd):
+        env.update({k: v for k, v in local.items() if k in PROFILE_VARS})
+        return
+    word, rest = cmd[i], cmd[i + 1:]
+    for t in rest:
+        if "$(" in t or "`" in t:
+            check_line(t.replace("$(", " ; ( "), env, depth + 1)
+    name = os.path.basename(word)
+    if name == "export":
+        for a in rest:
+            if ASSIGNMENT.match(a):
+                k, v = a.split("=", 1)
+                env[k] = v
+    elif name == "unset":
+        for a in rest:
+            if a in PROFILE_VARS:
+                env[a] = ""
+    elif name == "env":
+        j = 0
+        while j < len(rest):
+            a = rest[j]
+            if a in ("-i", "--ignore-environment", "-"):
+                local = {k: "" for k in PROFILE_VARS}
+            elif a in ("-u", "--unset") and j + 1 < len(rest):
+                j += 1
+                local[rest[j]] = ""
+            elif a.startswith("-"):
+                pass
+            elif ASSIGNMENT.match(a):
+                k, v = a.split("=", 1)
+                local[k] = v
+            else:
+                break
+            j += 1
+        check_command(rest[j:], local, depth + 1)
+    elif name in ("source", "."):
+        check_command(rest, local, depth + 1)  # source assume <profile>
+    elif name == "aws":
+        check_aws(rest, local)
+    elif name in ("terraform", "tofu", "terragrunt"):
+        check_terraform(name, rest, local)
+    elif name == "granted":
+        check_granted(rest)
+    elif name in ("assume", "assumego"):
+        raise Deny("assume hands a shell credentials; Claude sessions name a read-only "
+                   "profile instead (aws --profile <profile>, AWS_PROFILE=<profile>)")
+    elif name in RUNNERS:
+        for t in rest:
+            if os.path.basename(t) in GUARDED:
+                raise Deny("%s run through %s can't be checked; run it directly"
+                           % (os.path.basename(t), name))
+            if " " in t or "\n" in t or "\t" in t:
+                check_line(t, local, depth + 1)
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw)
+        line = data.get("tool_input", {}).get("command", "")
+    except (ValueError, AttributeError):
+        if WORD.search(raw) or CREDENTIAL_VARS.search(raw):
+            print("aws-read-only: unreadable hook input; refusing AWS tools.", file=sys.stderr)
+            return 2
+        return 0
+    if not isinstance(line, str):
+        return 0
+    env = {k: os.environ[k] for k in PROFILE_VARS if k in os.environ}
+    try:
+        check_line(line, env)
+    except Exception as e:  # a Deny, or a bug here: either way, refuse
+        print("Blocked: %s. If the user wants this, give them the exact command to "
+              "run themselves in the terminal." % e, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
