@@ -17,6 +17,11 @@ defaults write $d Workspace.tabStyle -string horizontal
 defaults write $d Workspace.tabBarEdge -string bottom
 # The shell can't change the cursor (Ghostty: shell-integration no-cursor).
 defaults write $d Workspace.terminalCursorStyleForced -bool true
+# Notifications while Rex is in the background: a macOS notification when a
+# program (Claude) reports done or blocked, and programs' own OSC 9/777
+# notifications. macOS asks once to allow Rex's notifications.
+defaults write $d Workspace.showsProgramActivityNotifications -bool true
+defaults write $d Workspace.allowsTerminalNotifications -bool true
 # Updates only when asked: notify, never download or install on its own.
 defaults write $d rex.developer-mode-enabled -bool true
 defaults write $d RexAppUpdateAutomation -string notify

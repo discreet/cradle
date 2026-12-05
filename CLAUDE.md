@@ -351,6 +351,16 @@ proposed again without a reason. How a decision evolved is in git
   read-only `pm` agent over Slack, Google and other work tools, a generic
   `repo-worker`; repo knowledge goes in each repo's own CLAUDE.md, not
   per-repo agents here.
+- **Notifications when the user walks away** (the user's choice,
+  2026-12-05): Claude Code's Remote Control on in every interactive
+  session (`remoteControlAtStartup`), with phone pushes through the Claude
+  app when input is needed (`inputNeededNotifEnabled`) and when Claude
+  decides (`agentPushNotifEnabled`), in `claude-settings.json`; on Rex
+  machines also Rex's macOS notifications (program done or blocked, and
+  OSC 9/777). A turn that ends pushes nothing by itself, so the global
+  instructions tell Claude to call PushNotification after a task of more
+  than a few minutes or before stopping to wait after long work. Rejected:
+  a Slack bot (needs workspace admin approval).
 - **Agent list at session start** (2026-11-20): `claude-agents`, a
   SessionStart hook's `systemMessage`; it adds nothing to Claude's context.
 - **Work extras are the user's alone:** the agents, skills and settings
