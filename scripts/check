@@ -437,6 +437,8 @@ EOF
 0|aws sso login
 0|aws --version
 0|aws s3 ls s3://public --no-sign-request
+0|mise ls granted
+0|mise which terraform
 0|aws ce get-cost-and-usage --profile org/Billing --time-period Start=2026-11-01,End=2026-12-01
 0|AWS_PROFILE=org/Billing aws budgets describe-budgets --account-id 1
 0|AWS_PROFILE=org/Billing terraform plan

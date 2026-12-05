@@ -63,6 +63,10 @@ RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
            "xargs", "nohup", "time", "sudo", "doas", "timeout", "nice",
            "watch", "parallel", "ssh", "script", "su", "find", "mise", "npx",
            "uvx", "uv", "pipx", "aws-vault", "direnv", "op"}
+# Tools that run another program only through these subcommands (`mise ls
+# <tool>` doesn't run it, `mise exec -- <tool>` does).
+SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
+                      "direnv": {"exec"}}
 SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;", "&>"}
 KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
             "while", "until", "time"}
@@ -332,7 +336,8 @@ def check_command(cmd, env, depth):
     elif name in ("assume", "assumego"):
         raise Deny("assume hands a shell credentials; Claude sessions name a read-only "
                    "profile instead (aws --profile <profile>, AWS_PROFILE=<profile>)")
-    elif name in RUNNERS:
+    elif name in RUNNERS and not (name in SUBCOMMAND_RUNNERS and next(
+            (a for a in rest if not a.startswith("-")), "") not in SUBCOMMAND_RUNNERS[name]):
         for t in rest:
             if os.path.basename(t) in GUARDED:
                 raise Deny("%s run through %s can't be checked; run it directly"
