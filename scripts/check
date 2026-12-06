@@ -839,7 +839,7 @@ journal_data() { # today's work sessions and commits only, without the evening r
     echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"h1\",\"name\":\"Bash\",\"input\":{}}]}}"
     echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h1\",\"is_error\":true,\"content\":\"PreToolUse:Bash hook error: [h=x; [ -x y ]]: Blocked: tool 2 is wrong.\"}]}}"
     echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h2\",\"is_error\":true,\"content\":\"ECONNRESET: socket closed\"}]}}"
-    printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\"}]}}"
+    printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\\nEnd with Setup friction: <what happened> → <suggested fix>, one per problem.\\nThe rule: \`Setup friction: <what happened> → <the fix you'd suggest>\`.\\nSetup friction: the hook refused <file> paths with spaces → quote them\"}]}}"
   } >"$j/claude/projects/p/g.jsonl"
   git -C "$j/home/code/mine" init -q
   git -C "$j/home/code/mine" -c user.email=personal@example.com -c user.name=Me -c commit.gpgsign=false \
@@ -871,6 +871,8 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -qF -- "- (×2) refused: Read Claude requested permissions to read from /x/mode.md, but you haven't granted it yet. (journal run)" <<<"$out" ||
     ! grep -qF -- '- blocked by a hook: Bash Blocked: tool 2 is wrong. (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the guard read 2 as a subcommand → drop redirections (~/code/app)' <<<"$out" ||
+    ! grep -qF -- '- reported: the hook refused <file> paths with spaces → quote them (~/code/app)' <<<"$out" ||
+    sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q '<what happened>' ||
     grep -q ECONNRESET <<<"$out" ||
     grep -qe 'from yesterday' -e 'noise' -e 'evening run' -e 'personal' -e 'Vault backup' \
       -e cccc3333 -e dddd4444 -e eeee5555 <<<"$out"; then
