@@ -597,8 +597,10 @@ proposed again without a reason. How a decision evolved is in git
   or `mcp__plugin_slack_slack__*`) through connectors (headless runs load them since 2.1.323;
   2026-11-23). The evening run allows read tools only (Slack search, thread
   and profile; Calendar list, get, search; Drive and Docs reads;
-  private-cradle's `journal-tools`; never create, update, delete or
-  respond) and denies `notion-update-page`.
+  private-cradle's `journal-tools`; reading `~/.config/claude/skills/**`,
+  since a skill's mode files are read by its linked path, which
+  `Read(~/.config/private-cradle/**)` doesn't match (2026-12-05); never
+  create, update, delete or respond) and denies `notion-update-page`.
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
   weekdays only, since it acts whatever the day held and would otherwise
   create weekend notes): `obsidian-journal morning`, its own LaunchAgent,

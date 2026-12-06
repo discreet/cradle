@@ -164,6 +164,10 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
     # use. What the run reads there never goes into cradle (CLAUDE.md).
     tools+=("Read(~/.config/private-cradle/**)")
   fi
+  # The skills' own files beside SKILL.md (a skill's mode and reference
+  # files), read by the path the skill gives: private-cradle's skills are
+  # links into it, and the rule above doesn't match a link's path.
+  tools+=("Read(~/.config/claude/skills/**)")
   # Never a Notion write (the `notion-editing` skill):
   # the settings may allow notion-update-page, and a deny wins over that.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)

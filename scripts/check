@@ -995,7 +995,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   local t
   for t in mcp__claude_ai_Slack__slack_search_public_and_private mcp__plugin_slack_slack__slack_read_thread \
     mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Docs__read_doc \
-    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)"; do
+    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)"; do
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }
@@ -1074,6 +1074,7 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
     $(sed -n 2p "$log") == vault-sync ]] || { echo "quiet morning:"; cat "$log"; return 1; }
   local t
   for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
+    "Read(~/.config/claude/skills/**)" \
     '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page'; do
     grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
   done

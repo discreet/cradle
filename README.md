@@ -744,7 +744,8 @@ or MCP server:
   `vault-sync` either way. Log:
   `~/Library/Logs/obsidian-journal.log`. That run is headless and is
   allowed only read tools (Slack under either name, Google Calendar,
-  Drive and Docs for attached notes, and private-cradle's tools; see
+  Drive and Docs for attached notes, private-cradle's tools, and reading
+  the skills' own files, such as a skill's mode files; see
   [claude.ai connectors](#claudeai-connectors)), so it writes every
   section. It needs Full Disk Access for Homebrew's bash (Getting started,
   After bootstrap); without it, the log says so instead of "Nothing
