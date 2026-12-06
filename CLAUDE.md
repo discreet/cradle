@@ -722,9 +722,16 @@ from the live machine:
 
 ## Updating everything
 
-When the user asks to update, do these in order and report what changed:
+When the user asks to update, do these in order and report what changed.
+Homebrew goes first because it updates mise itself, and an old mise can fail
+newer releases' checks (on 2026-12-05 it refused GitHub's release
+attestations until it was updated).
 
-1. **Tools:** `mise outdated`, then `mise upgrade` (versions under a week old
+1. **Homebrew:** `brew update && brew upgrade` (bash, mise, apps). If bash
+   was upgraded, tell the user to grant Full Disk Access to the new
+   `realpath /opt/homebrew/bin/bash` and remove the old entry (README,
+   After bootstrap); the evening jobs stop until they do.
+2. **Tools:** `mise outdated`, then `mise upgrade` (versions under a week old
    are skipped; see Decisions). Check whether a pinned tool can go back to
    `latest` (agentdb: a newer release with provenance), and whether
    gcloud now wants a newer Python (`mise install` warns "Python 3.X was
@@ -734,10 +741,6 @@ When the user asks to update, do these in order and report what changed:
    versions (chezmoi only reruns that script when mise's config changes):
    `chezmoi execute-template <"$(chezmoi source-path)/run_onchange_after_25-completions.sh.tmpl" | bash`.
    Nothing to commit unless a pin changes.
-2. **Homebrew:** `brew update && brew upgrade` (bash, mise, apps). If bash
-   was upgraded, tell the user to grant Full Disk Access to the new
-   `realpath /opt/homebrew/bin/bash` and remove the old entry (README,
-   After bootstrap); the evening jobs stop until they do.
 3. **Neovim plugins:** `nvim --headless "+Lazy! update" +qa`, then
    `chezmoi re-add ~/.config/nvim/lazy-lock.json`, `scripts/check`, commit
    and push.

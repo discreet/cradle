@@ -339,6 +339,12 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
 0|work|gh api -X GET repos/Example-Org/repo/branches/main/protection --jq .url
 0|work|gh api graphql -f query='query { viewer { login } }'
 0|work|git commit -m "gh pr merge is blocked" && ls ~/.config/gh
+0|work|mise upgrade gh
+0|work|mise ls gh
+0|work|gh pr view 12 2>&1 | head -1
+0|work|gh pr checks 3 --repo Example-Org/repo >/dev/null 2>&1
+2|work|mise exec -- gh pr merge 1
+2|work|gh pr comment 1 --body hi 2>/dev/null
 0|mine|gh pr merge 1
 0|mine|gh api -X POST repos/someone/repo/issues -f title=t
 0|work|gh pr comment 1 -R someone/repo --body hi

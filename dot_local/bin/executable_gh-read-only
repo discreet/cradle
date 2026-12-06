@@ -19,7 +19,8 @@
 # the line). A write is blocked when that owner is read-only, when the
 # target can't be told, or when the list is missing. Printing the token is
 # always blocked. So is gh reached through another program (bash -c, xargs,
-# env, a variable) or a command line that doesn't parse, since its
+# env, a variable; mise, uv, op and direnv only through exec or run, so
+# `mise upgrade gh` passes) or a command line that doesn't parse, since its
 # arguments can't be checked. Blocking is exit 2 with a reason Claude sees;
 # anything without gh passes.
 #
@@ -67,8 +68,15 @@ LOCAL = {
 # checked, and their quoted arguments may be commands.
 RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
            "env", "xargs", "nohup", "time", "sudo", "doas", "timeout", "nice",
-           "watch", "parallel", "ssh", "script", "su", "find", "mise", "npx"}
-SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;", "&>"}
+           "watch", "parallel", "ssh", "script", "su", "find", "mise", "npx",
+           "uvx", "uv", "pipx", "direnv", "op"}
+# Tools that run another program only through these subcommands (`mise ls
+# gh` doesn't run it, `mise exec -- gh` does), as in aws-read-only.
+SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
+                      "direnv": {"exec"}}
+SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
+# Redirections, as the tokenizer splits them (2>&1 is "2", ">&", "1").
+REDIRECTIONS = {">", ">>", "<", ">&", "<&", "&>", "&>>", ">|", "<>", "<<", "<<<", "<<-"}
 KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
             "while", "until", "time"}
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -301,8 +309,18 @@ def check_line(line, cwd, depth=0):
     if not GH_WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
     cmd = []
+    skip = False
     for t in tokens(line) + [";"]:
-        if t in SEPARATORS or (t and set(t) <= set(";&|()<>\n")):
+        if skip:  # a redirection's target: not an argument
+            skip = False
+            if t not in SEPARATORS:
+                continue
+        if t in REDIRECTIONS:
+            # Its file descriptor (the 2 of 2>&1) and its target aren't arguments.
+            if cmd and cmd[-1].isdigit():
+                cmd.pop()
+            skip = True
+        elif t in SEPARATORS or (t and set(t) <= set(";&|()<>\n")):
             cwd = check_command(cmd, cwd, depth)
             cmd = []
         else:
@@ -333,7 +351,10 @@ def check_command(cmd, cwd, depth):
         return os.path.normpath(os.path.join(cwd, os.path.expanduser(dest)))
     if is_gh(word):
         check_gh(rest, cwd, env_repo)
-    elif os.path.basename(word) in RUNNERS:
+    elif os.path.basename(word) in RUNNERS and not (
+            os.path.basename(word) in SUBCOMMAND_RUNNERS and next(
+                (a for a in rest if not a.startswith("-")), "")
+            not in SUBCOMMAND_RUNNERS[os.path.basename(word)]):
         for t in rest:
             if names_gh(t):
                 raise Deny("gh run through %s can't be checked; run gh directly"
