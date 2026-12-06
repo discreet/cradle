@@ -10,11 +10,11 @@
   },
   "obsidian-tasks-plugin": {
     "repo": "obsidian-tasks-group/obsidian-tasks",
-    "version": "8.6.0",
+    "version": "8.7.0",
     "sha256": {
-      "main.js": "500f8106d05ddb483bbfec135cac7948022bf6ba7386d1851b28f4d087866e8f",
-      "manifest.json": "2efc88df9e973247360d486b420791c266c8824516919303b948d0192e159127",
-      "styles.css": "d70d8ebd41fc23bfd5d59873b1a93ed9554b154546a3e637bd4e042e62d1cf23"
+      "main.js": "05e9873a1e9f5e15fb72c267acace78a842e85513a95b0fd7b66d468c58ecb7f",
+      "manifest.json": "cd6775f25e2493ed29f3bae87cd6aef6285fbc191b7e45402d841446c5565e95",
+      "styles.css": "86e297402737a64d1d2f1cd03dd2a5c411472268cb44d5fc5332fecd1b7deaf3"
     }
   },
   "table-editor-obsidian": {
