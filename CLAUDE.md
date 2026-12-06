@@ -601,6 +601,14 @@ proposed again without a reason. How a decision evolved is in git
   since a skill's mode files are read by its linked path, which
   `Read(~/.config/private-cradle/**)` doesn't match (2026-12-05); never
   create, update, delete or respond) and denies `notion-update-page`.
+  **Headless runs get the command a step needs, not workarounds** (the
+  user's rule, 2026-12-05: "I rather have expected behavior than work
+  arounds"): this Claude Code has no Grep or Glob tool, and a headless run
+  can't approve a compound command (cd, a loop, a pipe into sort) even when
+  each part reads, so a step that needs a list names a read-only helper
+  (`mirror-edits --list`) allowed exactly in `journal-tools`, and the run's
+  prompt says to keep other commands to one read-only command with absolute
+  paths. A new mode file's shell needs get the same treatment.
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
   weekdays only, since it acts whatever the day held and would otherwise
   create weekend notes): `obsidian-journal morning`, its own LaunchAgent,

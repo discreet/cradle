@@ -172,14 +172,17 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   # the settings may allow notion-update-page, and a deny wins over that.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)
   why=""
+  # A headless run can't ask, so a compound command (cd, a loop, a pipe into
+  # sort) is refused even when each part only reads.
+  hint=" This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs)."
   if [[ $mode == morning ]]; then
-    if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you." \
+    if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you.$hint" \
       "${tools[@]}" -- "${deny[@]}"; then
       morning_failed "$why"
     else
       rm -f "$dir/morning-failed"
     fi
-  elif ! claude_run "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you." \
+  elif ! claude_run "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you.$hint" \
     "${tools[@]}" -- "${deny[@]}"; then
     echo "The journal run failed ($why); the next Claude Code session writes it."
     echo "$today" >>"$dir/failed"

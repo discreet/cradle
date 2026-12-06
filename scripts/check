@@ -950,6 +950,12 @@ mirror_edits() { # mirror notes edited since their last sync, even once committe
   printf -- '---\nsynced: 2026-01-02\n---\nnew\n' >"$m/P/new.md"
   out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
   [[ $(grep '^== ' <<<"$out") == "== P/a.md" && $out == *"+my line"* ]] || { echo "expected only P/a.md:"; echo "$out"; return 1; }
+  # --list: every mirror note (committed or not, any folder, spaces too), its synced and source.
+  mkdir -p "$m/Q R" && printf -- '---\nsource: "https://example.com/p/1"\nsynced: 2026-01-03\n---\nx\n' >"$m/Q R/c d.md"
+  out=$(run "$home/.local/bin/mirror-edits" --list "$m") || return 1
+  [[ $out == $'P/a.md\t2026-01-01\t\nP/b.md\t2026-01-02\t\nP/new.md\t2026-01-02\t\nQ R/c d.md\t2026-01-03\thttps://example.com/p/1' ]] ||
+    { echo "--list:"; echo "$out"; return 1; }
+  rm -rf "$m/Q R"
   # Once that sync is committed, b's later edits count from it.
   run git -C "$m" add -A && run git -C "$m" commit -q -m sync
   echo "mine too" >>"$m/P/b.md"
@@ -995,7 +1001,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   local t
   for t in mcp__claude_ai_Slack__slack_search_public_and_private mcp__plugin_slack_slack__slack_read_thread \
     mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Docs__read_doc \
-    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)"; do
+    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)" "one read-only command with absolute paths"; do
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }

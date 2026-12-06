@@ -11,13 +11,34 @@
 # second sync on the same day as the first, which looks like an edit (so syncs
 # leave a note synced today alone). A note moved to another folder as it was
 # (an exact rename) keeps its last sync and the edits since. Read only.
+#
+# mirror-edits --list <vault>: lists every mirror note instead, one per line,
+# "<path><TAB><synced><TAB><source>" (a sync matches Notion's changed pages
+# to notes by the page id in source, and compares dates with synced),
+# sorted by path, committed or not. The headless runs use it, since they
+# can't run a loop over grep.
 set -euo pipefail
 
-vault=${1:?usage: mirror-edits <vault>}
+list=""
+if [[ ${1:-} == --list ]]; then list=1; shift; fi
+vault=${1:?usage: mirror-edits [--list] <vault>}
+synced() { sed -n '1{/^---$/!q;};2,/^---$/{/^synced:[[:space:]]*[^[:space:]]/p;}'; }
+
+if [[ -n $list ]]; then
+  [[ -d $vault ]] || { echo "mirror-edits: no folder $vault" >&2; exit 1; }
+  cd "$vault"
+  # property <name>: its value from a note's frontmatter, quotes removed.
+  property() { sed -n "1{/^---\$/!q;};2,/^---\$/{s/^$1:[[:space:]]*//p;}" | head -1 | sed -E 's/^"(.*)"$/\1/'; }
+  find . -name '*.md' -not -path './.*' -print0 | sort -z | while IFS= read -r -d '' f; do
+    s=$(property synced <"$f")
+    [[ -n $s ]] || continue
+    printf '%s\t%s\t%s\n' "${f#./}" "$s" "$(property source <"$f")"
+  done
+  exit 0
+fi
+
 git -C "$vault" rev-parse -q --verify HEAD >/dev/null 2>&1 || { echo "mirror-edits: $vault has no commits" >&2; exit 1; }
 cd "$vault"
-
-synced() { sed -n '1{/^---$/!q;};2,/^---$/{/^synced:[[:space:]]*[^[:space:]]/p;}'; }
 
 git ls-files -z -- '*.md' | while IFS= read -r -d '' f; do
   [[ -f $f ]] || continue
