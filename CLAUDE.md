@@ -318,10 +318,21 @@ proposed again without a reason. How a decision evolved is in git
   - Recall is automatic: `agentdb-recall`, a `UserPromptSubmit` hook on
     every machine, searches the session's database (`agentdb-mcp`'s choice;
     both in cradle) through the `agentdb` CLI and adds the closest lessons
-    in full: up to 3 at similarity 0.3+ on the first
-    real prompt, then up to 2 at 0.45+ on prompts of 6+ words, none twice
-    in a session (2026-12-01, later prompts 2026-12-03, tuned by replaying
-    a real session). Storing stays Claude's job.
+    in full: up to 3 scoring 0.45+ on the first real prompt, then up to 2
+    at 0.5+ on every later prompt of 6+ words (so a change of topic gets its
+    lessons), none twice in a session. A lesson's score is its similarity
+    plus or minus 0.05 per later critique that marked it helpful or not
+    relevant (capped at 3 each): **every critique ends with a `Lessons
+    used: helped #…; not relevant #…` line** (the user's call, 2026-12-05,
+    in the global instructions and every agent's Lessons section), which
+    the hook reads from the databases themselves, so no tool calls or
+    schema change. Raised from 0.3/0.45 on 2026-12-05 after replaying a
+    day's 35 prompts (off-topic lessons scored 0.39-0.51, useful ones
+    0.50-0.61). Each lesson shown is logged in `shown.log`, and
+    `agentdb-recall --stats` gives the review each lesson's shown, helped
+    and not-relevant counts. Rejected: agentdb's feedback and pattern
+    tools (they don't change `reflexion retrieve`'s ranking). Storing
+    stays Claude's job.
   - **Lessons are reviewed every 60 days** (the user's rule, 2026-12-01: they
     won't remember, so they're prompted): the hook reminds once a day while
     due, Claude offers it, `cradle-maintainer`'s "Lesson review" sorts each
@@ -333,6 +344,9 @@ proposed again without a reason. How a decision evolved is in git
     stopping them, keeping them unreviewed). Agents save a procedure
     they'd repeat, update an existing one rather than add a near-copy,
     and never save one that restates a written rule (they point to it).
+    **Rules never go in procedures** (2026-12-05, after a Notion conversion
+    rule landed in one): a gotcha that always applies is reported for its
+    skill or agent file, and a procedure at most points to it.
     `cradle-maintainer` keeps them in line: after changing a written rule
     it searches both databases' procedures on that topic and updates or
     deletes what conflicts. The 60-day review folds stable ones into
@@ -345,6 +359,27 @@ proposed again without a reason. How a decision evolved is in git
     (`AGENTDB_MCP_ALLOW`); only `cradle-maintainer`'s own servers allow
     `agentdb_delete` and `skill_delete`, for the review and that cleanup.
     agentdb's causal graph, learning and pattern tools aren't used.
+- **The setup improves continuously, from friction, not workarounds**
+  (the user's rule, 2026-12-05: "I rather have expected behavior than work
+  arounds"; "I want to continuously improve my workflow and setup").
+  Sessions and agents end a reply with `Setup friction: <what> → <fix>`
+  lines instead of working around a refusal, a wrong block, a missing
+  tool or a failed scheduled step (global instructions, "Improving the
+  setup"). `journal-data` adds `# Setup friction`: refusals, hook blocks
+  and approvals nobody could give in the day's work sessions, subagents
+  and headless runs (grouped, network drops left out), those reported
+  lines, and the journal log's failures, plus the previous day's headless
+  runs after that day's report ran (deduped against `friction-<day>` in
+  the journal's state, which each report rewrites; the user's call,
+  2026-12-05); the journal writes them as
+  `**Setup friction:**` under Terminal, leaving out blocks that worked as
+  intended. Once a week `journal-check` offers a setup review when the
+  last 7 days' notes have such lines; `cradle-maintainer`'s "Setup
+  review" groups them by cause with `agentdb-recall --stats` and proposes
+  expected-behavior fixes, each made by the agent that owns it after the
+  user's OK. Rejected: a separate tracker or improvement note (the daily
+  note and the journal are the user's places), fixing the setup in
+  passing, a fixed review day.
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
   this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand
   it every setup change and question. It stops before `chezmoi apply`, so

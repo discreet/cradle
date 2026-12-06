@@ -66,8 +66,11 @@ or remove their text. It looks like this:
 1. **Day:** today, unless the user names a date. Use `YYYY-MM-DD`.
 2. **Terminal:** run `journal-data <day>`. It prints each work Claude Code
    session of that day (folder, the user's prompts and Claude's replies,
-   shortened), the Notion write calls in them (`# Notion writes`), and the
-   user's commits in work git repos. Personal sessions
+   shortened), the Notion write calls in them (`# Notion writes`), where
+   the setup got in the way (`# Setup friction`: refusals, hook blocks,
+   approvals nobody could give, "Setup friction:" lines sessions and agents
+   reported, the journal log's failures), and the user's commits in work
+   git repos. Personal sessions
    and repos are left out on purpose; never add them. The Notion writes
    are for a section that lists them, if private-cradle's steps add one;
    Terminal doesn't repeat them.
@@ -103,7 +106,13 @@ or remove their text. It looks like this:
      brackets). End with `%% journal %%`.
    - `## Terminal`, grouped by project or repo: a few bullets on what was done
      and why, decisions made and anything left open (not a list of commands),
-     then the commits, one line each: `abc1234 subject`.
+     then the commits, one line each: `abc1234 subject`. Last, when
+     `# Setup friction` lists anything: `- **Setup friction:**` with one
+     sub-bullet per distinct problem, in plain words with where it happened
+     and, if the day's sessions say, whether it's fixed already (one line
+     for several refusals of the same thing; a block that did what it
+     should, such as a refused write, isn't friction: leave it out). These
+     lines feed the weekly setup review; nothing else goes there.
    - `## Slack`, grouped by channel or DM: what each conversation was about,
      what was decided, and what's still waiting on the user (questions put to
      them, requests, follow-ups they promised). Lead with anything waiting on

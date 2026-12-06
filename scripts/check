@@ -775,6 +775,20 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   [[ -z $(run /somewhere) ]] || { echo "morning failure told twice"; return 1; }
   printf '2026-01-05\tthe Claude run failed\n' >"$st/cradle/journal/morning-failed"
   [[ -z $(run /somewhere) && ! -e $st/cradle/journal/morning-failed ]] || { echo "an old morning failure was raised"; return 1; }
+  # Setup friction in the last week's notes: the review is offered (asked,
+  # not done), once a week; none, no offer.
+  rm -rf "$st"; mkdir -p "$st/cradle/journal"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
+  printf '## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n- **Setup friction:**\n  - a read was refused\n## Slack\n- Nothing.\n' >"$old"
+  says "Setup review" "$day" "offer the user" "cradle-maintainer" -- "without asking" || return 1
+  mkdir -p "$st/cradle/journal"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
+  run /somewhere >/dev/null
+  [[ -z $(run /somewhere) ]] || { echo "setup review offered twice in a week"; return 1; }
+  rm -rf "$st"; mkdir -p "$st/cradle/journal"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
+  printf '## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n## Slack\n- Nothing.\n' >"$old"
+  [[ -z $(run /somewhere) ]] || { echo "setup review offered without friction"; return 1; }
   rm -rf "$st"
 }
 journal_data() { # today's work sessions and commits only, without the evening run's own
@@ -813,6 +827,20 @@ journal_data() { # today's work sessions and commits only, without the evening r
   } >"$j/claude/projects/p/a/subagents/agent-x.jsonl"
   echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/mine\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t5\",\"name\":\"$nw\",\"input\":{\"page_id\":\"eeee5555\",\"command\":\"update_content\"}}]}}" \
     >"$j/claude/projects/p/e.jsonl"
+  # Setup friction: a refused read twice in the evening run, a hook block and
+  # a reported line in a work session; a network drop isn't friction.
+  {
+    for id in r1 r2; do
+      echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/.local/state/cradle/journal\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"$id\",\"name\":\"Read\",\"input\":{}}]}}"
+      echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/.local/state/cradle/journal\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"$id\",\"is_error\":true,\"content\":\"Claude requested permissions to read from /x/mode.md, but you haven't granted it yet.\"}]}}"
+    done
+  } >"$j/claude/projects/p/f.jsonl"
+  {
+    echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"h1\",\"name\":\"Bash\",\"input\":{}}]}}"
+    echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h1\",\"is_error\":true,\"content\":\"PreToolUse:Bash hook error: [h=x; [ -x y ]]: Blocked: tool 2 is wrong.\"}]}}"
+    echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h2\",\"is_error\":true,\"content\":\"ECONNRESET: socket closed\"}]}}"
+    printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\"}]}}"
+  } >"$j/claude/projects/p/g.jsonl"
   git -C "$j/home/code/mine" init -q
   git -C "$j/home/code/mine" -c user.email=personal@example.com -c user.name=Me -c commit.gpgsign=false \
     commit -q --allow-empty -m "feat: personal commit"
@@ -840,9 +868,32 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -q ' feat: login page$' <<<"$out" ||
     ! grep -qE '^- [0-9]{2}:[0-9]{2} notion-update-page update_content aaaa1111: made \(~/code/app\)$' <<<"$out" ||
     ! grep -qE '^- [0-9]{2}:[0-9]{2} notion-create-pages - under bbbb2222: not made: Permission denied \(~/code/app\)$' <<<"$out" ||
+    ! grep -qF -- "- (×2) refused: Read Claude requested permissions to read from /x/mode.md, but you haven't granted it yet. (journal run)" <<<"$out" ||
+    ! grep -qF -- '- blocked by a hook: Bash Blocked: tool 2 is wrong. (~/code/app)' <<<"$out" ||
+    ! grep -qF -- '- reported: the guard read 2 as a subcommand → drop redirections (~/code/app)' <<<"$out" ||
+    grep -q ECONNRESET <<<"$out" ||
     grep -qe 'from yesterday' -e 'noise' -e 'evening run' -e 'personal' -e 'Vault backup' \
       -e cccc3333 -e dddd4444 -e eeee5555 <<<"$out"; then
     echo "$out"
+    return 1
+  fi
+  # The previous day's headless run: refusals after that day's report come up
+  # the next day; one the report already listed doesn't.
+  local tomorrow late=$now
+  tomorrow=$(date -v+1d +%F)
+  {
+    echo "{\"type\":\"assistant\",\"timestamp\":\"$late\",\"cwd\":\"$j/home/.local/state/cradle/journal\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"r3\",\"name\":\"Bash\",\"input\":{}}]}}"
+    echo "{\"type\":\"user\",\"timestamp\":\"$late\",\"cwd\":\"$j/home/.local/state/cradle/journal\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"r3\",\"is_error\":true,\"content\":\"Contains backslash-escaped whitespace\"}]}}"
+  } >"$j/claude/projects/p/h.jsonl"
+  # Today's report ran before that refusal: take it out of what it listed.
+  grep -v 'backslash-escaped' "$j/home/.local/state/cradle/journal/friction-$today" >"$j/reported" &&
+    mv "$j/reported" "$j/home/.local/state/cradle/journal/friction-$today"
+  out=$(cd "$j" && HOME=$j/home CLAUDE_CONFIG_DIR=$j/claude XDG_STATE_HOME=$j/home/.local/state \
+    "$home/.local/bin/journal-data" "$tomorrow") || { echo "failed for the next day"; return 1; }
+  if ! grep -qF -- "- needed an approval: Bash Contains backslash-escaped whitespace (journal run, $today)" <<<"$out" ||
+    grep -q "mode.md" <<<"$out" || grep -q "code/app" <<<"$(sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out")"; then
+    echo "next day's friction:"
+    sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out"
     return 1
   fi
   # A failing jq is an error (1), not a quiet day or no access (2).
@@ -1279,6 +1330,20 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   jq -e '.hookSpecificOutput.additionalContext | contains("[personal skill #3] oil-the-widget: Oil it. Steps: 1. Open. 2. Oil.") and (contains("weak-match") | not)' \
     <<<"$out" >/dev/null || { echo "procedure: $out"; return 1; }
   [[ -z $(SKILL=1 run s1 "and how do I keep the widget oiled next week") ]] || { echo "procedure shown twice"; return 1; }
+  # Feedback: two critiques say #10 helped (0.35 + 0.10 reaches a first
+  # prompt's 0.45) and #8 wasn't relevant; a PR number after the line isn't read.
+  sqlite3 "$h/.local/share/agentdb/personal.db" "insert into episodes values
+    (11, 'Later one', 'Fine. Lessons used: helped #10; not relevant #8. See PR #7.', 0.9, 1),
+    (12, 'Later two', 'Lessons used: helped personal#10.', 0.9, 1)"
+  out=$(MORE=1 run s7 "what about the widget and the gadget now") || return 1
+  jq -e '.hookSpecificOutput.additionalContext | contains("[personal #10]")' <<<"$out" >/dev/null ||
+    { echo "a lesson marked helpful didn't rank up: $out"; return 1; }
+  out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats) || return 1
+  if ! grep -qE $'^10\t[0-9]+\t2\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t0\t1\t' <<<"$out" ||
+    ! grep -qE $'^7\t[0-9]+\t0\t0\t' <<<"$out"; then
+    echo "--stats: $out"
+    return 1
+  fi
   echo 2020-01-01 >"$st/cradle/agentdb/reviewed"
   out=$(run s4 "ok")
   jq -e '.systemMessage | contains("review is due")' <<<"$out" >/dev/null || { echo "no review reminder: $out"; return 1; }

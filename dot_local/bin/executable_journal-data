@@ -88,6 +88,79 @@ else
   echo "None."
 fi
 
+# Setup friction: where the setup got in the way, so it gets fixed rather
+# than worked around (cradle's "Improving the setup"). From the day's work
+# sessions, their subagents and the headless journal runs: tool calls
+# refused for permission, blocked by a hook, or needing an approval nobody
+# could give (each kind, tool and message once, with a count; network drops
+# aren't friction); every "Setup friction:" line Claude or an agent wrote;
+# and the journal log's failure lines that day. Also the previous day's
+# headless runs: the evening run calls this early on, so what went wrong in
+# it afterwards lands here the next day, minus what that day's report
+# already listed (friction-<day> in the journal's state folder holds the
+# lines each day's report printed; a re-run of a day rewrites it).
+echo
+echo "# Setup friction on $day"
+friction=() today_lines=()
+prev=$(date -j -v-1d -f %F "$day" +%F)
+pstart=$(date -u -r "$(date -j -f '%Y-%m-%d %H:%M:%S' "$prev 00:00:00" +%s)" +%Y-%m-%dT%H:%M:%SZ)
+reported=$skip/friction-$prev
+while IFS= read -r f; do
+  [[ -r $f ]] || continue
+  lines=$(jq -rRs --arg s "$start" --arg e "$end" --arg ps "$pstart" --arg skip "$skip" '
+    [split("\n")[] | fromjson? | objects] as $all |
+    ($all | map(select(.type? == "assistant") | .message.content? | arrays | .[] |
+      select(.type? == "tool_use") | {key: .id, value: .name}) | from_entries) as $tool |
+    $all[] | select(.timestamp? and ((.timestamp >= $s and .timestamp < $e)
+      or (.cwd == $skip and .timestamp >= $ps and .timestamp < $s))) |
+    (if .timestamp < $s then "prev\t" else "" end + .cwd) as $c |
+    if .type? == "user" then
+      .message.content? | arrays | .[] | select(.type? == "tool_result" and .is_error == true) |
+      ((.content | if type == "string" then . else ([.[]?.text? // empty] | join(" ")) end) | gsub("\\s+"; " ")) as $m |
+      (if ($m | test("requested permissions|haven.t granted|has been denied|denied by|not allowed"; "i")) then "refused"
+       elif ($m | test("^Blocked:|hook error"; "i")) then "blocked by a hook"
+       elif ($m | test("can.t be checked|requires approval|backslash-escaped|multiple operations"; "i")) then "needed an approval"
+       elif ($m | test("Operation not permitted|Permission denied")) then "denied by macOS"
+       else empty end) as $k |
+      "\($c)\t\($k): \($tool[.tool_use_id] // "a tool") \($m | if test("Blocked:") then .[index("Blocked:"):] else . end | .[:110])"
+    elif .type? == "assistant" then
+      .message.content? | arrays | .[] | select(.type? == "text" and (.text | type) == "string") |
+      .text | split("\n")[] | select(test("Setup friction:")) |
+      "\($c)\treported: \(sub("^.*Setup friction:\\s*"; "") | .[:200])"
+    else empty end' "$f") || { echo "journal-data: jq failed on $f" >&2; exit 1; }
+  [[ -n $lines ]] || continue
+  while IFS=$'\t' read -r cwd line; do
+    if [[ $cwd == prev ]]; then # the previous day's headless run: cwd, then the line
+      line=${line#*$'\t'}
+      grep -qxF -- "$line (journal run)" "$reported" 2>/dev/null && continue
+      friction+=("$line (journal run, $prev)")
+      continue
+    fi
+    if [[ $cwd == "$skip" ]]; then
+      where="journal run"
+    else
+      "$is_work" "$cwd" || { (($? == 2)) && exit 2; continue; }
+      where=${cwd/#$HOME/\~}
+    fi
+    friction+=("$line ($where)") today_lines+=("$line ($where)")
+  done <<<"$lines"
+done < <(find "$projects" -name '*.jsonl' -newermt "$prev 00:00:00" 2>/dev/null)
+mkdir -p "$skip" && printf '%s\n' "${today_lines[@]}" >"$skip/friction-$day" 2>/dev/null || true
+# The journal log's failure lines from that day's runs.
+log=$HOME/Library/Logs/obsidian-journal.log
+if [[ -r $log ]]; then
+  stamp=$(date -j -f %F "$day" '+%a %b %e')
+  while IFS= read -r line; do friction+=("journal log: $line"); done < <(awk -v d="$stamp" '
+    /^== / { on = (index($0, "== " d) == 1); next }
+    on && /^(The journal run failed|The morning run didn.t run|Network trouble|No access to the work folders|journal-data failed)|^[^ ]+: (couldn.t|no access|conflicts)|^(- )?\*\*Not done:?\*\*/ {
+      print substr($0, 1, 200) }' "$log")
+fi
+if ((${#friction[@]})); then
+  printf -- '%s\n' "${friction[@]}" | sort | uniq -c | sed -E 's/^ *1 /- /; s/^ *([0-9]+) /- (×\1) /'
+else
+  echo "None."
+fi
+
 echo
 echo "# Commits on $day"
 {

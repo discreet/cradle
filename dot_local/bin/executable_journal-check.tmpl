@@ -15,7 +15,10 @@
 #   the user why and where the log is, so it gets fixed, and runs
 #   private-cradle's morning steps for today, once;
 # - on a weekday, adds today's meetings to today's daily note (as headings to
-#   take notes under), if they aren't there yet.
+#   take notes under), if they aren't there yet;
+# - once a week, when the last 7 days' notes list setup friction (the
+#   journal's **Setup friction:** lines), has Claude offer the weekly setup
+#   review through cradle-maintainer; this one asks first.
 # Each day is checked once, so later prompts return after two file tests. The
 # evening run itself is left alone.
 set -euo pipefail
@@ -30,7 +33,10 @@ agenda=""
 ((weekday <= 5)) && [[ ! -e $state/agenda-checked-$today ]] && agenda=1
 noaccess=""
 [[ -e $state/no-access && ! -e $state/no-access-told-$today ]] && noaccess=1
-[[ -n $agenda || -n $noaccess || -e $state/failed || -e $state/morning-failed || ! -e $state/checked-$day ]] || exit 0
+# The weekly setup review: offered once a week, at the week's first check.
+week=$(date +%G-W%V) review=""
+[[ -e $state/setup-review-$week ]] || review=1
+[[ -n $agenda || -n $noaccess || -n $review || -e $state/failed || -e $state/morning-failed || ! -e $state/checked-$day ]] || exit 0
 
 IFS=$'\t' read -r event cwd < <(jq -r '[.hook_event_name // "SessionStart", .cwd // ""] | @tsv')
 [[ $cwd != "$state" ]] || exit 0
@@ -86,9 +92,26 @@ if [[ ! -e $state/checked-$day ]]; then
   fi
 fi
 
-((${#tasks[@]})) || exit 0
+# Setup friction the journal noted in the last 7 days' Terminal sections:
+# offer the review (the user decides; declined, it comes back next week).
+offer=""
+if [[ -n $review ]]; then
+  touch "$state/setup-review-$week"
+  days=()
+  for i in 1 2 3 4 5 6 7; do
+    d=$(date -v-${i}d +%F)
+    if has "$(note "$d")" Terminal '[*][*]Setup friction:[*][*]'; then days+=("$d"); fi
+  done
+  if ((${#days[@]})); then
+    offer="Setup review: the daily notes for ${days[*]} list setup friction (the **Setup friction:** lines in their Terminal sections). In your reply, offer the user in one line to review them now through the cradle-maintainer agent (its \"Setup review\" section); if they decline, it's offered again next week."
+  fi
+fi
+
+((${#tasks[@]})) || [[ -n $offer ]] || exit 0
 when="in your first reply"
 [[ $event == SessionStart ]] || when="after handling the user's message"
-text="Obsidian journal, $when, without asking: tell the user in one line what you're doing, then $(printf '%s; ' "${tasks[@]}")"
-jq -n --arg event "$event" --arg text "${text%; }." \
+text=""
+((${#tasks[@]})) && text="Obsidian journal, $when, without asking: tell the user in one line what you're doing, then $(printf '%s; ' "${tasks[@]}")" && text="${text%; }."
+[[ -z $offer ]] || text="${text:+$text }$offer"
+jq -n --arg event "$event" --arg text "$text" \
   '{hookSpecificOutput: {hookEventName: $event, additionalContext: $text}}'

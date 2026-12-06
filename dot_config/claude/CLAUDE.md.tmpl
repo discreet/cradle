@@ -86,6 +86,25 @@ being asked, where later sessions will look:
 Before answering about or changing something Claude built earlier, read
 those first. agentdb is for lessons, not rules.
 
+# Improving the setup
+
+The user wants the setup to keep getting better, and expected behavior
+over workarounds. When the setup gets in the way (a permission refused, a
+hook or guard blocking something it shouldn't, a tool or command a step
+needs but can't use, a scheduled run that failed or did less than it
+should, an instruction relayed with the wrong scope), don't work around it
+silently and don't fix the setup in passing: finish what you can, then end
+your reply (an agent: its report) with one line per problem,
+`Setup friction: <what happened> → <the fix you'd suggest>`.
+{{- if .workVault }} The journal
+collects these lines, with the day's refusals and failures it finds by
+itself, under the daily note's Terminal section, and a weekly setup review
+through `cradle-maintainer` turns them into proposed fixes for the user's
+OK, each made by the agent that owns it.
+{{- else }} Offer to hand them to `cradle-maintainer`, which proposes fixes
+for the user's OK, each made by the agent that owns it.
+{{- end }}
+
 # Memory (agentdb)
 
 The `agentdb` MCP server is a memory of past work that lasts between
@@ -104,9 +123,16 @@ started in, so never pick or mention a database.
 - When such a task ends, whether it worked or not, call `reflexion_store`:
   `session_id` as `<folder name>-<YYYY-MM-DD>`, `task` in one line, `success`,
   `reward` from 0 to 1, and a `critique` of a few sentences: what worked, what
-  didn't, what to do differently next time.
+  didn't, what to do differently next time. End the critique with one line
+  on the lessons you were given or retrieved for the task:
+  `Lessons used: helped #12, #29; not relevant #95.` (`Lessons used: none.`
+  when there were none). The hook ranks lessons by it, so useful ones come
+  up sooner and noise fades.
 - Store only lessons. Never store secrets, tokens, credentials, personal
   details, or anything from folders Claude must not read.
+- Agents that save procedures (agentdb skills) save steps, never rules: a
+  rule goes in a skill, an agent, a CLAUDE.md or private-cradle, through
+  the owner of that file, and a procedure at most points to it.
 - Skip both for quick questions, lookups and one-line edits, and in
   scheduled headless runs such as the journal. If agentdb isn't connected,
   carry on without it.

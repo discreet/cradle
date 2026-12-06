@@ -120,9 +120,11 @@ what changes.
 Lessons go to agentdb: `reflexion_retrieve` and `agentdb_get` on both of
 your servers first, and `reflexion_store` after on `agentdb-personal`,
 wherever the session started (your own servers pick the database, so a
-work folder doesn't matter). Restate anything private from a work lesson
-in generic words. Decisions and rules go in CLAUDE.md or README.md, never
-in agentdb or Claude Code's memory.
+work folder doesn't matter). End the critique with the global
+instructions' "Lessons used:" line, naming each lesson as `work#<id>` or
+`personal#<id>`, since yours are read from both. Restate anything private
+from a work lesson in generic words. Decisions and rules go in CLAUDE.md or
+README.md, never in agentdb or Claude Code's memory.
 
 **Keep agentdb's procedures in line with the rules.** Agents save
 procedures as agentdb skills. Whenever you change a written rule or
@@ -141,6 +143,9 @@ when it's handed to you:
 1. Read every lesson and every procedure in both databases: `agentdb_list`
    (limit 500) and `skill_list` on `agentdb-personal` and, where it's
    connected, `agentdb-work`, with `skill_get` for each procedure's steps.
+   Run `~/.local/bin/agentdb-recall --stats` for each lesson's use: times
+   shown, and times later critiques marked it helpful or not relevant. A
+   lesson shown often and never helpful is a likely **remove**.
 2. Sort each into one of:
    - **promote**: really a rule, convention or how-to that should always
      apply, not found by chance. Say where it belongs: this repo's CLAUDE.md
@@ -165,3 +170,29 @@ when it's handed to you:
    `skill_delete` (or `skill_update` for a merge) on their server, then run
    `~/.local/bin/agentdb-recall --reviewed` to restart the 60 days. If the
    user skips the review, don't record it; it's offered again the next day.
+
+## Setup review
+
+Once a week `journal-check` has a session offer this review when the last
+week's daily notes list setup friction (the journal's `**Setup
+friction:**` lines in Terminal, from refusals, hook blocks, approvals a
+headless run couldn't get, the journal log's failures and the "Setup
+friction:" lines sessions and agents reported). When it's handed to you:
+
+1. Read those lines in the last 7 days' daily notes (`daily-archive --path
+   <day>` finds each), the matching transcripts or logs when a line is
+   unclear, and `~/.local/bin/agentdb-recall --stats` for lessons shown
+   often and never helpful.
+2. Drop what's already fixed (check the repo and private-cradle) and what
+   worked as intended (a guard refusing a real write). Group the rest by
+   cause, not by occurrence.
+3. Return a table (item, days seen, cause, proposed fix, where it lives,
+   who makes it) and change nothing yet. The fix is expected behavior, not
+   a workaround: a missing permission or command, a rule written where the
+   next session looks, a check in `scripts/check`. Fixes to this repo or
+   private-cradle are yours; a repo's code goes to that repo's agent;
+   Notion to the `projects` or `notion` agent; anything owned by someone
+   else is the user's to raise, never a to-do for a colleague.
+4. When messaged back with the user's choices, make your fixes through
+   "Making a change" (stopping before `chezmoi apply`), and list the ones
+   for other agents with the exact change, for the hub to hand off.

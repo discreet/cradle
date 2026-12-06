@@ -3,18 +3,26 @@
 # - recall: searches the session's agentdb database (agentdb-mcp's choice:
 #   work or personal by folder; both in the cradle repo) with the prompt and
 #   hands Claude the closest lessons in full, critique included, so it
-#   doesn't depend on Claude remembering to look. The first real prompt (4+
-#   words) gets up to 3 per database at similarity 0.3 or more; each later
-#   one of 6+ words up to 2 at 0.45 or more (a new task in a long session),
-#   never one the session was already shown. Slash commands and messages
-#   from other sessions or agents are skipped. The same prompts also bring
-#   up the closest procedure agents saved as agentdb skills (similarity 0.55
-#   or more, from agentdb-skill-match), one per prompt, never twice. Tuned 2026-12-03 by replaying
-#   a two-day session's 74 prompts: about one in five brought up a lesson.
+#   doesn't depend on Claude remembering to look. Every prompt is checked,
+#   so a session that changes topic gets that topic's lessons: the first
+#   real prompt (4+ words) gets up to 3 per database scoring 0.45 or more,
+#   each later one of 6+ words up to 2 at 0.5 or more, never one the session
+#   was already shown. A lesson's score is its similarity plus 0.05 for each
+#   time a later lesson's critique said it helped, minus 0.05 for each time
+#   one said it wasn't relevant (each capped at 3), from the critiques'
+#   "Lessons used: helped #12, work#29; not relevant #95." line (bare ids
+#   are the critique's own database). Tuned 2026-12-05 by replaying a day's
+#   35 prompts: off-topic lessons scored 0.39-0.51, useful ones 0.50-0.61.
+#   Slash commands and messages from other sessions or agents are skipped.
+#   The same prompts also bring up the closest procedure agents saved as
+#   agentdb skills (similarity 0.55 or more, from agentdb-skill-match), one
+#   per prompt, never twice. Each lesson shown is logged (shown.log: date,
+#   db:id) for the review.
 # - review: every 60 days, once a day until it's done, reminds the user
 #   (and has Claude offer) to review the lessons with cradle-maintainer.
 #   `agentdb-recall --reviewed` records a finished review; the first run
-#   starts the clock.
+#   starts the clock. `agentdb-recall --stats` prints, per lesson, how often
+#   it was shown and marked helpful or not relevant, for the review.
 # Skipped in the evening journal's headless run. It only ever adds context;
 # it never blocks or fails a prompt.
 set -uo pipefail
@@ -25,6 +33,44 @@ today=$(date +%F)
 if [[ ${1:-} == --reviewed ]]; then
   echo "$today" >"$state/reviewed"
   echo "agentdb lesson review recorded for $today; the next is due in 60 days."
+  exit 0
+fi
+
+# feedback <db name>...: "db:id helped not-relevant" for every lesson a
+# critique's "Lessons used:" line names, across those databases. The line
+# ends at its first ". " (so a PR number later in the critique isn't read).
+feedback() {
+  local db file
+  for db in "$@"; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    sqlite3 -readonly "$file" "select replace(replace(critique, char(10), ' '), char(13), ' ') from episodes where critique like '%Lessons used:%'" 2>/dev/null |
+      awk -v db="$db" '{
+        s = substr($0, index($0, "Lessons used:") + 13)
+        e = index(s, ". "); if (e) s = substr(s, 1, e)
+        n = index(s, "not relevant"); h = n ? substr(s, 1, n - 1) : s; x = n ? substr(s, n) : ""
+        while (match(h, /(work|personal)?#[0-9]+/)) { t = substr(h, RSTART, RLENGTH); h = substr(h, RSTART + RLENGTH)
+          if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, "h" }
+        while (match(x, /(work|personal)?#[0-9]+/)) { t = substr(x, RSTART, RLENGTH); x = substr(x, RSTART + RLENGTH)
+          if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, "x" }
+      }'
+  done | awk '{ k[$1]; if ($2 == "h") h[$1]++; else x[$1]++ } END { for (i in k) print i, h[i] + 0, x[i] + 0 }'
+}
+
+if [[ ${1:-} == --stats ]]; then
+  # Per lesson in each database: times shown (shown.log), helped, not relevant.
+  fb=$(feedback personal work)
+  for db in personal work; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    echo "== $db (id shown helped not-relevant task)"
+    sqlite3 -readonly -separator $'\t' "$file" "select id, substr(task, 1, 90) from episodes order by id" 2>/dev/null |
+      while IFS=$'\t' read -r id task; do
+        shown=$(grep -c " $db:$id\$" "$state/shown.log" 2>/dev/null) || shown=0
+        read -r h x < <(awk -v k="$db:$id" '$1 == k { print $2, $3; f = 1 } END { if (!f) print 0, 0 }' <<<"$fb")
+        printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$shown" "$h" "$x" "$task"
+      done
+  done
   exit 0
 fi
 
@@ -46,7 +92,7 @@ fi
 
 # Recall. The marker lists the lessons this session has been shown, as db:id.
 marker=$state/recalled-$session
-if [[ -e $marker ]]; then min_words=6 cutoff=0.45 most=2; else min_words=4 cutoff=0.3 most=3; fi
+if [[ -e $marker ]]; then min_words=6 cutoff=0.5 most=2; else min_words=4 cutoff=0.45 most=3; fi
 if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* && $(wc -w <<<"$prompt") -ge $min_words ]]; then
   [[ -e $marker ]] || find "$state" -name 'recalled-*' -mtime +14 -delete 2>/dev/null
   touch "$marker"
@@ -63,16 +109,25 @@ if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* &
   dbs=(personal)
 {{- end }}
   lessons="" procedures=""
+  fb=$(feedback "${dbs[@]}")
   for db in "${dbs[@]}"; do
     file=$HOME/.local/share/agentdb/$db.db
     [[ -s $file ]] || continue
-    # The closest matches not shown yet; the global node, as agentdb-mcp uses.
+    # The closest matches not shown yet, scored with the feedback above;
+    # the global node, as agentdb-mcp uses.
     ids=$(cd "$HOME" && AGENTDB_PATH=$file agentdb reflexion retrieve "${prompt:0:500}" --k 8 2>/dev/null |
       sed 's/\x1b\[[0-9;]*m//g' |
-      awk -v cutoff="$cutoff" '/^#[0-9]+: Episode /{id=$3} /^ *Similarity: /{if (id != "" && $2 >= cutoff) print $2, id; id=""}' |
+      FB=$fb awk -v db="$db" -v cutoff="$cutoff" '
+        BEGIN { n = split(ENVIRON["FB"], l, "\n"); for (i = 1; i <= n; i++) { split(l[i], f, " "); h[f[1]] = f[2]; x[f[1]] = f[3] } }
+        /^#[0-9]+: Episode /{id=$3}
+        /^ *Similarity: /{ if (id != "") { k = db ":" id
+            s = $2 + 0.05 * ((h[k] > 3 ? 3 : h[k]) - (x[k] > 3 ? 3 : x[k]))
+            if (s >= cutoff - 1e-9) print s, id }
+          id="" }' |
       sort -rn | while read -r _ id; do grep -qx "$db:$id" "$marker" || echo "$id"; done | head -"$most" | paste -sd, -)
     [[ $ids =~ ^[0-9,]+$ ]] || continue
     tr , '\n' <<<"$ids" | sed "s/^/$db:/" >>"$marker"
+    tr , '\n' <<<"$ids" | sed "s/^/$today $db:/" >>"$state/shown.log"
     lessons+=$(sqlite3 -readonly "$file" \
       "select '- [$db #' || id || '] ' || task || ' (' || case when success then 'worked' else 'failed' end || ', reward ' || reward || '): ' || replace(replace(coalesce(critique, ''), char(10), ' '), char(13), ' ') from episodes where id in ($ids)" 2>/dev/null)$'\n'
   done
