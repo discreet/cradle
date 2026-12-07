@@ -555,7 +555,7 @@ linear_guard() { # Linear writes only in the listed teams, in every session; the
 0|list_issues|{"team": "OLD"}
 0|get_issue|{"id": "OLD-1"}
 0|save_issue|{"team": "AAA", "title": "x"}
-0|save_issue|{"team": "alpha team", "title": "x"}
+2|save_issue|{"team": "Alpha Team", "title": "x"}
 0|save_issue|{"team": "22222222-2222-2222-2222-222222222222", "title": "x"}
 0|save_issue|{"id": "AAA-12", "state": "Todo", "addLabels": ["Bug"]}
 0|save_issue|{"id": "AAA-12", "team": "BBB"}

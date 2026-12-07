@@ -446,8 +446,9 @@ proposed again without a reason. How a decision evolved is in git
   templates are never changed; no tickets or to-dos for colleagues unless
   asked. `linear-guard`, a `PreToolUse` hook on Linear's MCP tools and on
   Bash in every session, lets reads through, allows a write only when
-  every team, issue (`KEY-123`) and project (`P-KEY-123`, its lead team)
-  it names is listed, and refuses anything it can't place, every delete,
+  every team (by key or ID, never name: names aren't unique; the user's
+  call, 2026-12-07), issue (`KEY-123`) and project (`P-KEY-123`, its lead
+  team) it names is listed, and refuses anything it can't place, every delete,
   archive and share, and any other write tool; broken, it blocks Linear
   writes only. What the connector can't do (workflow states, templates,
   team labels, triage and cycles) goes through `linear-admin`, the only

@@ -7,7 +7,8 @@
 # Linear's MCP tools: reads (get_*, list_*, search_*, whoami,
 # extract_images) pass everywhere. A write passes only when every team,
 # issue and project it names is one of the listed teams, read from the
-# tool input: a team by key, ID or name; an issue by identifier (KEY-123);
+# tool input: a team by key or ID (names aren't unique, so they're refused);
+# an issue by identifier (KEY-123);
 # a project by identifier (P-KEY-123, KEY its lead team). A target that
 # can't be told (a UUID, a name or slug of an issue or project, an update
 # by a comment's or document's own id) refuses the call, and so does every
@@ -84,12 +85,12 @@ def as_list(v):
 def check_team(value, allowed, blocked):
     v = str(value).strip()
     for key, tid, name in blocked.values():
-        if v.upper() == key or v.lower() == tid or (name and v.lower() == name.split(":")[0].strip().lower()):
+        if v.upper() == key or v.lower() == tid:
             raise Deny("team %s is %s" % (key, name or "blocked"))
     for key, tid, name in allowed.values():
-        if v.upper() == key or v.lower() == tid or (name and v.lower() == name.lower()):
+        if v.upper() == key or v.lower() == tid:
             return
-    raise Deny("team %r isn't one of the teams Claude may write to" % v)
+    raise Deny("team %r isn't one of the teams Claude may write to: name it by key or ID" % v)
 
 
 def check_issue(value, allowed, blocked):
