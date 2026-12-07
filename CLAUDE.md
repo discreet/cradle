@@ -435,6 +435,32 @@ proposed again without a reason. How a decision evolved is in git
   opens tabs itself. A rule for the main session, not the
   tabled `work-lead` agent. private-cradle says which of its work is
   specialized.
+- **Linear: writes only in the user's listed teams** (the user's calls,
+  2026-12-07). A Linear agent (private-cradle) writes freely inside the
+  teams private-cradle's `claude/linear-guard` lists for routine work
+  (triage moves, labels, statuses, the issues and stories asked for,
+  comments) and asks first for bulk changes, new projects, deletes and
+  archives; a Notion initiative's Linear project is created only after the
+  user's OK. A team the list marks `blocked` gets no writes at all (one
+  the user owns but hasn't reviewed). Workspace-level labels and
+  templates are never changed; no tickets or to-dos for colleagues unless
+  asked. `linear-guard`, a `PreToolUse` hook on Linear's MCP tools and on
+  Bash in every session, lets reads through, allows a write only when
+  every team, issue (`KEY-123`) and project (`P-KEY-123`, its lead team)
+  it names is listed, and refuses anything it can't place, every delete,
+  archive and share, and any other write tool; broken, it blocks Linear
+  writes only. What the connector can't do (workflow states, templates,
+  team labels, triage and cycles) goes through `linear-admin`, the only
+  user of a Linear API key the user keeps in the keychain (service
+  `linear-admin`, account `api-key`; Read and Write, narrowed to the
+  listed teams; Full Access only if Write proves not enough): listed
+  teams only, those operations only, no deletes, each change printed
+  first and `--dry-run` to preview, a permission error reported as one
+  and never retried; the guard refuses any other `security` command
+  naming that item, any keychain dump and any command naming Linear's
+  API host. The key itself never appears in chat, files, transcripts or
+  the environment. Rejected: the connector alone (it can't manage team
+  settings), a key in an environment variable or file.
 - **Claude edits only what the user owns, with their approval** (the user's
   rule, 2026-12-02, global instructions on every machine): never what
   someone else owns, even when access allows (a colleague's document, a

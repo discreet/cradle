@@ -533,6 +533,167 @@ EOF
   done
   return "$bad"
 }
+linear_guard() { # Linear writes only in the listed teams, in every session; the API key only through linear-admin; fails closed for writes alone
+  local hook=$home3/.local/bin/linear-guard l=$tmp/linear bad=0 want json st guard
+  [[ ! -e $home/.local/bin/linear-guard && ! -e $home/.local/bin/linear-admin ]] || { echo "installed without private-cradle"; bad=1; }
+  [[ -x $hook && -x $home3/.local/bin/linear-admin ]] || { echo "not installed with private-cradle"; return 1; }
+  guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "mcp__plugin_linear_linear__.*|mcp__claude_ai_Linear__.*") | .hooks[0].command' \
+    "$home3/.config/claude/settings.json") && [[ -n $guard ]] || { echo "MCP hook not registered"; return 1; }
+  jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[2].command | contains("linear-guard")' \
+    "$home3/.config/claude/settings.json" >/dev/null || { echo "Bash hook not registered"; bad=1; }
+  mkdir -p "$l/home/.config/private-cradle/claude"
+  printf '%s\n' '# teams' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha Team' \
+    'team BBB 22222222-2222-2222-2222-222222222222 Beta' \
+    'blocked OLD 99999999-9999-9999-9999-999999999999 OLD: read-only until review' >"$l/home/.config/private-cradle/claude/linear-guard"
+  run() { printf '%s' "$1" | HOME=$l/home "$hook" 2>/dev/null; }
+  local p=mcp__plugin_linear_linear__
+  # want | tool (short name) | input
+  while IFS='|' read -r want tool json; do
+    run "{\"tool_name\": \"$p$tool\", \"tool_input\": $json, \"agent_id\": \"a1\"}"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $tool $json"; bad=1; }
+  done <<'EOF'
+0|list_issues|{"team": "OLD"}
+0|get_issue|{"id": "OLD-1"}
+0|save_issue|{"team": "AAA", "title": "x"}
+0|save_issue|{"team": "alpha team", "title": "x"}
+0|save_issue|{"team": "22222222-2222-2222-2222-222222222222", "title": "x"}
+0|save_issue|{"id": "AAA-12", "state": "Todo", "addLabels": ["Bug"]}
+0|save_issue|{"id": "AAA-12", "team": "BBB"}
+0|save_issue|{"id": "BBB-3", "blockedBy": ["AAA-1"], "parentId": "BBB-1"}
+0|save_comment|{"issueId": "BBB-3", "body": "hi"}
+0|save_comment|{"projectId": "P-AAA-4", "body": "hi"}
+0|save_project|{"name": "p", "addTeams": ["BBB"]}
+0|save_project|{"id": "P-BBB-7", "state": "started"}
+0|save_issue_label|{"name": "Request", "teamId": "11111111-1111-1111-1111-111111111111"}
+0|save_issue_label|{"id": "Request", "teamId": "11111111-1111-1111-1111-111111111111", "color": "#fff"}
+0|save_milestone|{"project": "P-AAA-4", "name": "m"}
+0|save_document|{"team": "AAA", "title": "d"}
+2|save_issue|{"team": "ZZZ", "title": "x"}
+2|save_issue|{"team": "OLD", "title": "x"}
+2|save_issue|{"id": "OLD-5", "state": "Done"}
+2|save_issue|{"id": "AAA-12", "team": "OLD"}
+2|save_issue|{"id": "8c6a1e2f-0000-0000-0000-000000000000", "state": "Done"}
+2|save_issue|{"id": "AAA-12", "relatedTo": ["OLD-2"]}
+2|save_issue|{"state": "Done"}
+2|save_comment|{"issueId": "OLD-1", "body": "x"}
+2|save_comment|{"id": "c1", "body": "x"}
+2|save_comment|{"parentId": "c1", "body": "x"}
+2|save_project|{"id": "Some project name", "state": "started"}
+2|save_project|{"name": "p", "addTeams": ["AAA", "ZZZ"]}
+2|save_project|{"name": "p", "addTeams": ["AAA"], "addInitiatives": ["I-1"]}
+2|save_issue_label|{"name": "Request"}
+2|save_issue_label|{"id": "11111111-aaaa-bbbb-cccc-111111111111", "teamId": "11111111-1111-1111-1111-111111111111"}
+2|create_issue_label|{"name": "Shared"}
+2|save_status_update|{"id": "u1", "type": "project", "body": "x"}
+2|save_document|{"id": "d1", "content": "x"}
+2|delete_comment|{"id": "c1"}
+2|retire_issue_label|{"id": "x"}
+2|save_initiative|{"name": "i"}
+2|share_issue|{"id": "AAA-1"}
+EOF
+  run "{\"tool_name\": \"mcp__claude_ai_Linear__save_issue\", \"tool_input\": {\"team\": \"OLD\", \"title\": \"x\"}}"; st=$?
+  [[ $st == 2 ]] || { echo "the connector's name wasn't checked (exit $st)"; bad=1; }
+  # Bash: the key and API host are linear-admin's alone.
+  while IFS='|' read -r want cmd; do
+    run "$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $cmd"; bad=1; }
+  done <<'EOF'
+0|ls -la
+0|linear-admin states list --team AAA
+0|linear-admin --dry-run labels create --team AAA --name Request
+2|security find-generic-password -s linear-admin -a api-key -w
+2|/usr/bin/security find-generic-password -a api-key -w
+2|security dump-keychain -d
+2|linear-admin states list --team AAA; security find-generic-password -s linear-admin -w
+0|security find-generic-password -s some-other-item
+2|curl -s https://api.linear.app/graphql -d '{}'
+0|linear-admin states list --team AAA | tee out
+2|LINEAR_ADMIN_API=http://127.0.0.1:9 linear-admin states list --team AAA
+2|python3 -c 'import urllib.request; urllib.request.urlopen("https://api.linear.app")'
+EOF
+  if printf '%s' "{\"tool_name\": \"${p}save_issue\", \"tool_input\": {\"team\": \"AAA\"}}" | HOME=$l/nolist "$hook" 2>/dev/null; then
+    echo "a write passed without the team list"; bad=1
+  fi
+  echo 'not json' | "$hook" 2>/dev/null; st=$?
+  [[ $st == 2 ]] || { echo "bad input not refused (exit $st)"; bad=1; }
+  # A missing script: reads still pass, writes are blocked.
+  guard=${guard//$home3/$l/missing}
+  echo "{\"tool_name\": \"${p}list_issues\", \"tool_input\": {}}" | sh -c "$guard" 2>/dev/null || { echo "missing script blocked a read"; bad=1; }
+  echo "{\"tool_name\": \"${p}save_issue\", \"tool_input\": {\"team\": \"AAA\"}}" | sh -c "$guard" 2>/dev/null; st=$?
+  [[ $st == 2 ]] || { echo "missing script let a write through (exit $st)"; bad=1; }
+  return "$bad"
+}
+linear_admin() { # linear-admin changes only listed teams' states, templates, labels and settings, through a keychain key; refuses the rest
+  local tool=$home3/.local/bin/linear-admin l=$tmp/linear-admin bad=0 port out st
+  mkdir -p "$l/home/.config/private-cradle/claude" "$l/bin"
+  printf '%s\n' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha' \
+    'blocked OLD 99999999-9999-9999-9999-999999999999 OLD: read-only' >"$l/home/.config/private-cradle/claude/linear-guard"
+  # A stand-in keychain: the key only for the right item; $NOKEY, none.
+  # shellcheck disable=SC2016 # expanded by the stand-in, not here
+  printf '#!/bin/sh\n[ -z "$NOKEY" ] || exit 44\ncase "$*" in *"-s linear-admin -a api-key"*) echo lin_api_test;; *) exit 44;; esac\n' >"$l/bin/security"
+  chmod +x "$l/bin/security"
+  # A stand-in Linear API: records each request; items s-aaa belong to AAA, s-zzz elsewhere.
+  cat >"$l/api.py" <<'EOF'
+import http.server, json, sys
+log = open(sys.argv[2], "a")
+class H(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        log.write("%s %s\n" % (self.headers.get("Authorization"), body["query"].split("{")[1].split("(")[0].strip()))
+        log.flush()
+        q, v = body["query"], body.get("variables", {})
+        if "FORBIDDEN" in json.dumps(v):
+            out = json.dumps({"errors": [{"message": "Forbidden", "extensions": {"type": "forbidden"}}]}).encode()
+            self.send_response(400); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            return
+        if q.startswith("mutation"):
+            data = {"x": {"success": True}}
+        elif "team { id }" in q:
+            owner = "11111111-1111-1111-1111-111111111111" if v.get("id", "").endswith("aaa") else "zzzz"
+            data = {q.split("{")[1].split("(")[0].strip(): {"id": v.get("id"), "team": {"id": owner}}}
+        else:
+            data = {"team": {"id": v.get("id"), "states": {"nodes": [{"id": "s-aaa", "name": "Todo"}]}}}
+        out = json.dumps({"data": data}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+    def log_message(self, *a): pass
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1], "w").write(str(s.server_address[1]))
+s.serve_forever()
+EOF
+  rm -f "$l/port" "$l/requests"
+  /usr/bin/python3 -I "$l/api.py" "$l/port" "$l/requests" & local pid=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [[ -s $l/port ]] && break; sleep 0.2; done
+  port=$(cat "$l/port")
+  la() { HOME=$l/home LINEAR_ADMIN_SECURITY=$l/bin/security LINEAR_ADMIN_API=http://127.0.0.1:$port "$tool" "$@"; }
+  # Allowed: reads, a dry run (nothing sent), real changes in a listed team.
+  la states list --team AAA >/dev/null || { echo "states list failed"; bad=1; }
+  out=$(la --dry-run states create --team AAA --name Blocked --type started) || { echo "dry run failed"; bad=1; }
+  [[ $out == *"Would: create workflow state 'Blocked' (started) in AAA"* ]] || { echo "dry run: $out"; bad=1; }
+  ! grep -q workflowStateCreate "$l/requests" || { echo "a dry run sent the change"; bad=1; }
+  la states create --team 11111111-1111-1111-1111-111111111111 --name Blocked --type started >/dev/null
+  grep -q '^lin_api_test workflowStateCreate' "$l/requests" || { echo "create not sent with the key"; bad=1; }
+  la labels update --team AAA --id l-aaa --name Request >/dev/null || { echo "label update in the team refused"; bad=1; }
+  la team update --team AAA --triage on --cycles off >/dev/null || { echo "team update refused"; bad=1; }
+  # Refused: another team, the blocked team, an item from elsewhere, other operations, a missing key.
+  for args in "states list --team ZZZ" "states list --team OLD" "labels update --team AAA --id l-zzz --name X" \
+    "states delete --team AAA --id s-aaa" "issues list --team AAA" "team update --team AAA"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  [[ $(grep -c 'issueLabelUpdate' "$l/requests") == 1 ]] || { echo "a label from another team was changed"; bad=1; }
+  # A permission error is reported as one, once, with nothing retried.
+  out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
+  [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||
+    { echo "permission error: exit $st: $out"; bad=1; }
+  out=$(NOKEY=1 la states list --team AAA 2>&1); st=$?
+  [[ $st == 2 && $out == *"no Linear API key"* ]] || { echo "missing key: exit $st: $out"; bad=1; }
+  # The real keychain only ever goes to Linear: a local API needs a stand-in keychain.
+  out=$(HOME=$l/home LINEAR_ADMIN_API=http://127.0.0.1:$port "$tool" states list --team AAA 2>&1); st=$?
+  [[ $st == 2 && $out == *"for tests"* ]] || { echo "the real keychain went to a local API: $out"; bad=1; }
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  return "$bad"
+}
 notion_guard() { # main sessions can't write to Notion; an agent's notion-update-page asks for unknown pages and risky edits
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
@@ -1457,6 +1618,8 @@ check "Claude: private-cradle's skills and agents are linked, stale links remove
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
+check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
+check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
 check "Claude: no Notion writes in main sessions; an agent's page edits ask for unknown pages and risky edits; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings

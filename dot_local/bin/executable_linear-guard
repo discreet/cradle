@@ -1,0 +1,207 @@
+#!/usr/bin/python3 -I
+# Claude Code PreToolUse hook for Linear, in every session (main thread and
+# agents alike). The teams Claude may write to are private, listed in
+# private-cradle's claude/linear-guard ("team <KEY> <ID> <name>"; "blocked
+# <KEY> <ID> <reason>" for a team refused outright).
+#
+# Linear's MCP tools: reads (get_*, list_*, search_*, whoami,
+# extract_images) pass everywhere. A write passes only when every team,
+# issue and project it names is one of the listed teams, read from the
+# tool input: a team by key, ID or name; an issue by identifier (KEY-123);
+# a project by identifier (P-KEY-123, KEY its lead team). A target that
+# can't be told (a UUID, a name or slug of an issue or project, an update
+# by a comment's or document's own id) refuses the call, and so does every
+# write tool not listed in WRITES (deletes, archives, sharing,
+# initiatives, workspace labels, customers, diffs...): those are the
+# user's to make in Linear.
+#
+# Bash: Linear's API key lives in the macOS keychain (service
+# linear-admin, account api-key) for linear-admin alone. A `security`
+# command that names that service or account, any keychain dump, and any
+# command naming Linear's API host or a LINEAR_ADMIN_* variable (those are
+# for tests) are refused; linear-admin itself, run directly, passes.
+#
+# Blocking is exit 2 with a reason Claude sees. It guards against mistakes
+# and habit, not against hiding a call on purpose.
+import json
+import os
+import re
+import shlex
+import sys
+
+LIST = os.path.expanduser("~/.config/private-cradle/claude/linear-guard")
+KEY_READ = re.compile(r"\bsecurity\b.*(\blinear-admin\b|\bapi-key\b)|\bdump-keychain\b|"
+                      r"api\.linear\.app|LINEAR_ADMIN_", re.S)
+PREFIX = re.compile(r"^mcp__(plugin_linear_linear|claude_ai_Linear)__")
+READS = re.compile(r"^(get_|list_|search_|whoami$|extract_images$)")
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+ISSUE = re.compile(r"^([A-Za-z][A-Za-z0-9]*)-\d+$")
+PROJECT = re.compile(r"^P-([A-Za-z][A-Za-z0-9]*)-\d+$")
+ISSUE_FIELDS = ("parentId", "duplicateOf", "blocks", "blockedBy", "relatedTo",
+                "removeBlocks", "removeBlockedBy", "removeRelatedTo")
+TEAM_FIELDS = ("team", "teamId", "addTeams", "setTeams", "removeTeams", "leadTeam")
+# The write tools this guard can check, and which input names the target
+# of an update (an `id` that must be an issue or project identifier).
+WRITES = {
+    "save_issue": "issue",
+    "save_comment": None,
+    "save_project": "project",
+    "save_issue_label": "label",
+    "create_issue_label": "label",
+    "save_milestone": None,
+    "save_status_update": None,
+    "save_document": None,
+    "create_attachment": None,
+    "prepare_attachment_upload": None,
+    "create_attachment_from_upload": None,
+}
+
+
+class Deny(Exception):
+    pass
+
+
+def teams():
+    allowed, blocked = {}, {}
+    try:
+        with open(LIST) as f:
+            for line in f:
+                parts = line.split("#")[0].split(None, 3)
+                if len(parts) >= 3 and parts[0] in ("team", "blocked"):
+                    entry = (parts[1].upper(), parts[2].lower(), parts[3].strip() if len(parts) > 3 else "")
+                    (allowed if parts[0] == "team" else blocked)[entry[0]] = entry
+    except OSError:
+        return None
+    return allowed, blocked
+
+
+def as_list(v):
+    if v is None:
+        return []
+    return v if isinstance(v, list) else [v]
+
+
+def check_team(value, allowed, blocked):
+    v = str(value).strip()
+    for key, tid, name in blocked.values():
+        if v.upper() == key or v.lower() == tid or (name and v.lower() == name.split(":")[0].strip().lower()):
+            raise Deny("team %s is %s" % (key, name or "blocked"))
+    for key, tid, name in allowed.values():
+        if v.upper() == key or v.lower() == tid or (name and v.lower() == name.lower()):
+            return
+    raise Deny("team %r isn't one of the teams Claude may write to" % v)
+
+
+def check_issue(value, allowed, blocked):
+    m = ISSUE.match(str(value).strip())
+    if not m:
+        raise Deny("issue %r can't be placed in a team: name it by identifier (KEY-123)" % value)
+    key = m.group(1).upper()
+    if key in blocked:
+        raise Deny("issue %s is in team %s, %s" % (value, key, blocked[key][2]))
+    if key not in allowed:
+        raise Deny("issue %s is in team %s, which Claude may not write to" % (value, key))
+
+
+def check_project(value, allowed, blocked):
+    m = PROJECT.match(str(value).strip())
+    if not m:
+        raise Deny("project %r can't be placed in a team: name it by identifier (P-KEY-123)" % value)
+    key = m.group(1).upper()
+    if key in blocked:
+        raise Deny("project %s is led by team %s, %s" % (value, key, blocked[key][2]))
+    if key not in allowed:
+        raise Deny("project %s is led by team %s, which Claude may not write to" % (value, key))
+
+
+def check_mcp(tool, inp, allowed, blocked):
+    short = PREFIX.sub("", tool)
+    if READS.match(short):
+        return
+    if short not in WRITES:
+        raise Deny("%s isn't a Linear write Claude makes; the user does it in Linear" % short)
+    targets = 0
+    for f in TEAM_FIELDS:
+        for v in as_list(inp.get(f)):
+            check_team(v, allowed, blocked)
+            targets += 1
+    for f in ("issue", "issueId") + ISSUE_FIELDS:
+        for v in as_list(inp.get(f)):
+            check_issue(v, allowed, blocked)
+            if f in ("issue", "issueId"):
+                targets += 1
+    for f in ("project", "projectId"):
+        for v in as_list(inp.get(f)):
+            check_project(v, allowed, blocked)
+            targets += 1
+    kind = WRITES[short]
+    if inp.get("id"):
+        if kind == "issue":
+            check_issue(inp["id"], allowed, blocked)
+            targets += 1
+        elif kind == "project":
+            check_project(inp["id"], allowed, blocked)
+            targets += 1
+        elif kind == "label":
+            if UUID.match(str(inp["id"])) or not inp.get("teamId"):
+                raise Deny("a label update must name the label and its team (teamId); "
+                           "workspace labels aren't Claude's to change")
+        else:
+            raise Deny("%s by its own id can't be placed in a team; the user does it in Linear" % short)
+    if kind == "label" and not inp.get("teamId"):
+        raise Deny("a label without teamId is a workspace label, which Claude doesn't create or change")
+    for f in ("initiative", "initiativeId", "addInitiatives", "setInitiatives", "removeInitiatives",
+              "workspace", "private", "parentDocument", "cycle", "statusUpdateId", "documentId", "milestoneId"):
+        if inp.get(f):
+            raise Deny("%s with %s can't be placed in a team" % (short, f))
+    if inp.get("parentId") and short == "save_comment":
+        raise Deny("a reply (parentId) can't be placed in a team; comment on the issue or project")
+    if targets == 0:
+        raise Deny("%s names no team, issue or project to check" % short)
+
+
+def check_bash(cmd):
+    plain = re.sub(r"[\"'\\\\]", "", cmd)
+    if not KEY_READ.search(plain):
+        return
+    try:
+        words = shlex.split(cmd)
+    except ValueError:
+        raise Deny("the command mentions Linear's API key or API host and doesn't parse")
+    if (words and os.path.basename(words[0]) == "linear-admin"
+            and not re.search(r"[;&|`<>()$\n]|LINEAR_ADMIN_|\bsecurity\b", cmd)):
+        return
+    raise Deny("Linear's API key and API host are for linear-admin alone; run "
+               "`linear-admin ...` directly (no pipes or variables)")
+
+
+def main():
+    raw = sys.stdin.read()
+    try:
+        data = json.loads(raw)
+        tool = data.get("tool_name", "")
+        inp = data.get("tool_input", {}) or {}
+    except (ValueError, AttributeError):
+        print("linear-guard: unreadable hook input; refusing.", file=sys.stderr)
+        return 2
+    try:
+        if tool == "Bash":
+            check_bash(inp.get("command", "") or "")
+            return 0
+        if not PREFIX.match(tool):
+            return 0
+        if READS.match(PREFIX.sub("", tool)):
+            return 0
+        listed = teams()
+        if listed is None:
+            raise Deny("the list of Linear teams Claude may write to (%s) is missing" % LIST)
+        check_mcp(tool, inp, *listed)
+    except Exception as e:  # a Deny, or a bug here: either way, refuse
+        print("Blocked: %s. If the user wants this, they make it in Linear, or "
+              "confirm the exact change for a team Claude may write to." % e, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

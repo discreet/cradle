@@ -1,0 +1,296 @@
+#!/usr/bin/python3 -I
+"""linear-admin: the few Linear settings the connector can't change, for the
+teams Claude may write to (private-cradle's claude/linear-guard), through a
+Linear API key kept in the macOS keychain (service "linear-admin", account
+"api-key"). The key is read at run time and never printed.
+
+  linear-admin [--dry-run] states list --team KEY
+  linear-admin [--dry-run] states create --team KEY --name N --type TYPE [--color #hex] [--position N]
+  linear-admin [--dry-run] states update --team KEY --id ID [--name N] [--color #hex] [--position N]
+  linear-admin [--dry-run] templates list --team KEY
+  linear-admin [--dry-run] templates create --team KEY --kind issue|project --name N --data FILE.json
+  linear-admin [--dry-run] templates update --team KEY --id ID [--name N] [--data FILE.json]
+  linear-admin [--dry-run] team show --team KEY
+  linear-admin [--dry-run] team update --team KEY [--triage on|off] [--cycles on|off] [--cycle-weeks N]
+  linear-admin [--dry-run] labels list --team KEY
+  linear-admin [--dry-run] labels create --team KEY --name N [--color #hex] [--parent ID] [--group]
+  linear-admin [--dry-run] labels update --team KEY --id ID [--name N] [--color #hex]
+
+--team takes a listed team's key or ID; any other team is refused, and so
+is any other operation (no deletes, no archiving, no workspace labels or
+templates). An update first checks the item belongs to that team. Every
+change is printed before it's made; --dry-run prints it and stops.
+TYPE is one of backlog, unstarted, started, completed, canceled, triage.
+
+Tests only: LINEAR_ADMIN_SECURITY (a stand-in for /usr/bin/security) and,
+only together with it, LINEAR_ADMIN_API (a local http:// URL). The real
+key is only ever sent to https://api.linear.app.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+LIST = os.path.expanduser("~/.config/private-cradle/claude/linear-guard")
+SERVICE, ACCOUNT = "linear-admin", "api-key"
+API = "https://api.linear.app/graphql"
+STATE_TYPES = ("backlog", "unstarted", "started", "completed", "canceled", "triage")
+COLORS = {"backlog": "#bec2c8", "unstarted": "#e2e2e2", "started": "#f2c94c",
+          "completed": "#5e6ad2", "canceled": "#95a2b3", "triage": "#fc7840"}
+
+
+class Refuse(Exception):
+    pass
+
+
+def teams():
+    allowed, blocked = {}, {}
+    try:
+        with open(LIST) as f:
+            for line in f:
+                p = line.split("#")[0].split(None, 3)
+                if len(p) >= 3 and p[0] in ("team", "blocked"):
+                    (allowed if p[0] == "team" else blocked)[p[1].upper()] = p[2].lower()
+    except OSError:
+        raise Refuse("the list of teams (%s) is missing" % LIST)
+    return allowed, blocked
+
+
+def team_id(value):
+    allowed, blocked = teams()
+    v = value.strip()
+    for key, tid in blocked.items():
+        if v.upper() == key or v.lower() == tid:
+            raise Refuse("team %s is read-only for Claude" % key)
+    for key, tid in allowed.items():
+        if v.upper() == key or v.lower() == tid:
+            return key, tid
+    raise Refuse("team %r isn't one of the teams linear-admin may change" % v)
+
+
+def endpoint_and_key():
+    security = os.environ.get("LINEAR_ADMIN_SECURITY")
+    api = os.environ.get("LINEAR_ADMIN_API")
+    if api:
+        if not security or os.path.realpath(security) == "/usr/bin/security":
+            raise Refuse("LINEAR_ADMIN_API is for tests, with a stand-in LINEAR_ADMIN_SECURITY")
+        if not api.startswith(("http://127.0.0.1:", "http://localhost:")):
+            raise Refuse("LINEAR_ADMIN_API must be a local http:// URL")
+    try:
+        out = subprocess.run([security or "/usr/bin/security", "find-generic-password", "-s", SERVICE,
+                              "-a", ACCOUNT, "-w"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        out = None
+    key = out.stdout.strip() if out and out.returncode == 0 else ""
+    if not key:
+        raise Refuse("no Linear API key in the keychain (service %s, account %s); the user adds it "
+                     "with `security add-generic-password -U -s %s -a %s -w` (README, After bootstrap)"
+                     % (SERVICE, ACCOUNT, SERVICE, ACCOUNT))
+    return api or API, key
+
+
+def gql(query, variables):
+    url, key = endpoint_and_key()
+    req = urllib.request.Request(url, data=json.dumps({"query": query, "variables": variables}).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": key})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            body = json.load(r)
+    except urllib.error.HTTPError as e:
+        try:
+            body = json.load(e)
+        except ValueError:
+            raise Refuse("Linear's API answered HTTP %s" % e.code)
+    except (urllib.error.URLError, OSError) as e:
+        raise Refuse("couldn't reach Linear's API: %s" % e)
+    if body.get("errors"):
+        msg = "; ".join(e.get("message", "?") for e in body["errors"])
+        codes = " ".join(str((e.get("extensions") or {}).get(k, "")) for e in body["errors"]
+                         for k in ("code", "type", "userPresentableMessage")).lower()
+        if any(w in (codes + " " + msg.lower()) for w in ("forbidden", "permission", "not authorized",
+                                                           "unauthorized", "authentication", "scope")):
+            raise Refuse("Linear refused for lack of permission: %s. The key has Read and Write for "
+                         "the listed teams; this operation may need more. Nothing was retried" % msg)
+        raise Refuse("Linear refused: %s. Nothing was retried" % msg)
+    return body.get("data") or {}
+
+
+def owned(kind, item_id, tid):
+    q = "query($id: String!) { %s(id: $id) { id team { id } } }" % kind
+    node = gql(q, {"id": item_id}).get(kind) or {}
+    owner = ((node.get("team") or {}).get("id") or "").lower()
+    if owner != tid:
+        raise Refuse("%s %s isn't in that team (%s)" % (kind, item_id, "workspace-level" if not owner else owner))
+
+
+def change(a, what, mutation, variables):
+    print("%s: %s" % ("Would" if a.dry_run else "Changing", what))
+    print(json.dumps(variables, indent=2, sort_keys=True))
+    if a.dry_run:
+        return
+    data = gql(mutation, variables)
+    result = next(iter(data.values()), {}) if data else {}
+    if not result.get("success"):
+        raise Refuse("Linear didn't confirm the change")
+    print("Done.")
+
+
+def show(data):
+    print(json.dumps(data, indent=2, sort_keys=True))
+
+
+def states(a, key, tid):
+    if a.action == "list":
+        show(gql("query($id: String!) { team(id: $id) { states { nodes { id name type color position } } } }",
+                 {"id": tid}))
+    elif a.action == "create":
+        if a.type not in STATE_TYPES:
+            raise Refuse("--type must be one of %s" % ", ".join(STATE_TYPES))
+        inp = {"teamId": tid, "name": a.name, "type": a.type, "color": a.color or COLORS[a.type]}
+        if a.position is not None:
+            inp["position"] = a.position
+        change(a, "create workflow state %r (%s) in %s" % (a.name, a.type, key),
+               "mutation($input: WorkflowStateCreateInput!) { workflowStateCreate(input: $input) { success } }",
+               {"input": inp})
+    else:
+        owned("workflowState", a.id, tid)
+        inp = {k: v for k, v in (("name", a.name), ("color", a.color), ("position", a.position)) if v is not None}
+        if not inp:
+            raise Refuse("nothing to change")
+        change(a, "update workflow state %s in %s" % (a.id, key),
+               "mutation($id: String!, $input: WorkflowStateUpdateInput!) { workflowStateUpdate(id: $id, input: $input) { success } }",
+               {"id": a.id, "input": inp})
+
+
+def read_data(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        raise Refuse("can't read template data %s: %s" % (path, e))
+
+
+def templates(a, key, tid):
+    if a.action == "list":
+        show(gql("query($id: String!) { team(id: $id) { templates { nodes { id name type } } } }", {"id": tid}))
+    elif a.action == "create":
+        if a.kind not in ("issue", "project"):
+            raise Refuse("--kind must be issue or project")
+        inp = {"teamId": tid, "type": a.kind, "name": a.name, "templateData": read_data(a.data)}
+        change(a, "create %s template %r in %s" % (a.kind, a.name, key),
+               "mutation($input: TemplateCreateInput!) { templateCreate(input: $input) { success } }",
+               {"input": inp})
+    else:
+        owned("template", a.id, tid)
+        inp = {}
+        if a.name:
+            inp["name"] = a.name
+        if a.data:
+            inp["templateData"] = read_data(a.data)
+        if not inp:
+            raise Refuse("nothing to change")
+        change(a, "update template %s in %s" % (a.id, key),
+               "mutation($id: String!, $input: TemplateUpdateInput!) { templateUpdate(id: $id, input: $input) { success } }",
+               {"id": a.id, "input": inp})
+
+
+def team(a, key, tid):
+    if a.action == "show":
+        show(gql("query($id: String!) { team(id: $id) { id key name triageEnabled cyclesEnabled cycleDuration } }",
+                 {"id": tid}))
+        return
+    inp = {}
+    for opt, field in (("triage", "triageEnabled"), ("cycles", "cyclesEnabled")):
+        v = getattr(a, opt)
+        if v is not None:
+            if v not in ("on", "off"):
+                raise Refuse("--%s takes on or off" % opt)
+            inp[field] = v == "on"
+    if a.cycle_weeks is not None:
+        inp["cycleDuration"] = a.cycle_weeks
+    if not inp:
+        raise Refuse("nothing to change")
+    change(a, "update team %s settings" % key,
+           "mutation($id: String!, $input: TeamUpdateInput!) { teamUpdate(id: $id, input: $input) { success } }",
+           {"id": tid, "input": inp})
+
+
+def labels(a, key, tid):
+    if a.action == "list":
+        show(gql("query($id: String!) { team(id: $id) { labels { nodes { id name color isGroup parent { id name } } } } }",
+                 {"id": tid}))
+    elif a.action == "create":
+        inp = {"teamId": tid, "name": a.name}
+        if a.color:
+            inp["color"] = a.color
+        if a.parent:
+            inp["parentId"] = a.parent
+        if a.group:
+            inp["isGroup"] = True
+        change(a, "create %s %r in %s" % ("label group" if a.group else "label", a.name, key),
+               "mutation($input: IssueLabelCreateInput!) { issueLabelCreate(input: $input) { success } }",
+               {"input": inp})
+    else:
+        owned("issueLabel", a.id, tid)
+        inp = {k: v for k, v in (("name", a.name), ("color", a.color)) if v}
+        if not inp:
+            raise Refuse("nothing to change")
+        change(a, "update label %s in %s" % (a.id, key),
+               "mutation($id: String!, $input: IssueLabelUpdateInput!) { issueLabelUpdate(id: $id, input: $input) { success } }",
+               {"id": a.id, "input": inp})
+
+
+def main():
+    p = argparse.ArgumentParser(prog="linear-admin", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--dry-run", action="store_true")
+    sub = p.add_subparsers(dest="area", required=True)
+    actions = {"states": ("list", "create", "update"), "templates": ("list", "create", "update"),
+               "team": ("show", "update"), "labels": ("list", "create", "update")}
+    for area, acts in actions.items():
+        s = sub.add_parser(area)
+        s.add_argument("action", choices=acts)
+        s.add_argument("--team", required=True)
+        s.add_argument("--dry-run", action="store_true", dest="dry_run_inner")
+        s.add_argument("--id")
+        s.add_argument("--name")
+        s.add_argument("--color")
+        if area == "states":
+            s.add_argument("--type")
+            s.add_argument("--position", type=float)
+        if area == "templates":
+            s.add_argument("--kind")
+            s.add_argument("--data")
+        if area == "team":
+            s.add_argument("--triage")
+            s.add_argument("--cycles")
+            s.add_argument("--cycle-weeks", type=int)
+        if area == "labels":
+            s.add_argument("--parent")
+            s.add_argument("--group", action="store_true")
+    a = p.parse_args()
+    a.dry_run = a.dry_run or a.dry_run_inner
+    try:
+        key, tid = team_id(a.team)
+        if a.action in ("update",) and area_needs_id(a) and not a.id:
+            raise Refuse("--id is required to update")
+        if a.action == "create" and not a.name:
+            raise Refuse("--name is required to create")
+        if a.area == "templates" and a.action == "create" and not a.data:
+            raise Refuse("--data is required to create a template")
+        {"states": states, "templates": templates, "team": team, "labels": labels}[a.area](a, key, tid)
+    except Refuse as e:
+        print("linear-admin: refused: %s" % e, file=sys.stderr)
+        return 2
+    return 0
+
+
+def area_needs_id(a):
+    return a.area != "team"
+
+
+if __name__ == "__main__":
+    sys.exit(main())
