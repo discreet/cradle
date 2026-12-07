@@ -185,8 +185,10 @@ proposed again without a reason. How a decision evolved is in git
   with conform's formatter, else the language server (`lsp_format =
   "fallback"`). Helm uses helm-ls; towolf/vim-helm rejected.
 - **Docker:** Colima from mise, started by a LaunchAgent, default VM size.
-- **Apps:** Homebrew installs only Obsidian, plus Ghostty on Ghostty
-  machines. Firefox and Slack removed (2026-11-20); Slack is used through
+- **Apps:** Homebrew installs only Obsidian and Linear (added 2026-12-07,
+  the user's call; it updates itself, like Obsidian), plus Ghostty on
+  Ghostty machines. No login items or URL handlers are managed for any
+  app. Firefox and Slack removed (2026-11-20); Slack is used through
   its connector. The Slack app comes pre-installed and required on work machines,
   outside cradle: leave it, don't suggest removing it or count it as left
   over.
