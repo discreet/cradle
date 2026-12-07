@@ -451,13 +451,15 @@ proposed again without a reason. How a decision evolved is in git
   team) it names is listed, and refuses anything it can't place, every delete,
   archive and share, and any other write tool; broken, it blocks Linear
   writes only. What the connector can't do (workflow states, templates,
-  team labels, triage and cycles) goes through `linear-admin`, the only
+  team labels, triage and cycles, and issue links, which the connector
+  drops on a relation-only update) goes through `linear-admin`, the only
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the
   listed teams; Full Access only if Write proves not enough): listed
   teams only (reading one workspace template's raw data, `templates
   show`, is the one exception, 2026-12-07; writing to one never is),
-  those operations only, no deletes, each change printed
+  those operations only, no deletes (removing an issue link deletes
+  only the link, with the user's OK each time), each change printed
   first and `--dry-run` to preview, a permission error reported as one
   and never retried; the guard refuses any other `security` command
   naming that item, any keychain dump and any command naming Linear's

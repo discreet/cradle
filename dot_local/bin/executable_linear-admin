@@ -18,6 +18,14 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] labels list --team KEY
   linear-admin [--dry-run] labels create --team KEY --name N [--color #hex] [--parent ID] [--group]
   linear-admin [--dry-run] labels update --team KEY --id ID [--name N] [--color #hex]
+  linear-admin relations list --issue KEY-n
+  linear-admin [--dry-run] relations add --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n[,KEY-n...]
+  linear-admin [--dry-run] relations remove --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n
+
+Relations are issue links (blocks, blocked by, related, duplicate of)
+between issues of listed teams; the connector's save_issue drops a
+relation-only update. Removing one deletes only the link, never an issue.
+An existing link isn't added twice.
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
@@ -344,13 +352,92 @@ def labels(a, key, tid):
                {"id": a.id, "input": inp})
 
 
+RELATION_FLAGS = (("blocked_by", "blocked-by"), ("blocks", "blocks"), ("related", "related"),
+                  ("duplicate_of", "duplicate-of"))
+ISSUE = ("query($id: String!) { issue(id: $id) { id identifier team { id key } "
+         "relations { nodes { id type relatedIssue { id identifier } } } "
+         "inverseRelations { nodes { id type issue { id identifier } } } } }")
+
+
+def issue(identifier):
+    """An issue of a listed team, by identifier (KEY-n), with its links."""
+    allowed, blocked = teams()
+    ident = identifier.strip().upper()
+    prefix = ident.rsplit("-", 1)[0]
+    if prefix in blocked:
+        raise Refuse("issue %s is in team %s, which is read-only for Claude" % (ident, prefix))
+    if prefix not in allowed:
+        raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
+    node = gql(ISSUE, {"id": ident}).get("issue")
+    if not node:
+        raise Refuse("no issue %s" % ident)
+    owner = ((node.get("team") or {}).get("id") or "").lower()
+    if owner in blocked.values() or owner not in allowed.values():
+        raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
+    return node
+
+
+def links(node):
+    """[(kind, other identifier, relation id)] from this issue's side."""
+    out = []
+    for r in (node.get("relations") or {}).get("nodes", []):
+        other = (r.get("relatedIssue") or {}).get("identifier")
+        kind = {"blocks": "blocks", "duplicate": "duplicate-of", "related": "related"}.get(r.get("type"), r.get("type"))
+        out.append((kind, other, r.get("id")))
+    for r in (node.get("inverseRelations") or {}).get("nodes", []):
+        other = (r.get("issue") or {}).get("identifier")
+        kind = {"blocks": "blocked-by", "duplicate": "duplicated-by", "related": "related"}.get(r.get("type"), r.get("type"))
+        out.append((kind, other, r.get("id")))
+    return out
+
+
+def relations(a):
+    if not a.issue:
+        raise Refuse("--issue is required")
+    me = issue(a.issue)
+    if a.action == "list":
+        show({"issue": me["identifier"], "links": [{"type": k, "issue": o} for k, o, _ in sorted(links(me))]})
+        return
+    chosen = [(attr, flag) for attr, flag in RELATION_FLAGS if getattr(a, attr)]
+    if len(chosen) != 1:
+        raise Refuse("give exactly one of --blocked-by, --blocks, --related, --duplicate-of")
+    attr, kind = chosen[0]
+    targets = [t.strip().upper() for t in getattr(a, attr).split(",") if t.strip()]
+    if a.action == "remove" and len(targets) != 1:
+        raise Refuse("remove one link at a time")
+    others = [issue(t) for t in targets]  # every one must be a listed team's issue
+    have = links(me)
+    for other in others:
+        o = other["identifier"]
+        what = "%s %s %s" % (me["identifier"], kind.replace("-", " "), o)
+        existing = [rid for k, oid, rid in have if k == kind and oid == o]
+        if a.action == "add":
+            if existing:
+                say("Already: %s (nothing to add)" % what)
+                continue
+            if kind == "blocked-by":
+                inp = {"issueId": other["id"], "relatedIssueId": me["id"], "type": "blocks"}
+            else:
+                inp = {"issueId": me["id"], "relatedIssueId": other["id"],
+                       "type": {"blocks": "blocks", "related": "related", "duplicate-of": "duplicate"}[kind]}
+            change(a, "link " + what,
+                   "mutation($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }",
+                   {"input": inp})
+        else:
+            if not existing:
+                raise Refuse("there's no link %s to remove" % what)
+            change(a, "remove the link " + what + " (the issues stay)",
+                   "mutation($id: String!) { issueRelationDelete(id: $id) { success } }", {"id": existing[0]})
+
+
 def main():
     p = argparse.ArgumentParser(prog="linear-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dry-run", action="store_true")
     sub = p.add_subparsers(dest="area", required=True)
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
-               "team": ("show", "update"), "labels": ("list", "create", "update")}
+               "team": ("show", "update"), "labels": ("list", "create", "update"),
+               "relations": ("list", "add", "remove")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -372,9 +459,16 @@ def main():
         if area == "labels":
             s.add_argument("--parent")
             s.add_argument("--group", action="store_true")
+        if area == "relations":
+            s.add_argument("--issue")
+            for _, flag in RELATION_FLAGS:
+                s.add_argument("--" + flag)
     a = p.parse_args()
     a.dry_run = a.dry_run or a.dry_run_inner
     try:
+        if a.area == "relations":
+            relations(a)
+            return 0
         if a.area == "templates" and a.action == "show":
             if not a.id:
                 raise Refuse("--id is required to show a template")

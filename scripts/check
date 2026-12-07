@@ -636,6 +636,17 @@ linear_admin() { # linear-admin changes only listed teams' states, templates, la
   cat >"$l/api.py" <<'EOF'
 import http.server, json, sys
 log = open(sys.argv[2], "a")
+TEAMS = {"AAA": "11111111-1111-1111-1111-111111111111", "ZZZ": "zzzz", "OLD": "99999999-9999-9999-9999-999999999999"}
+REL = []  # [id, type, from identifier, to identifier]
+def node(ident):
+    key = ident.rsplit("-", 1)[0]
+    if key not in TEAMS:
+        return None
+    return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key},
+            "relations": {"nodes": [{"id": r[0], "type": r[1], "relatedIssue": {"id": "id-" + r[3], "identifier": r[3]}}
+                                    for r in REL if r[2] == ident]},
+            "inverseRelations": {"nodes": [{"id": r[0], "type": r[1], "issue": {"id": "id-" + r[2], "identifier": r[2]}}
+                                           for r in REL if r[3] == ident]}}
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -646,7 +657,16 @@ class H(http.server.BaseHTTPRequestHandler):
             out = json.dumps({"errors": [{"message": "Forbidden", "extensions": {"type": "forbidden"}}]}).encode()
             self.send_response(400); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
             return
-        if "template(id:" in q:
+        if "issueRelationCreate" in q:
+            i = v["input"]
+            REL.append(["r%d" % len(REL), i["type"], i["issueId"][3:], i["relatedIssueId"][3:]])
+            data = {"issueRelationCreate": {"success": True}}
+        elif "issueRelationDelete" in q:
+            REL[:] = [r for r in REL if r[0] != v["id"]]
+            data = {"issueRelationDelete": {"success": True}}
+        elif "issue(id:" in q:
+            data = {"issue": node(v["id"])}
+        elif "template(id:" in q:
             owner = {"t-aaa": {"id": "11111111-1111-1111-1111-111111111111", "key": "AAA"}, "t-ws": None,
                      "t-old": {"id": "99999999-9999-9999-9999-999999999999", "key": "OLD"},
                      "t-zzz": {"id": "zzzz", "key": "ZZZ"}}.get(v.get("id"), "none")
@@ -736,6 +756,37 @@ EOF
   done
   la templates update --team AAA --id t-ws --name X >/dev/null 2>&1; st=$?
   [[ $st == 2 ]] || { echo "a workspace template update wasn't refused (exit $st)"; bad=1; }
+  # Relations: add (several at once), list, a duplicate add that's a no-op,
+  # remove (the link only), dry runs, and other or blocked teams refused.
+  out=$(la --dry-run relations add --issue AAA-3 --blocked-by AAA-1) || { echo "relations dry run failed"; bad=1; }
+  if [[ $out != "Would: link AAA-3 blocked by AAA-1"* ]] || grep -q issueRelationCreate "$l/requests"; then
+    echo "relations dry run: $out"; bad=1
+  fi
+  out=$(la relations add --issue AAA-3 --blocked-by AAA-1,AAA-2) || { echo "relations add failed"; bad=1; }
+  [[ $(grep -c issueRelationCreate "$l/requests") == 2 && $out == *"Changed: link AAA-3 blocked by AAA-2"* ]] ||
+    { echo "relations add: $out"; bad=1; }
+  out=$(la relations list --issue AAA-3)
+  jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}, {"type": "blocked-by", "issue": "AAA-2"}]' <<<"$out" >/dev/null ||
+    { echo "relations list: $out"; bad=1; }
+  out=$(la relations list --issue AAA-1)
+  jq -e '.links == [{"type": "blocks", "issue": "AAA-3"}]' <<<"$out" >/dev/null || { echo "the other side: $out"; bad=1; }
+  out=$(la relations add --issue AAA-3 --blocked-by AAA-1)
+  [[ $out == "Already: AAA-3 blocked by AAA-1"* && $(grep -c issueRelationCreate "$l/requests") == 2 ]] ||
+    { echo "a duplicate add: $out"; bad=1; }
+  out=$(la relations remove --issue AAA-3 --blocked-by AAA-2) || { echo "relations remove failed"; bad=1; }
+  out=$(la relations list --issue AAA-3)
+  if ! jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}]' <<<"$out" >/dev/null || ! grep -q issueRelationDelete "$l/requests"; then
+    echo "relations remove: $out"; bad=1
+  fi
+  for args in "relations add --issue AAA-3 --blocks ZZZ-1" "relations add --issue AAA-3 --related OLD-1" \
+    "relations list --issue OLD-1" "relations add --issue ZZZ-1 --blocks AAA-1" "relations remove --issue AAA-3 --related AAA-2" \
+    "relations add --issue AAA-3 --blocks AAA-1 --related AAA-2"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  out=$(la relations list --issue OLD-1 2>&1)
+  [[ $out == *"read-only for Claude"* ]] || { echo "the blocked team wasn't named: $out"; bad=1; }
   # A permission error is reported as one, once, with nothing retried.
   out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
   [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||
