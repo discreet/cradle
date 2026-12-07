@@ -23,7 +23,9 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
 is any other operation (no deletes, no archiving, no workspace labels or
 templates). `templates show` alone needs no --team and also reads a
 workspace template, read-only, so its stored fields can be checked. An update first checks the item belongs to that team. Every
-change is printed before it's made; --dry-run prints it and stops.
+change is printed once Linear has made it (a reader that closes stdout
+early, such as `| head`, can't interrupt one); --dry-run prints it and
+stops.
 TYPE is one of backlog, unstarted, started, completed, canceled, triage.
 
 Tests only: LINEAR_ADMIN_SECURITY (a stand-in for /usr/bin/security) and,
@@ -130,20 +132,39 @@ def owned(kind, item_id, tid):
         raise Refuse("%s %s isn't in that team (%s)" % (kind, item_id, "workspace-level" if not owner else owner))
 
 
+def say(text):
+    """Print to stdout, never failing: a reader that closed early (a pipe
+    into head) mustn't stop or half-do a change."""
+    if sys.stdout is None:  # started with stdout closed
+        return
+    try:
+        sys.stdout.write(text + "\n")
+        sys.stdout.flush()
+    except (BrokenPipeError, OSError, ValueError):
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except OSError:
+            pass
+
+
 def change(a, what, mutation, variables):
-    print("%s: %s" % ("Would" if a.dry_run else "Changing", what))
-    print(json.dumps(variables, indent=2, sort_keys=True))
+    """A dry run prints the change and stops. A real one sends it first and
+    prints only once Linear has answered, so nothing on stdout can come
+    between the summary and the write; a failure goes to stderr and the
+    exit code."""
+    summary = json.dumps(variables, indent=2, sort_keys=True)
     if a.dry_run:
+        say("Would: %s\n%s" % (what, summary))
         return
     data = gql(mutation, variables)
     result = next(iter(data.values()), {}) if data else {}
     if not result.get("success"):
-        raise Refuse("Linear didn't confirm the change")
-    print("Done.")
+        raise Refuse("Linear didn't confirm the change: %s" % what)
+    say("Changed: %s\n%s\nDone." % (what, summary))
 
 
 def show(data):
-    print(json.dumps(data, indent=2, sort_keys=True))
+    say(json.dumps(data, indent=2, sort_keys=True))
 
 
 def states(a, key, tid):
@@ -382,4 +403,13 @@ def area_needs_id(a):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    try:
+        if sys.stdout is not None:
+            sys.stdout.flush()
+    except (BrokenPipeError, OSError, ValueError):
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except OSError:
+            pass
+    sys.exit(code)

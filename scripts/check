@@ -690,7 +690,15 @@ EOF
   out=$(la --dry-run states create --team AAA --name Blocked --type started) || { echo "dry run failed"; bad=1; }
   [[ $out == *"Would: create workflow state 'Blocked' (started) in AAA"* ]] || { echo "dry run: $out"; bad=1; }
   ! grep -q workflowStateCreate "$l/requests" || { echo "a dry run sent the change"; bad=1; }
-  la states create --team 11111111-1111-1111-1111-111111111111 --name Blocked --type started >/dev/null
+  # A real write is sent before anything is printed: a reader that stops after
+  # one line, or a stdout closed from the start, still gets exactly one change.
+  local before
+  before=$(grep -c 'workflowStateCreate' "$l/requests" 2>/dev/null || true)
+  out=$(la states create --team AAA --name Piped --type started | head -1)
+  [[ $out == "Changed: create workflow state 'Piped' (started) in AAA" ]] || { echo "piped write printed: $out"; bad=1; }
+  la states create --team AAA --name Closed --type started >&- 2>/dev/null; st=$?
+  [[ $st == 0 && $(grep -c 'workflowStateCreate' "$l/requests") == $((before + 2)) ]] ||
+    { echo "writes with a closed or early-closed stdout: exit $st, $(grep -c 'workflowStateCreate' "$l/requests") sent after $before"; bad=1; }
   grep -q '^lin_api_test workflowStateCreate' "$l/requests" || { echo "create not sent with the key"; bad=1; }
   la labels update --team AAA --id l-aaa --name Request >/dev/null || { echo "label update in the team refused"; bad=1; }
   la team update --team AAA --triage on --cycles off >/dev/null || { echo "team update refused"; bad=1; }
