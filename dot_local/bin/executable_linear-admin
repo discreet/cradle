@@ -7,7 +7,8 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] states list --team KEY
   linear-admin [--dry-run] states create --team KEY --name N --type TYPE [--color #hex] [--position N]
   linear-admin [--dry-run] states update --team KEY --id ID [--name N] [--color #hex] [--position N]
-  linear-admin [--dry-run] templates list --team KEY
+  linear-admin [--dry-run] templates list --team KEY   (the team's own and the workspace's, with
+                                                         each one's scope and inherited source)
   linear-admin [--dry-run] templates create --team KEY --kind issue|project --name N --data FILE.json
   linear-admin [--dry-run] templates update --team KEY --id ID [--name N] [--data FILE.json]
   linear-admin [--dry-run] team show --team KEY
@@ -173,9 +174,42 @@ def read_data(path):
         raise Refuse("can't read template data %s: %s" % (path, e))
 
 
+TEMPLATES = "query { templates { id name type updatedAt team { id key }%s } }"
+
+
+def list_templates(tid):
+    """The team's own templates and the workspace's, as the connector's
+    list_templates gives them (team.templates misses some): each with its
+    scope (the team's key, or workspace) and, when the API exposes it, the
+    template it was copied from (a sub-team's inherited copy)."""
+    try:
+        rows = gql(TEMPLATES % " inheritedFrom { id team { key } }", {}).get("templates") or []
+        known = True
+    except Refuse as e:
+        if "inheritedFrom" not in str(e):
+            raise
+        rows = gql(TEMPLATES % "", {}).get("templates") or []
+        known = False
+    out = []
+    for t in rows:
+        team = t.get("team") or {}
+        if team and (team.get("id") or "").lower() != tid:
+            continue
+        item = {"id": t.get("id"), "name": t.get("name"), "type": t.get("type"),
+                "scope": team.get("key") or "workspace", "updatedAt": t.get("updatedAt")}
+        if known:
+            src = t.get("inheritedFrom") or {}
+            item["inheritedFrom"] = ("%s (%s)" % (src["id"], (src.get("team") or {}).get("key", "?"))
+                                     if src.get("id") else None)
+        else:
+            item["inheritedFrom"] = "unknown (the API doesn't expose it)"
+        out.append(item)
+    return sorted(out, key=lambda i: (i["scope"] == "workspace", i["type"] or "", i["name"] or ""))
+
+
 def templates(a, key, tid):
     if a.action == "list":
-        show(gql("query($id: String!) { team(id: $id) { templates { nodes { id name type } } } }", {"id": tid}))
+        show({"team": key, "templates": list_templates(tid)})
     elif a.action == "create":
         if a.kind not in ("issue", "project"):
             raise Refuse("--kind must be issue or project")
