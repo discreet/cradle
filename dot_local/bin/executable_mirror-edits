@@ -1,27 +1,38 @@
 #!/usr/bin/env bash
-# mirror-edits <vault>: shows the local edits to a vault's mirror notes, the
-# notes a sync copies in from elsewhere (e.g. Notion) and marks with a
-# non-empty `synced:` property, so a sync can leave the user's edits alone.
-# A note's last sync is the last commit that changed its `synced:` line
-# (vault-sync commits the vault often, so "since the last commit" would miss
-# most edits). For each note whose text differs from that version (the
-# `synced:` line aside), it prints "== <path>" and the diff; nothing when no
-# mirror note was edited. Not counted: a note whose `synced:` changed since
-# the last commit or that isn't committed yet (a sync wrote it since), and a
-# second sync on the same day as the first, which looks like an edit (so syncs
-# leave a note synced today alone). A note moved to another folder as it was
-# (an exact rename) keeps its last sync and the edits since. Read only.
+# mirror-edits [--stat] <vault> [<note>...]: shows the local edits to a
+# vault's mirror notes, the notes a sync copies in from elsewhere (e.g.
+# Notion) and marks with a non-empty `synced:` property, so a sync can leave
+# the user's edits alone. A note's last sync is the last commit that changed
+# its `synced:` line (vault-sync commits the vault often, so "since the last
+# commit" would miss most edits). For each note whose text differs from that
+# version, it prints "== <path>", a line with the last sync (date and
+# commit) and up to 3 commits since (date and subject), and the diff;
+# nothing when no mirror note was edited. Not counted as edits: the
+# `synced:` line, and escapes alone (`\$` against `$`, `\~` against `~`:
+# syncs compare with the backslashes removed). Not counted at all: a note
+# whose `synced:` changed since the last commit or that isn't committed yet
+# (a sync wrote it since), and a second sync on the same day as the first,
+# which looks like an edit (so syncs leave a note synced today alone). A
+# note moved to another folder as it was (an exact rename) keeps its last
+# sync and the edits since. With --stat, the header and history lines and
+# "+added -removed" instead of the diff: run it first, then the diff of the
+# notes that matter by naming them (paths relative to the vault), so the
+# output stays small enough to read. Read only.
 #
 # mirror-edits --list <vault>: lists every mirror note instead, one per line,
 # "<path><TAB><synced><TAB><source>" (a sync matches Notion's changed pages
 # to notes by the page id in source, and compares dates with synced),
-# sorted by path, committed or not. The headless runs use it, since they
-# can't run a loop over grep.
+# sorted by path, committed or not. The headless runs use these, since they
+# can't run a loop over grep or approve git log.
 set -euo pipefail
 
-list=""
-if [[ ${1:-} == --list ]]; then list=1; shift; fi
-vault=${1:?usage: mirror-edits [--list] <vault>}
+list="" stat=""
+case ${1:-} in
+  --list) list=1; shift ;;
+  --stat) stat=1; shift ;;
+esac
+vault=${1:?usage: mirror-edits [--list | --stat] <vault> [<note>...]}
+shift
 synced() { sed -n '1{/^---$/!q;};2,/^---$/{/^synced:[[:space:]]*[^[:space:]]/p;}'; }
 
 if [[ -n $list ]]; then
@@ -39,9 +50,13 @@ fi
 
 git -C "$vault" rev-parse -q --verify HEAD >/dev/null 2>&1 || { echo "mirror-edits: $vault has no commits" >&2; exit 1; }
 cd "$vault"
+for n in "$@"; do [[ -f $n ]] || { echo "mirror-edits: no note $n in $vault" >&2; exit 1; }; done
 
-git ls-files -z -- '*.md' | while IFS= read -r -d '' f; do
-  [[ -f $f ]] || continue
+# The text compared: without the synced line, and with \$ and \~ unescaped.
+plain() { grep -v '^synced:' | sed 's/\\\([$~]\)/\1/g'; }
+
+git ls-files -z -- "${@:-*.md}" | while IFS= read -r -d '' f; do
+  [[ -f $f && $f == *.md ]] || continue
   now=$(synced <"$f")
   [[ -n $now ]] || continue
   head=$(git show "HEAD:$f" 2>/dev/null | synced) || continue
@@ -58,7 +73,14 @@ git ls-files -z -- '*.md' | while IFS= read -r -d '' f; do
     base=$prev old=$from
   done
   if ! out=$(diff -u --label "$f (last synced)" --label "$f" \
-    <(git show "$base:$old" | grep -v '^synced:') <(grep -v '^synced:' "$f")); then
-    printf '== %s\n%s\n' "$f" "$out"
+    <(git show "$base:$old" | plain) <(plain <"$f")); then
+    since=$(git log -3 --format='%cs %s' "$base.." -- "$f" | paste -sd ';' - | sed 's/;/; /g')
+    printf '== %s\n   last synced %s (%s); since: %s\n' "$f" "$(git log -1 --format=%cs "$base")" \
+      "$(git rev-parse --short "$base")" "${since:-uncommitted edits only}"
+    if [[ -n $stat ]]; then
+      awk '/^\+[^+]/ || /^\+$/ { a++ } /^-[^-]/ || /^-$/ { r++ } END { printf "   +%d -%d\n", a, r }' <<<"$out"
+    else
+      printf '%s\n' "$out"
+    fi
   fi
 done

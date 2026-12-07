@@ -1026,6 +1026,28 @@ mirror_edits() { # mirror notes edited since their last sync, even once committe
   mkdir -p "$m/Q R" && run git -C "$m" mv P/a.md "Q R/a.md" && run git -C "$m" commit -q -m move
   out=$(run "$home/.local/bin/mirror-edits" "$m") || return 1
   [[ $out == *"== Q R/a.md"* && $out == *"+my line"* ]] || { echo "a's edit lost in the move:"; echo "$out"; return 1; }
+  # Each note says when it was last synced and what came after; --stat gives
+  # counts instead of the diff; naming a note shows only it.
+  [[ $out == *$'== Q R/a.md\n   last synced '*'; since: '*' move'* ]] || { echo "no history line:"; echo "$out"; return 1; }
+  out=$(run "$home/.local/bin/mirror-edits" --stat "$m") || return 1
+  [[ $out == *"== Q R/a.md"* && $out == *"   +1 -0"* && $out != *"+my line"* ]] || { echo "--stat:"; echo "$out"; return 1; }
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "Q R/a.md") || return 1
+  [[ $(grep -c '^== ' <<<"$out") == 1 && $out == *"== Q R/a.md"* ]] || { echo "one note:"; echo "$out"; return 1; }
+  ! run "$home/.local/bin/mirror-edits" "$m" "P/none.md" 2>/dev/null || { echo "a missing note didn't fail"; return 1; }
+  # Escapes alone (\$, \~ against $, ~) aren't edits; a real change beside one is.
+  # shellcheck disable=SC2016 # literal dollar signs
+  printf -- '---\nsynced: 2026-01-05\n---\ncosts $5 (~$60/yr)\n' >"$m/P/c.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m sync-c
+  # shellcheck disable=SC2016 # literal dollar signs
+  printf -- '---\nsynced: 2026-01-05\n---\ncosts \\$5 (\\~\\$60/yr)\n' >"$m/P/c.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m escaped
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/c.md") || return 1
+  [[ -z $out ]] || { echo "escape-only change counted:"; echo "$out"; return 1; }
+  # shellcheck disable=SC2016 # literal dollar signs
+  printf -- '---\nsynced: 2026-01-05\n---\ncosts \\$6 (\\~\\$72/yr)\n' >"$m/P/c.md"
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/c.md") || return 1
+  # shellcheck disable=SC2016 # a literal dollar sign
+  [[ $out == *'+costs $6'* ]] || { echo "real change beside an escape lost:"; echo "$out"; return 1; }
   ! run "$home/.local/bin/mirror-edits" "$tmp/no-such-vault" 2>/dev/null || { echo "a missing vault didn't fail"; return 1; }
   rm -rf "$m"
 }

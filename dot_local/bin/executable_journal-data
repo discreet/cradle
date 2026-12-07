@@ -110,7 +110,8 @@ while IFS= read -r f; do
   lines=$(jq -rRs --arg s "$start" --arg e "$end" --arg ps "$pstart" --arg skip "$skip" '
     [split("\n")[] | fromjson? | objects] as $all |
     ($all | map(select(.type? == "assistant") | .message.content? | arrays | .[] |
-      select(.type? == "tool_use") | {key: .id, value: .name}) | from_entries) as $tool |
+      select(.type? == "tool_use") | {key: .id, value: (.name + (.input.command? // "" | if . == "" then ""
+        else " `" + (gsub("\\s+"; " ") | .[:80]) + "`" end))}) | from_entries) as $tool |
     $all[] | select(.timestamp? and ((.timestamp >= $s and .timestamp < $e)
       or (.cwd == $skip and .timestamp >= $ps and .timestamp < $s))) |
     (if .timestamp < $s then "prev\t" else "" end + .cwd) as $c |

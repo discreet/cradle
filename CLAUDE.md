@@ -640,8 +640,13 @@ proposed again without a reason. How a decision evolved is in git
   user's rule, 2026-12-05: "I rather have expected behavior than work
   arounds"): this Claude Code has no Grep or Glob tool, and a headless run
   can't approve a compound command (cd, a loop, a pipe into sort) even when
-  each part reads, so a step that needs a list names a read-only helper
-  (`mirror-edits --list`) allowed exactly in `journal-tools`, and the run's
+  each part reads, `git log`, or a search of Claude's saved output (what
+  it writes to `tool-results` when a result is too large), so a step names
+  a read-only helper that gives exactly what it needs, allowed exactly in
+  `journal-tools`: `mirror-edits --list`, and `mirror-edits --stat` then
+  `mirror-edits <vault> <note>` (each note's history in its header,
+  escape-only changes ignored; 2026-12-07, after a 96 KB diff run), and
+  the friction report names the refused command. The run's
   prompt says to keep other commands to one read-only command with absolute
   paths. A new mode file's shell needs get the same treatment.
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
