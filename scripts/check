@@ -646,7 +646,14 @@ class H(http.server.BaseHTTPRequestHandler):
             out = json.dumps({"errors": [{"message": "Forbidden", "extensions": {"type": "forbidden"}}]}).encode()
             self.send_response(400); self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
             return
-        if q.startswith("query { templates"):
+        if "template(id:" in q:
+            owner = {"t-aaa": {"id": "11111111-1111-1111-1111-111111111111", "key": "AAA"}, "t-ws": None,
+                     "t-old": {"id": "99999999-9999-9999-9999-999999999999", "key": "OLD"},
+                     "t-zzz": {"id": "zzzz", "key": "ZZZ"}}.get(v.get("id"), "none")
+            data = {"template": None if owner == "none" else {
+                "id": v["id"], "name": "Epic", "type": "project", "team": owner,
+                "inheritedFrom": None, "templateData": json.dumps({"descriptionData": {"type": "doc"}, "name": "x"})}}
+        elif q.startswith("query { templates"):
             t = lambda i, k, tid, src=None: {"id": i, "name": "Spike", "type": "issue", "updatedAt": "2026-12-07",
                 "team": {"id": tid, "key": k} if tid else None, "inheritedFrom": src}
             data = {"templates": [t("t-ws", None, None), t("t-aaa", "AAA", "11111111-1111-1111-1111-111111111111",
@@ -707,6 +714,20 @@ EOF
   out=$(la templates list --team AAA) || { echo "templates list on an older schema failed"; bad=1; }
   jq -e '[.templates[].inheritedFrom] | all(startswith("unknown"))' <<<"$out" >/dev/null ||
     { echo "older schema: $out"; bad=1; }
+  # templates show: read-only, a listed team's or a workspace template, raw
+  # templateData; another team's, the blocked team's or an unknown one refused.
+  out=$(HOME=$l/home LINEAR_ADMIN_SECURITY=$l/bin/security LINEAR_ADMIN_API=http://127.0.0.1:$port "$tool" templates show --id t-ws) ||
+    { echo "workspace template show failed"; bad=1; }
+  jq -e '.scope == "workspace" and .templateData.descriptionData.type == "doc"' <<<"$out" >/dev/null ||
+    { echo "templates show: $out"; bad=1; }
+  out=$(la templates show --id t-aaa --team AAA)
+  jq -e '.scope == "AAA"' <<<"$out" >/dev/null || { echo "team template show: $out"; bad=1; }
+  for id in t-zzz t-old t-none; do
+    la templates show --id "$id" >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: templates show --id $id"; bad=1; }
+  done
+  la templates update --team AAA --id t-ws --name X >/dev/null 2>&1; st=$?
+  [[ $st == 2 ]] || { echo "a workspace template update wasn't refused (exit $st)"; bad=1; }
   # A permission error is reported as one, once, with nothing retried.
   out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
   [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||

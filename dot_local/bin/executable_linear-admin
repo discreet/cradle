@@ -9,6 +9,8 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] states update --team KEY --id ID [--name N] [--color #hex] [--position N]
   linear-admin [--dry-run] templates list --team KEY   (the team's own and the workspace's, with
                                                          each one's scope and inherited source)
+  linear-admin templates show --id ID          (read-only; a listed team's or a workspace template:
+                                                name, type, scope, inheritedFrom, raw templateData)
   linear-admin [--dry-run] templates create --team KEY --kind issue|project --name N --data FILE.json
   linear-admin [--dry-run] templates update --team KEY --id ID [--name N] [--data FILE.json]
   linear-admin [--dry-run] team show --team KEY
@@ -19,7 +21,8 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
-templates). An update first checks the item belongs to that team. Every
+templates). `templates show` alone needs no --team and also reads a
+workspace template, read-only, so its stored fields can be checked. An update first checks the item belongs to that team. Every
 change is printed before it's made; --dry-run prints it and stops.
 TYPE is one of backlog, unstarted, started, completed, canceled, triage.
 
@@ -207,8 +210,51 @@ def list_templates(tid):
     return sorted(out, key=lambda i: (i["scope"] == "workspace", i["type"] or "", i["name"] or ""))
 
 
+TEMPLATE = "query($id: String!) { template(id: $id) { id name type team { id key }%s templateData } }"
+
+
+def show_template(template_id):
+    """One template, raw: a listed team's or a workspace one, never another
+    team's or the blocked team's. Read-only."""
+    try:
+        t = gql(TEMPLATE % " inheritedFrom { id team { key } }", {"id": template_id}).get("template")
+        known = True
+    except Refuse as e:
+        if "inheritedFrom" not in str(e):
+            raise
+        t = gql(TEMPLATE % "", {"id": template_id}).get("template")
+        known = False
+    if not t:
+        raise Refuse("no template %s" % template_id)
+    team = t.get("team") or {}
+    if team:
+        allowed, blocked = teams()
+        owner = (team.get("id") or "").lower()
+        if owner in blocked.values():
+            raise Refuse("template %s is in a team that's read-only for Claude" % template_id)
+        if owner not in allowed.values():
+            raise Refuse("template %s is in team %s, which isn't one linear-admin may read"
+                         % (template_id, team.get("key") or owner))
+    if known:
+        src = t.get("inheritedFrom") or {}
+        inherited = ("%s (%s)" % (src["id"], (src.get("team") or {}).get("key", "?"))
+                     if src.get("id") else None)
+    else:
+        inherited = "unknown (the API doesn't expose it)"
+    data = t.get("templateData")
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            pass
+    show({"id": t.get("id"), "name": t.get("name"), "type": t.get("type"),
+          "scope": team.get("key") or "workspace", "inheritedFrom": inherited, "templateData": data})
+
+
 def templates(a, key, tid):
-    if a.action == "list":
+    if a.action == "show":
+        show_template(a.id)
+    elif a.action == "list":
         show({"team": key, "templates": list_templates(tid)})
     elif a.action == "create":
         if a.kind not in ("issue", "project"):
@@ -282,12 +328,12 @@ def main():
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dry-run", action="store_true")
     sub = p.add_subparsers(dest="area", required=True)
-    actions = {"states": ("list", "create", "update"), "templates": ("list", "create", "update"),
+    actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
-        s.add_argument("--team", required=True)
+        s.add_argument("--team")
         s.add_argument("--dry-run", action="store_true", dest="dry_run_inner")
         s.add_argument("--id")
         s.add_argument("--name")
@@ -308,6 +354,15 @@ def main():
     a = p.parse_args()
     a.dry_run = a.dry_run or a.dry_run_inner
     try:
+        if a.area == "templates" and a.action == "show":
+            if not a.id:
+                raise Refuse("--id is required to show a template")
+            if a.dry_run:
+                raise Refuse("templates show only reads; --dry-run doesn't apply")
+            show_template(a.id)
+            return 0
+        if not a.team:
+            raise Refuse("--team is required")
         key, tid = team_id(a.team)
         if a.action in ("update",) and area_needs_id(a) and not a.id:
             raise Refuse("--id is required to update")

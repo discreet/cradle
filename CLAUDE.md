@@ -455,7 +455,9 @@ proposed again without a reason. How a decision evolved is in git
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the
   listed teams; Full Access only if Write proves not enough): listed
-  teams only, those operations only, no deletes, each change printed
+  teams only (reading one workspace template's raw data, `templates
+  show`, is the one exception, 2026-12-07; writing to one never is),
+  those operations only, no deletes, each change printed
   first and `--dry-run` to preview, a permission error reported as one
   and never retried; the guard refuses any other `security` command
   naming that item, any keychain dump and any command naming Linear's
