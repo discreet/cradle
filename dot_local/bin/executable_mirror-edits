@@ -11,8 +11,9 @@
 # `synced:` line, and escapes alone (`\$` against `$`, `\~` against `~`:
 # syncs compare with the backslashes removed). Not counted at all: a note
 # whose `synced:` changed since the last commit or that isn't committed yet
-# (a sync wrote it since), and a second sync on the same day as the first,
-# which looks like an edit (so syncs leave a note synced today alone). A
+# (a sync wrote it since). Each pass writes the time in `synced:` (the
+# vault-notes skill), so its writes start a new base; an older date-only
+# value made a second pass on the same day look like an edit. A
 # note moved to another folder as it was (an exact rename) keeps its last
 # sync and the edits since. With --stat, the header and history lines and
 # "+added -removed" instead of the diff: run it first, then the diff of the

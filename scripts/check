@@ -1048,6 +1048,17 @@ mirror_edits() { # mirror notes edited since their last sync, even once committe
   out=$(run "$home/.local/bin/mirror-edits" "$m" "P/c.md") || return 1
   # shellcheck disable=SC2016 # a literal dollar sign
   [[ $out == *'+costs $6'* ]] || { echo "real change beside an escape lost:"; echo "$out"; return 1; }
+  # Two mirror passes on one day: with the time in synced, the second starts
+  # a new base, so its writes aren't the user's edits; a later edit is.
+  printf -- '---\nsynced: 2026-01-06T09:00\n---\nfirst pass\n' >"$m/P/d.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m pass1
+  printf -- '---\nsynced: 2026-01-06T15:30\n---\nsecond pass\n' >"$m/P/d.md"
+  run git -C "$m" add -A && run git -C "$m" commit -q -m pass2
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/d.md") || return 1
+  [[ -z $out ]] || { echo "a second same-day pass counted as an edit:"; echo "$out"; return 1; }
+  echo "user line" >>"$m/P/d.md" && run git -C "$m" add -A && run git -C "$m" commit -q -m backup3
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/d.md") || return 1
+  [[ $out == *"+user line"* && $out == *"last synced 2026-"* ]] || { echo "edit after the second pass lost:"; echo "$out"; return 1; }
   ! run "$home/.local/bin/mirror-edits" "$tmp/no-such-vault" 2>/dev/null || { echo "a missing vault didn't fail"; return 1; }
   rm -rf "$m"
 }
@@ -1070,8 +1081,10 @@ evening_run() { # the journal (only when there's work to journal), then the back
   chmod +x "$e"/.local/bin/* "$e/.local/share/mise/shims/claude" "$e/.local/share/mise/shims/sleep"
   mkdir -p "$e/.config/private-cradle/claude"
   printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' 'Bash(mirror-edits <vault>)' >"$e/.config/private-cradle/claude/journal-tools"
+  mkdir -p "$e/state/cradle/journal/notion" && echo old >"$e/state/cradle/journal/notion/page.md"
   HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(cat "$log") == vault-sync ]] || { echo "quiet day:"; cat "$log"; return 1; }
+  [[ ! -e $e/state/cradle/journal/notion ]] || { echo "the run kept the last run's fetched pages"; return 1; }
   rm "$log"
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(head -1 "$log") == claude*"Don't run vault-sync"* && $(sed -n 2p "$log") == vault-sync ]] ||

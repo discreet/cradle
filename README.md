@@ -668,9 +668,10 @@ or MCP server:
   sync lists such a note as a conflict for you to settle instead. Since
   `vault-sync` commits the vault many times a day, "changed since the last
   commit" would miss most edits. A note whose `synced` changed since the
-  last commit, or that isn't committed yet, counts as just synced. Two
-  syncs of a note on the same day can't be told apart from an edit, so the
-  second shows as one (safe: it's only listed).
+  last commit, or that isn't committed yet, counts as just synced. Each
+  sync writes the time in `synced` (`YYYY-MM-DDTHH:MM`, the `vault-notes`
+  skill), so a second sync on the same day starts a new base instead of
+  looking like your edit; escape-only changes (`\$`) don't count either.
 - Daily notes are configured from `obsidian/` in this repo: today's is
   `Daily/YYYY-MM-DD.md` and starts from `Templates/Daily.md` (`type` and
   `date` properties and `## Notes`, `## Meetings`, `## Terminal`, `## Slack`).

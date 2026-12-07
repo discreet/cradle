@@ -625,7 +625,12 @@ proposed again without a reason. How a decision evolved is in git
   (`mirror-edits` reads the vault's git history since the commit that last
   changed its `synced` line, not the last commit: `vault-sync` commits many
   times a day; an exact move isn't a sync, so it looks past one, 2026-12-04,
-  for the recruiting folder's reorganization).
+  for the recruiting folder's reorganization). `synced` is a date and time
+  (`YYYY-MM-DDTHH:MM`, the `vault-notes` skill; the least-magic fix the user asked for,
+  2026-12-07), so every mirror pass changes it and a second pass on the
+  same day isn't taken for the user's edit. Rejected: marking sync commits
+  in `vault-sync` (a commit also carries other notes' edits) and comparing
+  against the Notion side (needs Notion in the script).
 - **The journal** (`journal` skill, a LaunchAgent at 18:00) writes the day's
   work sessions and commits into `## Terminal` (personal ones left out), and
   Meetings (Calendar plus attached notes) and Slack (`mcp__claude_ai_Slack__*`

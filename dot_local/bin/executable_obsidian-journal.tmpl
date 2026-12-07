@@ -56,6 +56,9 @@ if ! mkdir "$lock" 2>/dev/null; then
   rm -rf "$lock" && mkdir "$lock"
 fi
 echo $$ >"$lock/pid"
+# Where a run puts fetched Notion pages to compare by script (a headless
+# run has no scratchpad); each run starts it empty.
+rm -rf "$dir/notion"
 trap 'rm -rf "$lock"' EXIT
 # Keep the Mac awake until this script ends.
 /usr/bin/caffeinate -i -w $$ >/dev/null 2>&1 &

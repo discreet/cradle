@@ -70,6 +70,15 @@ and happens in an agent.
   (`type: research`, `status`, `kind`, `owner`, `reviewers`, `review_by`,
   `initiatives` as wikilinks, `source`, `synced`), and a project note
   broken out of one has `spawned_from: "[[<Doc>]]"`.
+- **`synced`** is when a mirror pass last wrote the note, as a local
+  date and time, `YYYY-MM-DDTHH:MM` (2026-12-07, the least-magic fix the user asked for; a date
+  alone is from before then). Every pass that writes a mirror note, even
+  only its `synced`, sets it to the current time, so each pass changes the
+  line and `mirror-edits` counts only what came after it as the user's
+  edits; with a date alone, a second pass on the same day looked like one.
+  A page has changed since the note when its last edit is later than
+  `synced` (on or after the date, for a date alone). The callout's
+  "synced YYYY-MM-DD" stays a date.
 - Moving a mirror note (one with `synced`) to another folder: move it
   unchanged and run `vault-sync` before editing it, so the move is
   committed on its own. `mirror-edits` looks past an exact move to the
