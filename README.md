@@ -284,9 +284,19 @@ this, so it's the cheapest and most consistent way to work.
   brief for the agent, or the folder and a first prompt for the new session.
   It also points out signs the hub is drifting (reading code itself, long
   inline Notion work, a session running for days).
-- **Keep the hub fresh:** start a new session each morning, or `/clear`
-  between unrelated work. The journal hook adds the day's agenda and the
-  lesson hook brings back what's relevant, so little is lost.
+- **Keep the hub fresh:** start a new session each morning, not yesterday's
+  with `--continue`, and `/clear` between unrelated work. Use `--continue`
+  only when work was still in flight when the session ended: an agent that
+  hadn't reported, an approval not yet given, a draft partway through.
+  What lasts is already outside the conversation (rules in CLAUDE.md and
+  private-cradle, to-dos and projects in the vault, Notion and Linear,
+  lessons in agentdb), and the morning prep, the journal hook's agenda and
+  the lesson hook rebuild the day. A session kept for days gets condensed
+  into summaries that drop detail, the exact wording of an approval
+  included, and every turn gets slower and costlier.
+- **Ending the day:** wait for background agents to report, then ask the
+  hub to close out your day: it writes the open items into the daily note,
+  where the next morning's session picks them up.
 
 **Terminal layout:** one tab for work, with the hub and a shell pane beside it
 for commands you run yourself, plus a tab per repo only while you're changing

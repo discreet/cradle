@@ -434,7 +434,19 @@ proposed again without a reason. How a decision evolved is in git
   second session or focused work), the next step ready, and drift signs; it never
   opens tabs itself. A rule for the main session, not the
   tabled `work-lead` agent. private-cradle says which of its work is
-  specialized.
+  specialized. **The hub starts fresh each morning** (the user's call,
+  2026-12-08): never resume the previous day's session with `--continue`;
+  `--continue` only when work was in flight when it ended (a background
+  agent not yet reported, an approval not yet given, a draft partway
+  through). Durable state already lives outside the conversation (rules
+  here and in private-cradle; to-dos and projects in the vault, Notion and
+  Linear; lessons in agentdb) and the morning prep rebuilds the day's
+  context, while a multi-day session gets condensed into summaries that
+  drop detail, including the exact approval wording the Notion and Linear
+  rules depend on, makes every turn slower and costlier, and cuts across
+  the per-day journal and agentdb session ids. To end the day, wait for
+  background agents to report, then "close out my day": the hub writes
+  the open items into the daily note for the fresh session.
 - **Linear: writes only in the user's listed teams** (the user's calls,
   2026-12-07). A Linear agent (private-cradle) writes freely inside the
   teams private-cradle's `claude/linear-guard` lists for routine work
