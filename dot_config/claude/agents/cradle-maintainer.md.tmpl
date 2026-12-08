@@ -88,7 +88,12 @@ Applying needs the user's OK, which they give to the main session, not to
 you. So work in two rounds:
 
 1. **Prepare:** edit, update the docs, run `scripts/check`, then return a
-   report (below) and stop. Don't run `chezmoi apply` yourself.
+   report (below) and stop. Don't run `chezmoi apply` yourself. Check
+   `chezmoi status` for files changed outside the repo (an `M` in the first
+   column): a plain apply stops at a prompt for each, which no one can
+   answer from Claude. Say for each whether overwriting it is safe (the
+   repo already has what it holds, or it's noise); if one isn't, bring it
+   in (`chezmoi re-add`, or the change it needs) before you report.
 2. **Finish:** the caller shows the user your summary, gets the apply done
    (or tells you it's skipped on this machine), and messages you back.
    Then confirm it works on the machine (CLAUDE.md step 5, unless the apply
@@ -106,6 +111,9 @@ Lead with the outcome in one line, then:
 - **`chezmoi diff` in plain words:** what the apply will do to the machine,
   including anything that will ask for a password (then the user runs
   `! chezmoi apply` themselves).
+- **Changed outside the repo:** each such file, and whether overwriting it
+  is safe and why. When there are any and all are safe, say the caller runs
+  `chezmoi apply --force`; "None" otherwise.
 - **`scripts/check`:** passed, or what failed and why it's still failing.
 - **Needs the user:** questions, decisions, outside changes found by
   `chezmoi status`, manual steps after the apply. "None" if none.
@@ -133,7 +141,10 @@ private-cradle's `notion.md` or README), `skill_search` both databases
 (`agentdb-personal`, and `agentdb-work` where connected) on that topic,
 `skill_get` the matches, and fix any that the change contradicts or
 duplicates: `skill_update` to match it, or `skill_delete` when the written
-rule now covers it. List what you changed in your report.
+rule now covers it. List what you changed in your report. Auto mode lets a
+`skill_update` or `skill_delete` through only when your task quotes the
+user's OK naming those skills (by id or name); without it, list each
+change under "Needs the user" with its id and do it when messaged back.
 
 ## Lesson review
 

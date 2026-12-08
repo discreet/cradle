@@ -9,8 +9,11 @@ setup, or a question about it, from any folder, delegate it to the
 `cradle-maintainer` agent, which makes the change in that repo. It stops
 before `chezmoi apply` and returns a summary: show it to the user, run
 `chezmoi apply` (the user's OK), then message the agent back to confirm,
-commit and push. Inside the repo you may also work directly, following its
-CLAUDE.md.
+commit and push. The summary lists each file changed outside the repo and
+whether overwriting it is safe: when it lists any and all are safe, run
+`chezmoi apply --force` (a plain apply stops at a prompt Claude can't
+answer); when one isn't, send it back to the agent to resolve first.
+Inside the repo you may also work directly, following its CLAUDE.md.
 {{- if .privateCradleRepo }}
 Anything about the setup that can't be public (private notes, work skills,
 agents and settings) lives in private-cradle, `~/.config/private-cradle`,
@@ -35,6 +38,10 @@ the work lives and keep indexes and links tidy. Suggest a separate session
 only for real code changes in a repo (started inside it) or a long setup
 project, with a ready prompt; never for work an agent can do. When the user
 asks where a task should run (`/workflow`), use the `workflow` skill.
+Handing work to an agent, give the task, not the method: the agent's own
+file says how (Linear issue links, for one, go through `linear-admin
+relations` after the other moves and are checked with `relations list`).
+Relay the user's OK in full, word for word, never shortened with "…".
 {{- end }}
 
 Edit only what the user owns, and only with their approval. Never edit
@@ -53,7 +60,8 @@ skill, the only rules for it.
 area or the generic `notion` agent (private-cradle's README lists them),
 with the exact change and the user's approval quoted word for word; without
 that quote the agent only proposes. When the user asks for a Notion change,
-show it exactly, get their OK, then hand it off.
+show the exact text first, get their OK, then hand it off; never hand off
+a general request for the agent to draft and write.
 {{- else }} No Notion page counts as the user's on this machine: propose
 changes instead of making them.
 {{- end }}

@@ -28,7 +28,12 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
    `chezmoi apply` (options after `apply`): the ask rule doesn't match
    `chezmoi --verbose apply` or a full path to chezmoi. If the apply needs a
    password (`sudo` for a cask, `chsh`), ask the user to run
-   `! chezmoi apply` themselves.
+   `! chezmoi apply` themselves. A file changed outside the repo makes a
+   plain apply stop at a prompt Claude can't answer ("could not open a new
+   TTY"), so the summary lists each one from `chezmoi status` and says
+   whether overwriting it is safe; if all are, the apply is
+   `chezmoi apply --force`; if one isn't, `chezmoi re-add` it or resolve it
+   first (2026-12-08).
 5. Confirm it works on the machine: run the tool, open the config, `mise ls`,
    `launchctl print gui/$(id -u)/<label>`, whatever fits.
 6. Commit and push; no asking needed, never force-push. Then tag a release
@@ -360,6 +365,10 @@ proposed again without a reason. How a decision evolved is in git
     agentdb hides its delete tools unless the server allows them
     (`AGENTDB_MCP_ALLOW`); only `cradle-maintainer`'s own servers allow
     `agentdb_delete` and `skill_delete`, for the review and that cleanup.
+    Auto mode refuses those deletes and `skill_update` unless the task
+    quotes the user's OK naming the skills, so the caller quotes it; no
+    allow rule (2026-12-08: a rule matches the tool name in every session
+    with that server, and the quoted OK already works).
     agentdb's causal graph, learning and pattern tools aren't used.
 - **The setup improves continuously, from friction, not workarounds**
   (the user's rule, 2026-12-05: "I rather have expected behavior than work
@@ -456,7 +465,9 @@ proposed again without a reason. How a decision evolved is in git
   (triage moves, labels, statuses, the issues and stories asked for,
   comments) and asks first for bulk changes, new projects, deletes and
   archives; a Notion initiative's Linear project is created only after the
-  user's OK. A team the list marks `blocked` gets no writes at all (one
+  user's OK. Issue links go through `linear-admin relations`, after the
+  other moves, then are checked with `relations list` (the hub hands the
+  task, not the method: the agent's file says how). A team the list marks `blocked` gets no writes at all (one
   the user owns but hasn't reviewed). Workspace-level labels and
   templates are never changed; no tickets or to-dos for colleagues unless
   asked. `linear-guard`, a `PreToolUse` hook on Linear's MCP tools and on
@@ -519,7 +530,10 @@ proposed again without a reason. How a decision evolved is in git
   new ones included, without `agent_id`/`agent_type` (`--agent` forces the
   agent check). The global instructions keep only a short "Notion"
   section; the full rules are the `notion-editing` skill, which the agents
-  load. Rejected: only big jobs to an agent, a rule without the hook.
+  load. The hub shows the user the exact text before handing a write off
+  and relays the OK in full, never shortened with "…"; a general request
+  isn't an OK for text the user hasn't seen (2026-12-08). Rejected: only
+  big jobs to an agent, a rule without the hook.
 - **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
   rules 1–9 in the `notion-editing` skill. They take precedence over
