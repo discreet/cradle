@@ -32,8 +32,10 @@
 #   variables, mentioning ~/.aws/credentials, or writing ~/.aws/config.
 # These tools behind another program (sudo, xargs, mise exec, a variable)
 # are refused, since their arguments can't be checked; `env` and `bash -c
-# '...'` are followed. Blocking is exit 2 with a reason Claude sees;
-# anything else passes.
+# '...'` are followed. A here-document's body is data when the line it
+# starts on names no AWS tool or runner (python3 - <<EOF, cat > f <<EOF),
+# so it isn't checked; fed to a shell it is. Blocking is exit 2 with a
+# reason Claude sees; anything else passes.
 #
 # It guards against using a write role by mistake or habit, not against
 # hiding the tools on purpose, and it reads the command, not the program:
@@ -256,6 +258,48 @@ def check_granted(args):
                "runs it in the terminal" % " ".join(words[:2]))
 
 
+HEREDOC = re.compile(r"(?<!<)<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+
+
+def strip_data_heredocs(line):
+    """The line without the bodies of here-documents that feed only data.
+
+    A body is text for its command (python3, cat, tee...), not commands, so
+    its quotes and any AWS tool it mentions aren't checked. It stays when the
+    line it starts on also names an AWS tool or a program that could run it
+    (bash, sh, xargs... or `cat <<EOF | bash`), or when its end isn't found.
+    """
+    lines, out, i = line.split("\n"), [], 0
+    while i < len(lines):
+        cur = lines[i]
+        out.append(cur)
+        i += 1
+        # Operators outside quotes only: an even number of each quote before
+        # it, counted from the last $( (as in git commit -m "$(cat <<'EOF').
+        ops = []
+        for m in HEREDOC.finditer(cur):
+            before = cur[:m.start()].rsplit("$(", 1)[-1]
+            if before.count("'") % 2 == 0 and before.count('"') % 2 == 0:
+                ops.append(m.groups())
+        if not ops:
+            continue
+        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
+        keep = bool(words & (GUARDED | RUNNERS))
+        for dash, _, delim in ops:
+            j = i
+            while j < len(lines) and (lines[j].lstrip("\t") if dash else lines[j]) != delim:
+                j += 1
+            if j >= len(lines):  # no end: leave the rest for the parser to refuse
+                out.extend(lines[i:])
+                return "\n".join(out)
+            if keep:
+                out.extend(lines[i:j + 1])
+            else:
+                out.append(lines[j])
+            i = j + 1
+    return "\n".join(out)
+
+
 def check_line(line, env, depth=0):
     if depth > 3:
         raise Deny("AWS tools nested too deep to check")
@@ -269,7 +313,8 @@ def check_line(line, env, depth=0):
     if CONFIG_FILE.search(plain) and WRITES_FILE.search(plain):
         raise Deny("the command may write ~/.aws/config; the user changes it in the "
                    "terminal (granted sso populate)")
-    if not WORD.search(plain):
+    line = strip_data_heredocs(line)
+    if not WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
     cmd = []
     skip = False

@@ -510,6 +510,25 @@ EOF
 2|A=aws; $A s3 ls
 2|aws s3 ls 'unterminated
 EOF
+  # A here-document's body is data for a program that doesn't run it (python3, cat...),
+  # so its quotes and AWS commands aren't checked; fed to a shell, or with a broken
+  # line outside it, it's checked as before.
+  local nl=$'\n' q="'"
+  while IFS='|' read -r want cmd; do
+    cmd=${cmd//\\n/$nl}; cmd=${cmd//\\q/$q}
+    run home "$cmd"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: ${cmd//$nl/\\n}"; bad=1; }
+  done <<'EOF'
+0|python3 - <<\qEOF\q\nprint("it\qs aws s3 rm --profile acct-b/Admin")\nEOF
+0|cat > notes.md <<EOF\nDon\qt run aws s3 rm s3://x --profile acct-b/Admin\nEOF
+0|git commit -m "$(cat <<\qEOF\q\nfix: aws isn\qt run\nEOF\n)"
+0|python3 - <<\qEOF\q\nx = 1\nEOF\naws s3 ls --profile acct-b/ReadOnly
+2|bash <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
+2|cat <<\qEOF\q | sh\naws s3 ls --profile acct-b/Admin\nEOF
+2|python3 - <<\qEOF\q\nx = 1\nEOF\naws s3 ls --profile acct-b/Admin
+2|python3 - <<\qEOF\q\nit\qs aws with no end
+2|echo "<<EOF"\naws s3 ls \qx\nEOF
+EOF
   # The session's own profile counts; keys inherited from a shell that ran assume block it.
   run home 'aws s3 ls' AWS_PROFILE=acct-b/Admin; st=$?
   [[ $st == 2 ]] || { echo "the session's write profile passed (exit $st)"; bad=1; }
