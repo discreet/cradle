@@ -458,7 +458,16 @@ proposed again without a reason. How a decision evolved is in git
   background agents to report, writes the open items (pending approvals,
   waiting-on items, in-flight work) into today's daily note under
   `## Open items`, backs up and reminds the user to start fresh; the next
-  morning's `/journal agenda` lists them.
+  morning's `/journal agenda` lists them. **A day plan lives in the
+  daily note** (the user's call, 2026-12-08: "Keep this schedule for
+  tomorrow though as we work. Your responsibility is to keep me on task
+  and on time.", after "No, don't mark them on my calendar."): a
+  `**Plan for <Ddd> YYYY-MM-DD**` line and a table in `## Notes`, never on
+  the calendar unless asked; `/journal agenda` shows it and copies it
+  into the day's note, and the hub keeps the user to it (global
+  instructions: the block now and next, overruns, off-plan requests into
+  "Open" blocks unless urgent, one PushNotification at a block change
+  when the user is likely away).
 - **Linear: writes only in the user's listed teams** (the user's calls,
   2026-12-07). A Linear agent (private-cradle) writes freely inside the
   teams private-cradle's `claude/linear-guard` lists for routine work

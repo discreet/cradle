@@ -53,15 +53,21 @@ or remove their text. It looks like this:
    what it moved. If it skipped a note because the archive already has one
    for that day, or says it has no access, tell the user what it printed;
    it never overwrites, so both copies are kept for them to merge.
-2. **Day:** today. Skip the rest if Google Calendar tools
+2. **Day plan:** if the previous weekday's note (or today's) has a
+   `**Plan for <Ddd> YYYY-MM-DD**` block for today in its `## Notes` (the
+   bold line and the table under it), show it to the user and, unless
+   today's note already has it, copy it to the top of today's `## Notes`
+   (find or create the note as below). It's never put on the calendar.
+   The hub keeps the user to it through the day (global instructions).
+3. **Day:** today. Skip the rest if Google Calendar tools
    (`mcp__claude_ai_Google_Calendar__*`) aren't available, and say so.
-3. List today's events (see "Which events" below).
-4. Find or create today's note (below), then add a heading for every event
+4. List today's events (see "Which events" below).
+5. Find or create today's note (below), then add a heading for every event
    that has none, in time order, matching existing headings as above. Keep
    everything already in the section, and end it with `%% agenda %%` unless
    it already ends with `%% journal %%`. Running it again later in the day
    adds only new events.
-5. **Yesterday's open items:** if the last weekday's note has a
+6. **Yesterday's open items:** if the last weekday's note has a
    `## Open items` section (from `/journal close`), list its unchecked
    items to the user in one line each, so the fresh session starts from
    them. Don't copy them: each lives in that note until it's done.
@@ -89,8 +95,12 @@ ends.
    flight, with a few words on where to pick it up. An item that already
    lives elsewhere (a hub note's Action items, a project note, Linear) gets
    a link to it, not a copy. Nothing open: `- Nothing.`
-4. **Back up:** run `vault-sync`, as in the summary's last step.
-5. **Remind the user** to start a new session tomorrow morning rather than
+4. **Tomorrow's plan:** if the user agrees a plan for the next working
+   day, write it into today's `## Notes` as a `**Plan for <Ddd>
+   YYYY-MM-DD**` line and a table (Time | Block, with "Open" buffer
+   blocks), never on the calendar; tomorrow's agenda copies it forward.
+5. **Back up:** run `vault-sync`, as in the summary's last step.
+6. **Remind the user** to start a new session tomorrow morning rather than
    `--continue` this one, unless they've just left work in flight that only
    this conversation holds.
 

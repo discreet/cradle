@@ -302,6 +302,15 @@ this, so it's the cheapest and most consistent way to work.
   open (pending approvals, waiting-on items, in-flight work) into today's
   daily note under `## Open items`, backs up the vault and reminds you to
   start fresh. The next morning's agenda lists those items.
+- **A day plan:** when you agree a plan of time blocks with the hub, it
+  goes in the daily note (a bold "Plan for <day>" line and a table under
+  Notes), not on your calendar unless you ask. The next morning's agenda
+  shows it and copies it into the new note, and through the day the hub
+  keeps you on task and on time: it says which block you're in and
+  what's next, flags a block running over and what to drop or move into
+  an "Open" block, steers new requests into the open blocks unless
+  they're urgent, and sends one phone push at a block change when you're
+  likely away.
 
 **Terminal layout:** one tab for work, with the hub and a shell pane beside it
 for commands you run yourself, plus a tab per repo only while you're changing
