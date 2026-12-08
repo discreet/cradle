@@ -294,9 +294,11 @@ this, so it's the cheapest and most consistent way to work.
   the lesson hook rebuild the day. A session kept for days gets condensed
   into summaries that drop detail, the exact wording of an approval
   included, and every turn gets slower and costlier.
-- **Ending the day:** wait for background agents to report, then ask the
-  hub to close out your day: it writes the open items into the daily note,
-  where the next morning's session picks them up.
+- **Ending the day:** type `/journal close` (or say "close out my day") in
+  the hub. It waits for background agents to report, writes what's still
+  open (pending approvals, waiting-on items, in-flight work) into today's
+  daily note under `## Open items`, backs up the vault and reminds you to
+  start fresh. The next morning's agenda lists those items.
 
 **Terminal layout:** one tab for work, with the hub and a shell pane beside it
 for commands you run yourself, plus a tab per repo only while you're changing
@@ -482,7 +484,7 @@ the `superlogical` MCP server.
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
 | `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
-| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed) and the weekday morning run (see Obsidian); installed only when a work vault is set |
+| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, each with its last sync and the commits since, ignoring escape-only changes (`\$` against `$`); `--stat` lists the edited notes with counts instead of diffs, and naming notes shows only them, so a headless run never needs `git log` or a search of saved output (`--list`: every mirror note's path, `synced` and `source`, which the headless sync matches Notion's changed pages against), from the vault's git history (a note moved unchanged, in a commit of its own, keeps its last sync; the `vault-notes` skill says to move mirror notes that way), so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network (Claude's API, and github.com over HTTPS and SSH for the backups) before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_mcp-auth-check`, `private_Library/LaunchAgents/local.mcp-auth-check.plist.tmpl` | At login and every two hours, posts a macOS notification when an MCP server that signs in (Superlogical's) needs `/mcp` again; once a day while it stays signed out, never just for being offline. Log: `~/Library/Logs/mcp-auth-check.log` |
@@ -748,7 +750,8 @@ or MCP server:
   Google Calendar events into `## Meetings` as
   `### 10:00 Title (with who)` headings; type your notes under them, or start
   one with the Meeting template for a meeting that isn't there. Running it
-  again adds only new events. On weekdays, Claude does it once a day without
+  again adds only new events. It also lists the last weekday's unchecked
+  `## Open items` (from `/journal close`). On weekdays, Claude does it once a day without
   asking, saying so in one line: when you start it, or at your first message
   of the day in a session left open overnight.
 - `/journal [YYYY-MM-DD]` writes that day's daily note sections:
@@ -762,6 +765,13 @@ or MCP server:
   sections, except Meetings, where it merges and keeps your notes. Meetings
   and Slack come from [claude.ai connectors](#claudeai-connectors); a source
   with nothing that day gets `- Nothing.`
+- `/journal close` (or "close out my day") ends the hub's day: it lists
+  background agents that haven't reported and waits for them, then writes
+  pending approvals, waiting-on items and in-flight work into today's note
+  under `## Open items` as Tasks items (`#waiting` for someone else's move;
+  a link where the item already lives elsewhere), backs up and reminds you
+  to start a fresh session tomorrow. Only when you ask; never in the
+  evening run.
 - A LaunchAgent runs it every evening at 18:00 (on waking, if the Mac was
   asleep), only if there were work sessions or commits that day, then runs
   `vault-sync` either way. Log:

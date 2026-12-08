@@ -1,13 +1,14 @@
 ---
 name: journal
-description: Write or refresh the "Meetings", "Terminal" and "Slack" sections (and any private-cradle adds) of a daily note in the user's work Obsidian vault, summarising a day's Google Calendar meetings (with the user's own notes), work Claude Code sessions, work git commits and the Slack conversations the user took part in or was mentioned in. Also adds today's meetings to the note as headings to take notes under (`/journal agenda`). Use when the user asks to journal, log or summarise their day (or a given date) into Obsidian, or to add today's meetings or agenda to their daily note; the evening LaunchAgent also runs it.
+description: Write or refresh the "Meetings", "Terminal" and "Slack" sections (and any private-cradle adds) of a daily note in the user's work Obsidian vault, summarising a day's Google Calendar meetings (with the user's own notes), work Claude Code sessions, work git commits and the Slack conversations the user took part in or was mentioned in. Also adds today's meetings to the note as headings to take notes under (`/journal agenda`), and closes out the day's hub session (`/journal close`: background agents that haven't reported, then pending approvals, waiting-on items and in-flight work into today's note as open items, so tomorrow's fresh session picks them up). Use when the user asks to journal, log or summarise their day (or a given date) into Obsidian, to add today's meetings or agenda to their daily note, or to close out, wrap up or end their day; the evening LaunchAgent also runs it.
 ---
 
 # Journal
 
-Two modes: **agenda** (`/journal agenda`, or "add today's meetings") puts
+Three modes: **agenda** (`/journal agenda`, or "add today's meetings") puts
 today's meetings into the note so the user can take notes under them; the
-**summary** (`/journal [YYYY-MM-DD]`) writes the day's sections.
+**summary** (`/journal [YYYY-MM-DD]`) writes the day's sections; **close**
+(`/journal close`, or "close out my day") ends the day's hub session.
 
 ## The Meetings section
 
@@ -60,6 +61,38 @@ or remove their text. It looks like this:
    everything already in the section, and end it with `%% agenda %%` unless
    it already ends with `%% journal %%`. Running it again later in the day
    adds only new events.
+5. **Yesterday's open items:** if the last weekday's note has a
+   `## Open items` section (from `/journal close`), list its unchecked
+   items to the user in one line each, so the fresh session starts from
+   them. Don't copy them: each lives in that note until it's done.
+
+## Close
+
+Only when the user asks (never in a headless run). The hub starts fresh each
+morning, so anything still open has to be written down before the session
+ends.
+
+1. **Background agents:** list every agent started in this session that
+   hasn't reported yet (name and task). If there are any, say so and stop:
+   finish the close when they've reported, unless the user says to close
+   now; then each one is in-flight work (step 2).
+2. **Collect what's open** from this session: approvals the user hasn't
+   given (an apply, a Notion or Linear change, a commit), items waiting on
+   someone else, and work in flight (an agent that hasn't reported, a draft
+   partway through, a change made but not committed), each with where it
+   lives (the agent's name, the file, the Notion page, the ticket).
+3. **Write them into today's note** (find or create it as below) under
+   `## Open items`, replacing that section if it's there and touching
+   nothing else (add it after `## Notes`, or at the top of the body). One
+   Tasks item each, the to-do rules applying: `- [ ] Approve …`,
+   `- [ ] … #waiting` for someone else's move, `- [ ] Resume …` for work in
+   flight, with a few words on where to pick it up. An item that already
+   lives elsewhere (a hub note's Action items, a project note, Linear) gets
+   a link to it, not a copy. Nothing open: `- Nothing.`
+4. **Back up:** run `vault-sync`, as in the summary's last step.
+5. **Remind the user** to start a new session tomorrow morning rather than
+   `--continue` this one, unless they've just left work in flight that only
+   this conversation holds.
 
 ## Summary
 

@@ -444,9 +444,12 @@ proposed again without a reason. How a decision evolved is in git
   context, while a multi-day session gets condensed into summaries that
   drop detail, including the exact approval wording the Notion and Linear
   rules depend on, makes every turn slower and costlier, and cuts across
-  the per-day journal and agentdb session ids. To end the day, wait for
-  background agents to report, then "close out my day": the hub writes
-  the open items into the daily note for the fresh session.
+  the per-day journal and agentdb session ids. To end the day, "close out
+  my day" (`/journal close`, the user's call, 2026-12-08) waits for
+  background agents to report, writes the open items (pending approvals,
+  waiting-on items, in-flight work) into today's daily note under
+  `## Open items`, backs up and reminds the user to start fresh; the next
+  morning's `/journal agenda` lists them.
 - **Linear: writes only in the user's listed teams** (the user's calls,
   2026-12-07). A Linear agent (private-cradle) writes freely inside the
   teams private-cradle's `claude/linear-guard` lists for routine work
