@@ -619,6 +619,14 @@ proposed again without a reason. How a decision evolved is in git
   18:00 after the journal (a machine without a work vault has its own 18:00
   agent) and after the next session fills in Slack and Meetings (allowed
   without asking). Rejected: Obsidian Sync, iCloud Drive, Time Machine.
+  Declined fixes (the user's calls, 2026-12-08; don't propose them in the
+  setup review again): committing only finished notes (the repo is a
+  private backup, an early commit of a note in progress is harmless and
+  the next sync supersedes it, and a per-file option isn't worth its
+  complexity); silencing the "child setpgid … Operation not permitted"
+  line `vault-sync` prints under Claude's sandbox while committing fine
+  (revisit only if it hides real errors or keeps showing up as setup
+  friction).
 - **Note conventions** (the user's rules, 2026-12-01, in the global
   instructions): every note has a `type` (`daily`, `hub`, `repo-review`,
   `reference`, `plan`, `project`, `research`, plus private-cradle's), and
