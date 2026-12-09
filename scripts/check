@@ -507,7 +507,6 @@ EOF
 2|terraform workspace new foo
 2|terraform import aws_s3_bucket.x y
 2|terraform init -migrate-state
-2|terraform test
 2|AWS_PROFILE=acct-b/Admin terraform plan
 2|terragrunt run --all apply
 2|tofu apply
@@ -543,6 +542,50 @@ EOF
 2|python3 - <<\qEOF\q\nx = 1\nEOF\naws s3 ls --profile acct-b/Admin
 2|python3 - <<\qEOF\q\nit\qs aws with no end
 2|echo "<<EOF"\naws s3 ls \qx\nEOF
+EOF
+  # terraform test passes only when every test file mocks every provider the module uses
+  # (local-only ones aside); find runs nothing but its -exec commands. @ is the fixtures' folder.
+  local tf=$a/tf d
+  for d in mocked unmocked alias partial localonly downloaded spec; do mkdir -p "$tf/$d/tests"; done
+  printf 'terraform {\n  required_providers {\n    aws = { source = "hashicorp/aws" }\n    random = { source = "hashicorp/random" }\n  }\n}\nresource "aws_s3_bucket" "b" {}\n' |
+    tee "$tf/mocked/main.tf" "$tf/unmocked/main.tf" "$tf/alias/main.tf" "$tf/partial/main.tf" "$tf/downloaded/main.tf" \
+      "$tf/spec/main.tf" >/dev/null
+  echo 'resource "google_storage_bucket" "g" {} # a second provider' >>"$tf/partial/main.tf"
+  mkdir -p "$tf/downloaded/.terraform/modules/x" "$tf/downloaded/.terraform/providers/p"
+  echo 'resource "google_storage_bucket" "g" {}' >"$tf/downloaded/.terraform/modules/x/main.tf"
+  echo 'resource "tailscale_acl" "ignored" {}' >"$tf/downloaded/.terraform/providers/p/main.tf"
+  echo 'resource "random_id" "r" {}' >"$tf/localonly/main.tf"
+  printf '# mock_provider "aws" {} in a comment does not count\nmock_provider "aws" {\n  mock_resource "aws_s3_bucket" {\n    defaults = { arn = "arn:x" }\n  }\n}\nrun "plan" {\n  command = plan\n}\n' >"$tf/mocked/tests/main.tftest.hcl"
+  cp "$tf/mocked/tests/main.tftest.hcl" "$tf/partial/tests/"
+  cp "$tf/mocked/tests/main.tftest.hcl" "$tf/downloaded/tests/"
+  cp "$tf/mocked/tests/main.tftest.hcl" "$tf/spec/tests/"
+  printf 'run "apply" {}\n' >"$tf/localonly/tests/main.tftest.hcl"
+  printf '# mock_provider "aws" {}\nrun "apply" {}\n' >"$tf/unmocked/tests/main.tftest.hcl"
+  printf 'mock_provider "aws" {\n  alias = "fake"\n}\nrun "apply" {}\n' >"$tf/alias/tests/main.tftest.hcl"
+  mkdir -p "$tf/spec/spec" && printf 'run "apply" {}\n' >"$tf/spec/spec/real.tftest.hcl"
+  while IFS='|' read -r want cmd; do
+    cmd=${cmd//@/$tf}
+    run home "$cmd"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $cmd"; bad=1; }
+  done <<'EOF'
+0|cd @/mocked && terraform test
+0|terraform -chdir=@/mocked test -verbose
+0|cd @/mocked && tofu test -filter=tests/main.tftest.hcl
+0|cd @/localonly && terraform test
+0|cd @/spec && terraform test
+0|find @ -name '*.tf' -path '*terraform*'
+0|find terraform -name '*.tftest.hcl' -print
+0|find . -name '*.tf' -exec grep -l terraform {} \;
+2|cd @/unmocked && terraform test
+2|cd @/alias && terraform test
+2|cd @/partial && terraform test
+2|cd @/downloaded && terraform test
+2|cd @/spec && terraform test -test-directory=spec
+2|cd @/nope && terraform test
+2|cd @/mocked && terraform test && terraform apply
+2|terragrunt test
+2|find . -name '*.tf' -exec terraform apply -auto-approve \;
+2|find . -execdir aws s3 rm s3://x --profile acct-b/Admin \;
 EOF
   # The session's own profile counts; keys inherited from a shell that ran assume block it.
   run home 'aws s3 ls' AWS_PROFILE=acct-b/Admin; st=$?

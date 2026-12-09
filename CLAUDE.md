@@ -184,7 +184,9 @@ proposed again without a reason. How a decision evolved is in git
   `--profile` out literally (2026-12-09). The hub's `/journal agenda` says
   whether the AWS sign-in is still valid, so a deep dive doesn't run on
   code alone unnoticed. Terraform runs read-only commands only (plan,
-  show, output); applies are the user's. An AWS MCP server, if added, runs
+  show, output), plus `terraform test` when every test file mocks every
+  provider the module uses (2026-12-09: it then reaches nothing; the
+  guard checks the files); applies are the user's. An AWS MCP server, if added, runs
   with the read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't

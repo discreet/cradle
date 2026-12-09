@@ -30,13 +30,21 @@
 #   taint, untaint, force-unlock, login, logout, init -migrate-state, and
 #   state and workspace changes are refused; anything that reaches AWS
 #   (plan, init, show, output, state list...) needs a read-only profile.
+#   `terraform test` passes only when it can't reach anything: every test
+#   file (*.tftest.hcl in the module and its test directory) has a
+#   mock_provider (not an alias) for every provider the module's .tf files
+#   use (required_providers, provider blocks, resource and data types,
+#   modules under .terraform/modules included), local-only ones (random,
+#   null, local, tls, time, archive, terraform) aside. It never uses the
+#   backend. The module is the hook's cwd, followed through `cd` and -chdir.
 # - granted: only help, --version, doctor and `sso login`; assume and
 #   assumego: never (they hand a shell credentials).
 # - anywhere in the line: setting AWS key, token, config-file or role
 #   variables, mentioning ~/.aws/credentials, or writing ~/.aws/config.
 # These tools behind another program (sudo, xargs, mise exec, a variable)
-# are refused, since their arguments can't be checked; `env` and `bash -c
-# '...'` are followed. A here-document's body is data when the line it
+# are refused, since their arguments can't be checked; `env`, `bash -c
+# '...'` and `find ... -exec` are followed. find runs nothing else, so a
+# path or pattern naming terraform (find terraform -name '*.tf') is fine. A here-document's body is data when the line it
 # starts on names no AWS tool or runner (python3 - <<EOF, cat > f <<EOF),
 # so it isn't checked; fed to a shell it is. Blocking is exit 2 with a
 # reason Claude sees; anything else passes.
@@ -46,6 +54,7 @@
 # a profile named inside a script, an SDK call or a kubeconfig's exec
 # entry is out of its reach.
 import configparser
+import itertools
 import json
 import os
 import re
@@ -275,11 +284,81 @@ def check_aws(args, env):
     check_profile("aws " + " ".join(words[:2]), profile, reading)
 
 
+LOCAL_PROVIDERS = {"random", "null", "local", "tls", "time", "archive", "terraform"}
+COMMENTS = re.compile(r"/\*.*?\*/|(#|//)[^\n]*", re.S)
+
+
+def braced(text, start):
+    """The text inside the braces whose opening { is just before `start`."""
+    depth, j = 1, start
+    while j < len(text) and depth:
+        depth += {"{": 1, "}": -1}.get(text[j], 0)
+        j += 1
+    return text[start:j - 1]
+
+
+def block_bodies(text, head):
+    """(name, body) for each `head "name" {...}` block in HCL text."""
+    for m in re.finditer(r'(?m)^\s*%s\s+"([\w-]+)"[^{\n]*\{' % head, text):
+        yield m.group(1), braced(text, m.end())
+
+
+def module_providers(top):
+    """Providers the module under `top` uses, from its .tf files (and downloaded modules)."""
+    found = set()
+    for root, dirs, files in os.walk(top):
+        rel = os.path.relpath(root, top)
+        if rel == ".terraform":  # downloaded modules, not providers or state
+            dirs[:] = [d for d in dirs if d == "modules"]
+            continue
+        dirs[:] = [d for d in dirs if not d.startswith(".") or (rel == "." and d == ".terraform")]
+        for f in files:
+            if not f.endswith(".tf"):
+                continue
+            with open(os.path.join(root, f), errors="replace") as fh:
+                text = COMMENTS.sub("", fh.read())
+            for m in re.finditer(r"required_providers\s*\{", text):
+                found |= set(re.findall(r'(?m)^\s*([\w-]+)\s*=\s*\{', braced(text, m.end())))
+            found |= {n for n, _ in block_bodies(text, "provider")}
+            for kind in ("resource", "data", "ephemeral"):
+                found |= {n.split("_")[0] for n, _ in block_bodies(text, kind)}
+    return found - LOCAL_PROVIDERS
+
+
+def test_is_offline(top, test_dir):
+    """None when `terraform test` in `top` mocks every provider it could reach, else why not."""
+    if not os.path.isdir(top):
+        return "can't find the module folder %s" % top
+    files = [os.path.join(d, f) for d in (top, os.path.join(top, test_dir)) if os.path.isdir(d)
+             for f in sorted(os.listdir(d)) if f.endswith((".tftest.hcl", ".tftest.json"))]
+    needed = module_providers(top)
+    for path in files:
+        if path.endswith(".json"):
+            return "%s is JSON, which the guard doesn't read" % os.path.basename(path)
+        with open(path, errors="replace") as fh:
+            text = COMMENTS.sub("", fh.read())
+        mocked = {n for n, body in block_bodies(text, "mock_provider")
+                  if not re.search(r"(?m)^\s*alias\s*=", body)}
+        missing = needed - mocked
+        if missing:
+            return "%s doesn't mock %s" % (os.path.basename(path), ", ".join(sorted(missing)))
+    return None
+
+
 def check_terraform(tool, args, env):
     words = [a for a in args if not a.startswith("-chdir")]
     sub = next((a for a in words if not a.startswith("-")), "")
     if not sub or sub in TF_OFFLINE or any(a in ("-help", "--help", "-h") for a in args):
         return
+    if sub == "test" and tool in ("terraform", "tofu"):
+        top = os.path.join(env.get("PWD") or os.getcwd(), flag_value(args, "-chdir") or ".")
+        test_dir = flag_value(words, "-test-directory") or "tests"
+        why = test_is_offline(os.path.normpath(os.path.expanduser(top)), test_dir)
+        if why is None:
+            return
+        raise Deny("%s test runs its tests against real providers unless every test file "
+                   "mocks them (mock_provider), and %s. Mock every provider the module "
+                   "uses, or the user runs it in the terminal" % (tool, why))
     rest = positional(words[words.index(sub) + 1:])
     writes = TF_WRITES & set(positional(words)) if tool == "terragrunt" else (
         {sub} & TF_WRITES)
@@ -432,6 +511,14 @@ def check_command(cmd, env, depth):
                 break
             j += 1
         check_command(rest[j:], local, depth + 1)
+    elif name == "cd":  # where terraform test looks for its module
+        target = next((a for a in rest if not a.startswith("-")), "~")
+        env["PWD"] = os.path.join(env.get("PWD") or os.getcwd(), os.path.expanduser(target))
+    elif name == "find":  # runs a program only through -exec and friends
+        for j, t in enumerate(rest):
+            if t in ("-exec", "-execdir", "-ok", "-okdir"):
+                run = list(itertools.takewhile(lambda u: u not in (";", "+"), rest[j + 1:]))
+                check_command(run, local, depth + 1)
     elif name in ("source", "."):
         check_command(rest, local, depth + 1)  # source assume <profile>
     elif name == "aws":
@@ -466,6 +553,8 @@ def main():
     if not isinstance(line, str):
         return 0
     env = {k: os.environ[k] for k in PROFILE_VARS if k in os.environ}
+    if isinstance(data.get("cwd"), str):
+        env["PWD"] = data["cwd"]
     try:
         check_line(line, env)
     except Exception as e:  # a Deny, or a bug here: either way, refuse
