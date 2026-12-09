@@ -94,7 +94,10 @@ ends.
    given (an apply, a Notion or Linear change, a commit), items waiting on
    someone else, and work in flight (an agent that hasn't reported, a draft
    partway through, a change made but not committed), each with where it
-   lives (the agent's name, the file, the Notion page, the ticket).
+   lives (the agent's name, the file, the Notion page, the ticket). Notion
+   pages agents left suggested edits on are open while any is still
+   pending: check each with `notion-get-comments` (a read; pending ones
+   have `kind="suggested_edit"`).
 3. **Write them into today's note** (find or create it as below) under
    `## Open items`, replacing that section if it's there and touching
    nothing else (add it after `## Notes`, or at the top of the body). One
@@ -102,7 +105,12 @@ ends.
    `- [ ] … #waiting` for someone else's move, `- [ ] Resume …` for work in
    flight, with a few words on where to pick it up. An item that already
    lives elsewhere (a hub note's Action items, a project note, Linear) gets
-   a link to it, not a copy. Nothing open: `- Nothing.`
+   a link to it, not a copy. A page with suggestions waiting is `- [ ]
+   Review suggested edits on [<title>](<url>)`. Nothing open:
+   `- Nothing.` Then, when agents made Notion changes directly this session
+   (the `notion-editing` skill's mechanical changes and published
+   rewrites), write their log lines from the agents' reports under
+   `## Notion log` after it, replacing that section if it's there.
 4. **Tomorrow's plan:** if the user agrees a plan for the next working
    day, write it into today's `## Notes` as a `**Plan for <Ddd>
    YYYY-MM-DD**` line and a table (Time | Block, with "Open" buffer

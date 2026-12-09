@@ -60,14 +60,15 @@
 {{- end -}}
 {{- /*
   With private-cradle (its projects and recruiting skills edit the user's own
-  Notion pages): editing a Notion page runs without a prompt, so auto mode
-  doesn't block a change the user already approved. The global "Editing
-  Notion" rules guard it, and notion-guard (below) prompts for pages it
-  can't place and risky edits. Only update-page: creating, moving and
-  deleting still prompt.
+  Notion pages): editing a Notion page and suggesting an edit run without a
+  prompt, so auto mode doesn't block a change the notion-editing skill
+  allows. Its rules guard them, and notion-guard (below) prompts for pages
+  it can't place and risky edits. Only these two: creating, moving and
+  deleting still prompt, and resolving a suggestion is the user's, in
+  Notion (the user's trial, 2026-12-09).
 */ -}}
 {{- if .privateCradleRepo -}}
-{{-   $extraAllow = append $extraAllow "mcp__plugin_Notion_notion__notion-update-page" -}}
+{{-   $extraAllow = concat $extraAllow (list "mcp__plugin_Notion_notion__notion-update-page" "mcp__plugin_Notion_notion__notion-create-suggested-edit") -}}
 {{- end -}}
 {{- if $extraAllow -}}
 {{-   $allow := list -}}
@@ -149,10 +150,11 @@
   With private-cradle, where editing a Notion page runs without a prompt
   (above): every Notion call, under the plugin's name or the connector's,
   goes through notion-guard. It refuses writes in main sessions (agents
-  make them), and sends an agent's notion-update-page to the user's prompt
+  make them), sends an agent's notion-update-page to the user's prompt
   when the page isn't known to be theirs or the edit rewrites, deletes,
-  renames or changes the icon. If the script is missing or fails, every
-  call asks.
+  renames or changes the icon, does the same for a suggested edit on a page
+  it can't place, and refuses resolving a suggestion in every session. If
+  the script is missing or fails, every call asks.
 */ -}}
 {{- if .privateCradleRepo -}}
 {{-   $notion := printf `h=%s; in=$(cat); if [ -x "$h" ]; then out=$(printf '%%s' "$in" | "$h") && { printf '%%s' "$out"; exit 0; }; fi; printf '%%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"notion-guard is missing or failed, so this Notion call needs your OK; chezmoi apply restores it"}}'` (joinPath .chezmoi.homeDir ".local/bin/notion-guard") -}}

@@ -183,8 +183,10 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   # links into it, and the rule above doesn't match a link's path.
   tools+=("Read(~/.config/claude/skills/**)")
   # Never a Notion write (the `notion-editing` skill):
-  # the settings may allow notion-update-page, and a deny wins over that.
-  deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page)
+  # the settings may allow notion-update-page and notion-create-suggested-edit,
+  # and a deny wins over that.
+  deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page
+    mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit)
   why=""
   # A headless run can't ask, so a compound command (cd, a loop, a pipe into
   # sort) is refused even when each part only reads.

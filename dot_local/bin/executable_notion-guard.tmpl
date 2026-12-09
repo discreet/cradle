@@ -8,7 +8,13 @@
 # user's rule, 2026-12-04). Claude Code marks an agent's calls with
 # agent_id (a subagent) or agent_type (a session started with --agent);
 # `--agent` on the command line checks as an agent. Agents' writes other
-# than notion-update-page get no answer, so normal permissions apply.
+# than the two below get no answer, so normal permissions apply.
+#
+# Suggested edits (the user's trial, 2026-12-09): an agent's
+# notion-create-suggested-edit runs without a permission prompt, since it
+# changes no accepted text, so it asks only when its page isn't known to be
+# the user's (as below). notion-resolve-suggested-edit is refused for
+# agents too: the user accepts or rejects suggestions in Notion.
 #
 # notion-update-page runs without a permission prompt, so in an agent this
 # sends it to the user's permission prompt ("ask") when:
@@ -42,9 +48,13 @@ READS = {"fetch", "search", "view-version", "connector-search", "read-session-ev
 READ_PREFIXES = ("get-", "list-", "query-", "search-", "download-", "calendar-list-")
 
 
-def is_read(tool):
+def short(tool):
     name = str(tool).rsplit("__", 1)[-1]
-    name = name[len("notion-"):] if name.startswith("notion-") else name
+    return name[len("notion-"):] if name.startswith("notion-") else name
+
+
+def is_read(tool):
+    name = short(tool)
     return name in READS or name.startswith(READ_PREFIXES)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
@@ -146,16 +156,23 @@ except (ValueError, AttributeError):
 tool = call.get("tool_name") or ""
 if is_read(tool):
     sys.exit(0)
-if not ("--agent" in sys.argv[1:] or call.get("agent_id") or call.get("agent_type")):
+def deny(reason):
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "PreToolUse",
         "permissionDecision": "deny",
-        "permissionDecisionReason": "notion-guard: main sessions don't write to Notion. "
-        "Hand this to a Notion agent (the one for that area, or the generic notion agent) "
-        "with the exact change and the user's approval quoted word for word.",
+        "permissionDecisionReason": "notion-guard: " + reason,
     }}))
     sys.exit(0)
-if not str(tool).endswith("notion-update-page"):
+
+
+if not ("--agent" in sys.argv[1:] or call.get("agent_id") or call.get("agent_type")):
+    deny("main sessions don't write to Notion. "
+         "Hand this to a Notion agent (the one for that area, or the generic notion agent); "
+         "the notion-editing skill says which changes need the user's approval quoted word for word.")
+if short(tool) == "resolve-suggested-edit":
+    deny("the user accepts or rejects suggested edits in Notion; agents never resolve them. "
+         "Tell the user which page has suggestions waiting, with its link.")
+if short(tool) not in ("update-page", "create-suggested-edit"):
     sys.exit(0)
 
 reasons = []
@@ -164,6 +181,10 @@ if not pid:
     reasons.append("no page ID to check")
 elif pid not in known_pages():
     reasons.append(f"page {pid} isn't a declared root or a mirrored page of the user's")
+if short(tool) == "create-suggested-edit":
+    if reasons:
+        ask(reasons)
+    sys.exit(0)
 command = tool_input.get("command")
 if command == "replace_content":
     reasons.append("replace_content rewrites the whole page")

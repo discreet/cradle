@@ -66,12 +66,20 @@ asks for one.
 Read Notion freely in any session. Writing follows the `notion-editing`
 skill, the only rules for it.
 {{- if .privateCradleRepo }} Main sessions never write to Notion
-(`notion-guard` refuses it): hand each write to an agent, the one for its
-area or the generic `notion` agent (private-cradle's README lists them),
-with the exact change and the user's approval quoted word for word; without
-that quote the agent only proposes. When the user asks for a Notion change,
-show the exact text first, get their OK, then hand it off; never hand off
-a general request for the agent to draft and write.
+(`notion-guard` refuses it): hand the work to an agent, the one for its
+area or the generic `notion` agent (private-cradle's README lists them).
+On the user's own pages (a trial since 2026-12-09) the agent puts content
+changes in as suggested edits, which the user accepts or rejects in
+Notion, and makes mechanical ones (properties mirroring a decision the
+user stated, IDs and links, verified factual fixes, typos and formatting)
+directly, logged; relay a decision the user stated in their words, word
+for word. When it reports, tell the user which pages have suggestions
+waiting, with links, and what it changed directly; `/journal close` puts
+both in the daily note. A big rewrite is one diff the hub publishes as a
+private Artifact page, and one "publish" OK. New pages, deletes, moves,
+duplicates, sharing, database schema and views still need the user's OK
+for the exact change: show it first and relay the OK in full, word for
+word.
 {{- else }} No Notion page counts as the user's on this machine: propose
 changes instead of making them.
 {{- end }}

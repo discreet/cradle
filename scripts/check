@@ -212,8 +212,8 @@ no_obsidian() {
     and ([.hooks.UserPromptSubmit[].hooks[].command] == ["\($h)/.local/bin/agentdb-recall"])
     and ([.. | .command? // empty | select(test("journal-check"))] == [])' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings add a vault or journal hooks"; bad=1; }
-  # With private-cradle, editing a Notion page is allowed (only that Notion tool).
-  jq -e '.permissions.allow == ["Bash(vault-sync)", "mcp__plugin_Notion_notion__notion-update-page"]' \
+  # With private-cradle, editing a Notion page and suggesting an edit are allowed (only those Notion tools).
+  jq -e '.permissions.allow == ["Bash(vault-sync)", "mcp__plugin_Notion_notion__notion-update-page", "mcp__plugin_Notion_notion__notion-create-suggested-edit"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong allow list with private-cradle"; bad=1; }
   # This test machine uses Rex, so only the agent list and Rex's own hook start sessions.
   jq -e --arg h "$h" '[.hooks.SessionStart[].hooks[].command] == ["\($h)/.local/bin/claude-agents",
@@ -907,7 +907,7 @@ EOF
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return "$bad"
 }
-notion_guard() { # main sessions can't write to Notion; an agent's notion-update-page asks for unknown pages and risky edits
+notion_guard() { # main sessions can't write to Notion; an agent's page edits and suggestions ask for unknown pages, page edits for risky ones; nobody resolves a suggestion
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $home3/.local/bin/notion-guard ]] || { echo "not installed with private-cradle"; return 1; }
@@ -977,6 +977,15 @@ none||{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "agent_id"
 none||{"tool_name": "mcp__plugin_Notion_notion__notion-delete-pages", "agent_type": "notion", "tool_input": {}}
 none|--agent|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "11111111111111111111111111111111", "command": "update_content"}}
 ask|--agent|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "77777777777777777777777777777777", "command": "update_content"}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-get-suggested-edit", "tool_input": {"suggested_edit_url": "discussion://x"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "tool_input": {"page_id": "11111111111111111111111111111111", "old_text": "a", "new_text": "b"}}
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "agent_id": "a1", "tool_input": {"page_id": "11111111111111111111111111111111", "old_text": "a", "new_text": "b"}}
+none||{"tool_name": "mcp__claude_ai_Notion__notion-create-suggested-edit", "agent_type": "projects", "tool_input": {"page_id": "https://app.notion.com/p/22222222222222222222222222222222", "old_text": "Title", "new_text": "Title 2", "property_name": "title"}}
+ask||{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "agent_id": "a1", "tool_input": {"page_id": "77777777777777777777777777777777", "old_text": "a", "new_text": "b"}}
+ask||{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "agent_id": "a1", "tool_input": {"old_text": "a", "new_text": "b"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "discussion://x", "action": "accept"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "discussion://x", "action": "accept"}}
+deny|--agent|{"tool_name": "mcp__claude_ai_Notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "discussion://x", "action": "reject"}}
 EOF
   # Bad input, no lists, or a missing script: each asks.
   asks() { jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
@@ -1510,8 +1519,8 @@ evening_run() { # the journal (only when there's work to journal), then the back
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }
-  # The settings may allow editing a Notion page; the run denies it under both names.
-  grep -qF -- '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page' "$log" ||
+  # The settings may allow editing a Notion page and suggesting an edit; the run denies both under both names.
+  grep -qF -- '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit' "$log" ||
     { echo "evening run doesn't deny Notion edits"; return 1; }
   ! grep -qE 'create_|update_|delete_|respond_|send_|submit_' "$log" ||
     { echo "evening run may write:"; cat "$log"; return 1; }
@@ -1604,7 +1613,7 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
   local t
   for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
     "Read(~/.config/claude/skills/**)" \
-    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page'; do
+    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit'; do
     grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
   done
   ! grep -qE 'journal skill|create_|update_|delete_|respond_|send_|submit_' "$log" ||
@@ -1889,7 +1898,7 @@ check "Claude: agents' gh refuses writes to listed owners, no session prints the
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
 check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
-check "Claude: no Notion writes in main sessions; an agent's page edits ask for unknown pages and risky edits; fails closed" notion_guard
+check "Claude: no Notion writes in main sessions; an agent's page edits and suggestions ask for unknown pages, edits for risky ones; no resolving suggestions; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings
 check "Obsidian: global instructions name both vaults and private folders" obsidian_instructions

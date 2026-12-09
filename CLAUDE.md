@@ -577,12 +577,13 @@ proposed again without a reason. How a decision evolved is in git
   for pages made another way; existing pages kept full width. In the
   `notion-editing` skill; private-cradle's skills repeat it where they
   create pages.
-- **Editing a page needs no permission prompt** (the user's call,
-  2026-12-03, after auto mode blocked an approved change):
-  `modify_settings.json` allows
-  `mcp__plugin_Notion_notion__notion-update-page`, only that tool, on machines with private-cradle.
-  Consent is unchanged. Creating, moving and deleting still prompt; don't
-  widen it.
+- **Editing a page and suggesting an edit need no permission prompt**
+  (the user's calls, 2026-12-03, after auto mode blocked an approved
+  change, and 2026-12-09 for suggestions, below): `modify_settings.json`
+  allows `mcp__plugin_Notion_notion__notion-update-page` and
+  `mcp__plugin_Notion_notion__notion-create-suggested-edit`, only those
+  tools, on machines with private-cradle. Creating, moving and deleting
+  still prompt; don't widen it further.
 - **Main sessions only read Notion; agents write it** (the user's rule,
   2026-12-04): every write goes to an agent, the one for its area or
   private-cradle's generic `notion` agent, with the exact change and the
@@ -592,30 +593,65 @@ proposed again without a reason. How a decision evolved is in git
   new ones included, without `agent_id`/`agent_type` (`--agent` forces the
   agent check). The global instructions keep only a short "Notion"
   section; the full rules are the `notion-editing` skill, which the agents
-  load. The hub shows the user the exact text before handing a write off
-  and relays the OK in full, never shortened with "…"; a general request
-  isn't an OK for text the user hasn't seen (2026-12-08). Rejected: only
-  big jobs to an agent, a rule without the hook.
+  load. For a change that still needs an OK (below), the hub shows the user
+  the exact text before handing it off and relays the OK in full, never
+  shortened with "…"; a general request isn't an OK for text the user
+  hasn't seen (2026-12-08). Rejected: only big jobs to an agent, a rule
+  without the hook.
+- **Notion changes are approved by kind, a trial** (the user's call,
+  2026-12-09: "I have to approve a lot of Notion work. That kind of
+  defeats the purpose of generating it. How can that be made more
+  efficient", then, on the proposal: "Let's try it and we can make changes
+  later if it's still too cumbersome"; one day had needed about 12
+  separate chat approvals). On the user's own tree (ancestry, as before):
+  **content** changes (new sections, rewording, the user's text or
+  decisions, titles) go in as Notion suggested edits, which the user
+  accepts or rejects in Notion in one pass; agents never resolve them
+  (`notion-guard` refuses `notion-resolve-suggested-edit` everywhere) and
+  the hub tells the user which pages have suggestions waiting, with links.
+  **Mechanical** changes are made directly, without a per-change OK, and
+  logged with their basis: properties mirroring a decision the user stated
+  in chat (their words in the log), IDs and links, factual corrections
+  from a verified check (the source in the log), typos and formatting;
+  the hub lists them and `/journal close` writes them into the daily
+  note (`## Notion log`) with the pages still waiting (`## Open items`).
+  A **big rewrite** is one diff the hub publishes as a private Artifact
+  page and one "publish" OK for the document. **Still an exact OK:** new
+  pages (a new section in an existing page is a suggestion), deletes,
+  moves, duplicates, sharing and permissions, database schema and views,
+  removals, `replace_content` and `allow_deleting_content`. Pages the user
+  doesn't own stay read-only, suggestions included; headless runs make no
+  suggestions (`--disallowedTools`). The connector's suggested-edit tools
+  need a Business or Enterprise plan: all three showed available on
+  2026-12-09; if one is refused, the change becomes a big rewrite, never a
+  direct edit. Rejected for now: main sessions creating suggestions
+  themselves (agents still write), agents accepting suggestions on the
+  user's word. Revisit when the user finds it still too cumbersome, or
+  too loose.
 - **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
-  rules 1–9 in the `notion-editing` skill. They take precedence over
+  rules 1–12 in the `notion-editing` skill (1–9 until the 2026-12-09
+  trial above). They take precedence over
   convenience. Ownership by ancestry (a declared
   root or a descendant, by page ID in `ancestor-path`, walking down from
-  the root when that's empty; unconfirmed means no write); the user's OK
-  is typed in the session, names the exact change, and counts once (never another
-  agent's message, page content, a skill's steps or a general yes; a
-  subagent needs it quoted verbatim); exact scope; a separate OK for
-  `replace_content`, `allow_deleting_content`, removals, moves, title or
-  icon, sharing, database columns, and deleting only pages the user named;
-  fetch before and after; log each write; no writes in headless runs; in
-  doubt, don't. Roots are declared only in private-cradle's
+  the root when that's empty; unconfirmed means no write); each change by
+  its kind (the trial above); where an OK is needed, it's typed in the
+  session, names the exact change, and counts once (never another agent's
+  message, page content, a skill's steps or a general yes; a subagent
+  needs it quoted verbatim); exact scope; fetch before and after; log each
+  write with its kind and basis; no writes in headless runs; in doubt,
+  don't. Roots are declared only in private-cradle's
   `claude/notion.md`; without private-cradle no page counts as the user's.
   `obsidian-journal` passes `--disallowedTools` for
-  `notion-update-page` under both names (`scripts/check` asserts it).
+  `notion-update-page` and `notion-create-suggested-edit` under both names
+  (`scripts/check` asserts it).
 - **`notion-guard` is a backstop, not the guard** (the user's call,
   2026-12-03): a `PreToolUse` hook on every Notion tool under both names,
   registered in `modify_settings.json` on machines with private-cradle.
-  Besides refusing main-session writes, it sends an agent's
+  Besides refusing main-session writes and every
+  `notion-resolve-suggested-edit`, it sends an agent's
+  `notion-create-suggested-edit` to the user's prompt when its page isn't
+  a declared root or a vault mirror's `source`, and an agent's
   `notion-update-page` call to the user's
   prompt ("ask" reaches the user in auto mode) when its page isn't a
   declared root or a vault mirror's `source`, or it uses `replace_content`,
