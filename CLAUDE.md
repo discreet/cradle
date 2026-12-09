@@ -120,7 +120,7 @@ and every tag.
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
 | A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
-| AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`. Accounts, roles and the SSO start URL never go here |
+| AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
@@ -189,7 +189,14 @@ proposed again without a reason. How a decision evolved is in git
   code alone unnoticed. Terraform runs read-only commands only (plan,
   show, output), plus `terraform test` when every test file mocks every
   provider the module uses (2026-12-09: it then reaches nothing; the
-  guard checks the files); applies are the user's. Text that runs nothing
+  guard checks the files, and refuses a provisioner or a run block's
+  module it can't read); applies are the user's. **Many modules at once
+  go through `tf-test-mocked <folder>...`** (2026-12-09, after testing 62
+  modules took one hand-written command each): it runs the guard's own
+  check on each folder and tests those that pass, so the guard doesn't
+  have to follow a loop; the guard follows `cd`/`-chdir` with a `$NAME`
+  set on the line and points a loop to it. Rejected: teaching the guard
+  to read loops and globs (fragile parsing for each shell form). Text that runs nothing
   is data and isn't checked: a heredoc fed to a program that doesn't run
   it (`cat`, `tee`, `python3 -`, `git commit -F -`) and `find`'s arguments
   other than `-exec`, `-execdir`, `-ok` and `-okdir` (2026-12-08, -09).
@@ -624,7 +631,9 @@ proposed again without a reason. How a decision evolved is in git
   suggestions (`--disallowedTools`). The connector's suggested-edit tools
   need a Business or Enterprise plan: all three showed available on
   2026-12-09; if one is refused, the change becomes a big rewrite, never a
-  direct edit. Rejected for now: main sessions creating suggestions
+  direct edit. **Trial length:** 5 working days from 2026-12-09, reviewed
+  on Wed 2026-12-16 (the user's words: "Got it. Let's try it for 5
+  working days and revisit"). Rejected for now: main sessions creating suggestions
   themselves (agents still write), agents accepting suggestions on the
   user's word. Revisit when the user finds it still too cumbersome, or
   too loose.

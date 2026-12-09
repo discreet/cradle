@@ -35,8 +35,15 @@
 #   mock_provider (not an alias) for every provider the module's .tf files
 #   use (required_providers, provider blocks, resource and data types,
 #   modules under .terraform/modules included), local-only ones (random,
-#   null, local, tls, time, archive, terraform) aside. It never uses the
-#   backend. The module is the hook's cwd, followed through `cd` and -chdir.
+#   null, local, tls, time, archive, terraform) aside, and no .tf file has a
+#   provisioner (it runs commands even in a mocked test). A run block's
+#   module { source = "./..." } counts as part of the module; any other
+#   source is refused. It never uses the backend. The module is the hook's
+#   cwd, followed through `cd` and -chdir, with $NAME set earlier on the line
+#   (and $HOME) expanded. A folder it can't follow (a loop variable) is
+#   refused with a pointer to tf-test-mocked, which takes the folders as
+#   arguments (so the shell expands globs and variables) and runs the same
+#   check itself before testing each.
 # - granted: only help, --version, doctor and `sso login`; assume and
 #   assumego: never (they hand a shell credentials).
 # - anywhere in the line: setting AWS key, token, config-file or role
@@ -366,8 +373,9 @@ def block_bodies(text, head):
 
 
 def module_providers(top):
-    """Providers the module under `top` uses, from its .tf files (and downloaded modules)."""
-    found = set()
+    """(providers the module under `top` uses, its files with a provisioner), from its
+    .tf files (and downloaded modules)."""
+    found, provisioned = set(), []
     for root, dirs, files in os.walk(top):
         rel = os.path.relpath(root, top)
         if rel == ".terraform":  # downloaded modules, not providers or state
@@ -384,27 +392,66 @@ def module_providers(top):
             found |= {n for n, _ in block_bodies(text, "provider")}
             for kind in ("resource", "data", "ephemeral"):
                 found |= {n.split("_")[0] for n, _ in block_bodies(text, kind)}
-    return found - LOCAL_PROVIDERS
+            if re.search(r'(?m)^\s*provisioner\s+"', text):
+                provisioned.append(os.path.relpath(os.path.join(root, f), top))
+    return found - LOCAL_PROVIDERS, provisioned
 
 
-def test_is_offline(top, test_dir):
-    """None when `terraform test` in `top` mocks every provider it could reach, else why not."""
+def test_files(top, test_dir="tests"):
+    """The test files `terraform test` in `top` runs."""
+    return [os.path.join(d, f) for d in (top, os.path.join(top, test_dir)) if os.path.isdir(d)
+            for f in sorted(os.listdir(d)) if f.endswith((".tftest.hcl", ".tftest.json"))]
+
+
+def providers_or_why(top):
+    """(providers, None) for a module folder, or (None, why it can't be tested offline)."""
     if not os.path.isdir(top):
-        return "can't find the module folder %s" % top
-    files = [os.path.join(d, f) for d in (top, os.path.join(top, test_dir)) if os.path.isdir(d)
-             for f in sorted(os.listdir(d)) if f.endswith((".tftest.hcl", ".tftest.json"))]
-    needed = module_providers(top)
-    for path in files:
+        return None, "can't find the module folder %s" % top
+    needed, provisioned = module_providers(top)
+    if provisioned:
+        return None, ("%s has a provisioner, which runs commands even in a mocked test"
+                      % provisioned[0])
+    return needed, None
+
+
+def test_is_offline(top, test_dir="tests"):
+    """None when `terraform test` in `top` mocks every provider it could reach, else why not."""
+    needed, why = providers_or_why(top)
+    if why:
+        return why
+    for path in test_files(top, test_dir):
         if path.endswith(".json"):
             return "%s is JSON, which the guard doesn't read" % os.path.basename(path)
         with open(path, errors="replace") as fh:
             text = COMMENTS.sub("", fh.read())
+        uses = set(needed)
+        for _, body in block_bodies(text, "run"):  # run { module { source = ... } }
+            for m in re.finditer(r'\bmodule\s*\{[^}]*?\bsource\s*=\s*"([^"]*)"', body):
+                src = m.group(1)
+                if not src.startswith(("./", "../")):
+                    return ("%s loads module %s, which the guard can't read"
+                            % (os.path.basename(path), src))
+                more, why = providers_or_why(os.path.normpath(os.path.join(top, src)))
+                if why:
+                    return why
+                uses |= more
         mocked = {n for n, body in block_bodies(text, "mock_provider")
                   if not re.search(r"(?m)^\s*alias\s*=", body)}
-        missing = needed - mocked
+        missing = uses - mocked
         if missing:
             return "%s doesn't mock %s" % (os.path.basename(path), ", ".join(sorted(missing)))
     return None
+
+
+UNKNOWN = "\0"  # PWD after a cd the guard couldn't follow
+TEST_RUNNER = "tf-test-mocked"
+
+
+def path_word(word, env):
+    """A folder argument with $NAME (set earlier on the line, or $HOME) and ~ filled in,
+    or None when it can't be followed."""
+    v = expand(word, dict({"HOME": os.path.expanduser("~")}, **env))
+    return None if v is None else os.path.expanduser(v)
 
 
 def check_terraform(tool, args, env):
@@ -413,9 +460,18 @@ def check_terraform(tool, args, env):
     if not sub or sub in TF_OFFLINE or any(a in ("-help", "--help", "-h") for a in args):
         return
     if sub == "test" and tool in ("terraform", "tofu"):
-        top = os.path.join(env.get("PWD") or os.getcwd(), flag_value(args, "-chdir") or ".")
+        base = env.get("PWD") or os.getcwd()
+        chdir = path_word(flag_value(args, "-chdir") or ".", env)
+        if base.startswith(UNKNOWN) or chdir is None:
+            raise Deny("%s test's module folder comes from %s, which the guard can't follow "
+                       "(a loop variable, $(...)). Name the folder literally, or for several "
+                       "folders run `%s <folder>...` (globs and variables are fine there: "
+                       "it checks each folder's mocks itself)"
+                       % (tool, base[len(UNKNOWN):] if chdir is not None else
+                          flag_value(args, "-chdir"), TEST_RUNNER))
+        top = os.path.join(base, chdir)
         test_dir = flag_value(words, "-test-directory") or "tests"
-        why = test_is_offline(os.path.normpath(os.path.expanduser(top)), test_dir)
+        why = test_is_offline(os.path.normpath(top), test_dir)
         if why is None:
             return
         raise Deny("%s test runs its tests against real providers unless every test file "
@@ -599,7 +655,12 @@ def check_command(cmd, env, depth):
         check_command(rest[j:], local, depth + 1)
     elif name == "cd":  # where terraform test looks for its module
         target = next((a for a in rest if not a.startswith("-")), "~")
-        env["PWD"] = os.path.join(env.get("PWD") or os.getcwd(), os.path.expanduser(target))
+        path = path_word(target, env)
+        base = env.get("PWD") or os.getcwd()
+        if path is None or base.startswith(UNKNOWN):
+            env["PWD"] = UNKNOWN + (target if path is None else base[len(UNKNOWN):])
+        else:
+            env["PWD"] = os.path.join(base, path)
     elif name == "find":  # runs a program only through -exec and friends
         for j, t in enumerate(rest):
             if t in ("-exec", "-execdir", "-ok", "-okdir"):

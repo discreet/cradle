@@ -386,6 +386,8 @@ aws_read_only() { # every Claude session uses AWS through read-only SSO profiles
   local hook=$home3/.local/bin/aws-read-only a=$tmp/aws want cmd st bad=0 guard out
   [[ ! -e $home/.local/bin/aws-read-only ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $hook ]] || { echo "not installed with private-cradle"; return 1; }
+  [[ ! -e $home/.local/bin/tf-test-mocked ]] || { echo "tf-test-mocked installed without private-cradle"; bad=1; }
+  [[ -x $home3/.local/bin/tf-test-mocked ]] || { echo "tf-test-mocked not installed with private-cradle"; bad=1; }
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[1].command' \
     "$home3/.config/claude/settings.json") && [[ $guard == *aws-read-only* ]] ||
     { echo "hook not registered with private-cradle"; return 1; }
@@ -558,9 +560,12 @@ EOF
 2|echo "a\n<<EOF"\naws s3 ls \qx\nEOF
 EOF
   # terraform test passes only when every test file mocks every provider the module uses
-  # (local-only ones aside); find runs nothing but its -exec commands. @ is the fixtures' folder.
+  # (local-only ones aside), no .tf file has a provisioner, and a run block's module is local
+  # and mocked too; find runs nothing but its -exec commands. @ is the fixtures' folder.
   local tf=$a/tf d
-  for d in mocked unmocked alias partial localonly downloaded spec; do mkdir -p "$tf/$d/tests"; done
+  for d in mocked unmocked alias partial localonly downloaded spec provisioned runmod runmodok remotemod; do
+    mkdir -p "$tf/$d/tests"
+  done
   printf 'terraform {\n  required_providers {\n    aws = { source = "hashicorp/aws" }\n    random = { source = "hashicorp/random" }\n  }\n}\nresource "aws_s3_bucket" "b" {}\n' |
     tee "$tf/mocked/main.tf" "$tf/unmocked/main.tf" "$tf/alias/main.tf" "$tf/partial/main.tf" "$tf/downloaded/main.tf" \
       "$tf/spec/main.tf" >/dev/null
@@ -577,6 +582,21 @@ EOF
   printf '# mock_provider "aws" {}\nrun "apply" {}\n' >"$tf/unmocked/tests/main.tftest.hcl"
   printf 'mock_provider "aws" {\n  alias = "fake"\n}\nrun "apply" {}\n' >"$tf/alias/tests/main.tftest.hcl"
   mkdir -p "$tf/spec/spec" && printf 'run "apply" {}\n' >"$tf/spec/spec/real.tftest.hcl"
+  # A provisioner runs its command even when every provider is mocked.
+  cp "$tf/mocked/main.tf" "$tf/mocked/tests/main.tftest.hcl" "$tf/provisioned/"
+  mv "$tf/provisioned/main.tftest.hcl" "$tf/provisioned/tests/"
+  printf 'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "aws s3 rm s3://x"\n  }\n}\n' \
+    >"$tf/provisioned/extra.tf"
+  # A run block may test another module: a local one counts as part of this one, a remote one can't be read.
+  for d in runmod runmodok remotemod; do cp "$tf/mocked/main.tf" "$tf/$d/"; done
+  mkdir -p "$tf/runmod/setup" "$tf/runmodok/setup"
+  echo 'resource "google_storage_bucket" "g" {}' | tee "$tf/runmod/setup/main.tf" >"$tf/runmodok/setup/main.tf"
+  printf 'mock_provider "aws" {}\nrun "setup" {\n  module {\n    source = "./setup"\n  }\n}\n' \
+    >"$tf/runmod/tests/main.tftest.hcl"
+  printf 'mock_provider "aws" {}\nmock_provider "google" {}\nrun "setup" {\n  module {\n    source = "./setup"\n  }\n}\n' \
+    >"$tf/runmodok/tests/main.tftest.hcl"
+  printf 'mock_provider "aws" {}\nrun "setup" {\n  module {\n    source = "app.terraform.io/x/y/aws"\n  }\n}\n' \
+    >"$tf/remotemod/tests/main.tftest.hcl"
   while IFS='|' read -r want cmd; do
     cmd=${cmd//@/$tf}
     run home "$cmd"; st=$?
@@ -590,6 +610,19 @@ EOF
 0|find @ -name '*.tf' -path '*terraform*'
 0|find terraform -name '*.tftest.hcl' -print
 0|find . -name '*.tf' -exec grep -l terraform {} \;
+0|S=@; cd $S/mocked && terraform test
+0|M=@/mocked && terraform -chdir="$M" test
+0|export S=@ && cd "${S}" && terraform -chdir=mocked test
+0|cd @/runmodok && terraform test
+0|for m in @/*/; do tf-test-mocked "$m"; done
+2|for m in @/mocked @/unmocked; do terraform -chdir="$m" test; done
+2|cd $X/mocked && terraform test
+2|cd $(echo @)/mocked && terraform test
+2|S=@; cd $S/unmocked && terraform test
+2|S=@; cd $S/mocked && cd $X && terraform test
+2|cd @/provisioned && terraform test
+2|cd @/runmod && terraform test
+2|cd @/remotemod && terraform test
 2|cd @/unmocked && terraform test
 2|cd @/alias && terraform test
 2|cd @/partial && terraform test
@@ -601,6 +634,31 @@ EOF
 2|find . -name '*.tf' -exec terraform apply -auto-approve \;
 2|find . -execdir aws s3 rm s3://x --profile acct-b/Admin \;
 EOF
+  # tf-test-mocked runs the same check on each folder it's given, tests only the ones that pass,
+  # once each, with no AWS credentials or TF_CLI_ARGS, and takes no terraform options.
+  local stub=$a/stub runner=$home3/.local/bin/tf-test-mocked
+  mkdir -p "$stub"
+  # shellcheck disable=SC2016 # the stub expands them when it runs
+  printf '#!/bin/sh\necho "$* profile=${AWS_PROFILE-} args=${TF_CLI_ARGS_test-} config=${AWS_CONFIG_FILE-}" >>"%s/log"\n' \
+    "$stub" >"$stub/terraform" && chmod +x "$stub/terraform"
+  out=$(PATH="$stub:$PATH" AWS_PROFILE=acct-b/Admin TF_CLI_ARGS_test=-x "$runner" "$tf/mocked" "$tf/unmocked" \
+    "$tf/localonly" "$tf/mocked/" "$tf/provisioned" "$tf/runmodok"); st=$?
+  [[ $st == 1 && $out == *"3 passed, 0 failed, 2 not run"* && $out == *"not run: $tf/unmocked (main.tftest.hcl doesn't mock aws)"* &&
+    $out == *"not run: $tf/provisioned (extra.tf has a provisioner"* ]] ||
+    { echo "tf-test-mocked: exit $st, output:"; printf '%s\n' "$out"; bad=1; }
+  local real; real=$(cd "$tf" && pwd -P)  # it runs in the folder's real path
+  [[ $(cat "$stub/log") == "-chdir=$real/mocked test profile= args= config=/dev/null
+-chdir=$real/localonly test profile= args= config=/dev/null
+-chdir=$real/runmodok test profile= args= config=/dev/null" ]] ||
+    { echo "tf-test-mocked ran:"; cat "$stub/log"; bad=1; }
+  : >"$stub/log"
+  PATH="$stub:$PATH" "$runner" "$tf/mocked" >/dev/null || { echo "tf-test-mocked failed on a mocked module"; bad=1; }
+  for cmd in "-chdir=$tf/mocked" "$tf/mocked -destroy" ""; do
+    # shellcheck disable=SC2086 # split on purpose: each case is a list of arguments
+    PATH="$stub:$PATH" "$runner" $cmd >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "tf-test-mocked took options (exit $st): $cmd"; bad=1; }
+  done
+  [[ $(grep -c . "$stub/log") == 1 ]] || { echo "tf-test-mocked ran terraform with options:"; cat "$stub/log"; bad=1; }
   # The session's own profile counts; keys inherited from a shell that ran assume block it.
   run home 'aws s3 ls' AWS_PROFILE=acct-b/Admin; st=$?
   [[ $st == 2 ]] || { echo "the session's write profile passed (exit $st)"; bad=1; }

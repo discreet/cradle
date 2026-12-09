@@ -33,6 +33,7 @@ Library/LaunchAgents/local.daily-archive.plist
 {{- if not .privateCradleRepo }}
 .local/bin/gh-read-only
 .local/bin/aws-read-only
+.local/bin/tf-test-mocked
 .local/bin/linear-guard
 .local/bin/linear-admin
 .local/bin/notion-guard
