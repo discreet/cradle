@@ -186,7 +186,12 @@ proposed again without a reason. How a decision evolved is in git
   code alone unnoticed. Terraform runs read-only commands only (plan,
   show, output), plus `terraform test` when every test file mocks every
   provider the module uses (2026-12-09: it then reaches nothing; the
-  guard checks the files); applies are the user's. An AWS MCP server, if added, runs
+  guard checks the files); applies are the user's. Text that runs nothing
+  is data and isn't checked: a heredoc fed to a program that doesn't run
+  it (`cat`, `tee`, `python3 -`, `git commit -F -`) and `find`'s arguments
+  other than `-exec`, `-execdir`, `-ok` and `-okdir` (2026-12-08, -09).
+  Command words, and heredocs or strings fed to a shell (`bash <<EOF`,
+  `sh -c`, `eval`), stay checked. An AWS MCP server, if added, runs
   with the read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
