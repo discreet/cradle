@@ -292,7 +292,14 @@ proposed again without a reason. How a decision evolved is in git
   body) and one answer on how far to go; a PR only when asked. Code agents
   don't commit, so the main session applies it. Not for this repo or
   `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
-  two-line change).
+  two-line change). **A pushed branch is one commit with one message**
+  (the user's rule, 2026-12-09: "Each of the branches the agent made have
+  multiple commits. These commits ideally should be squashed to a single
+  commit and single commit message before being pushed"): local work
+  commits are fine; before the push the branch is squashed onto its base
+  (in a stack, each branch one commit on the one below), with the tree
+  hash checked equal before and after and a backup branch kept until the
+  user drops it. The preview's message is the squashed commit's.
 - **gh is read-only in the work org's repos for every agent; the user's own
   sessions are read/write** (the user's standing rule, 2026-11-27; main
   sessions freed 2026-12-03).

@@ -5,7 +5,8 @@ description: The user's rules for contributing to a code repo - branch names, co
 
 # Contributing to a repo
 
-The user's rules (set 2026-12-03, simplified 2026-12-04). Code agents don't
+The user's rules (set 2026-12-03, simplified 2026-12-04; one commit per
+pushed branch 2026-12-09). Code agents don't
 commit, push or change branches; the main session does, with these rules.
 Not for the cradle repo (its CLAUDE.md's "Making a change") or scheduled
 backup commits such as `vault-sync`'s.
@@ -30,14 +31,44 @@ gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
   identity). After committing, check `git log -1 --format='%G? %(trailers)'`:
   `G` and the sign-off line. If it isn't `G`, stop and report it.
 
+## One commit per branch when it's pushed
+
+Work commits on a local branch are fine, but a branch is pushed as a single
+commit with a single message. In a stack, each branch is one commit on top
+of the branch below it.
+
+Before pushing a branch with more than one commit of its own:
+
+1. Note its tree and keep a backup ref:
+   `git rev-parse HEAD^{tree}` and
+   `git branch backup/<branch> HEAD`. The backup stays until the user says
+   to drop it; mention it when reporting the push.
+2. Squash onto its base (the default branch, or the branch below it in a
+   stack): `git reset --soft <base>`, then one commit with the previewed
+   message (below). With Graphite-tracked branches, `gt squash` does the
+   same and restacks the branches above.
+3. Prove nothing changed: `git rev-parse HEAD^{tree}` must equal the tree
+   from step 1, and the commit must be signed and signed off (above). If
+   the tree differs, stop, restore from the backup and report it.
+4. In a stack, squash from the bottom up, rebasing each branch onto the
+   squashed one below it (`git rebase --onto <new below> <old below>
+   <branch>`) before squashing it, each with its own tree check.
+
+A branch already on the remote changes history when squashed, so pushing
+it needs `--force-with-lease`; say so in the preview, and push that way
+only when the user's answer covers it.
+
 ## One preview, one answer
 
 Make the change, then show everything in one message and wait:
 
 1. the branch name;
-2. the diff (`git diff`, or a summary with the key hunks for a long one);
+2. the diff (`git diff`, or a summary with the key hunks for a long one;
+   for a branch with work commits, its whole diff against the base);
 3. the full commit message, which is also the pull request's title (the
-   subject) and body (the rest, nothing added).
+   subject) and body (the rest, nothing added). On a branch with work
+   commits it's the message of the single squashed commit, and the
+   squash happens after the answer, just before the push.
 
 Leave out what the user gave exactly. Ask how far to go: commit; commit and
 push; or commit, push and open the pull request. Do exactly that much.
