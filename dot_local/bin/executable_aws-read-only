@@ -20,6 +20,10 @@
 #   exported earlier in it, the session's AWS_PROFILE, else the default)
 #   must be read-only, or reads-only with an operation that reads (get-,
 #   list-, describe-, batch-get-, lookup-, search-, view-, head-, s3 ls).
+#   $NAME and ${NAME} are expanded from variables set earlier on the line
+#   (P=...; R="--profile $P"; aws $R ...). One it can't follow (a loop
+#   variable, $(...)) is refused as the profile, as the operation or where it
+#   could add options; as an option's value (--cluster "$C") it's fine.
 #   `aws configure` may only list or get; `sso
 #   login/logout`, help and --no-sign-request need no check.
 # - terraform, tofu, terragrunt: apply, destroy, import, test, refresh,
@@ -85,6 +89,9 @@ CONFIG_FILE = re.compile(r"\.aws/config\b")
 WRITES_FILE = re.compile(r">>?\s*\S*\.aws/config|\btee\b|\bsed\b[^|;&]*\s-i|\bperl\b[^|;&]*\s-[a-z]*i|\bcp\b|\bmv\b"
                          r"|\bln\b|\brm\b|\bchmod\b|\btruncate\b|\binstall\b|\bdd\b")
 PROFILE_VARS = ("AWS_PROFILE", "AWS_DEFAULT_PROFILE")
+VAR = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+LITERAL = ("write --profile <name> and the operation out literally on each aws command "
+           "(for several profiles, one aws command per profile)")
 
 
 class Deny(Exception):
@@ -164,6 +171,9 @@ def check_profile(what, profile, reading=True):
         raise Deny("this Claude session has %s in its environment (started from a shell "
                    "after assume?), which would win over any profile; quit and start "
                    "Claude from a shell without them" % " and ".join(keys))
+    if "$" in profile:
+        raise Deny("%s takes its AWS profile from %s, which the guard can't follow; %s"
+                   % (what, profile, LITERAL))
     why = read_only(profile, reading)
     if why:
         raise Deny("%s would use AWS profile %s: %s. Claude sessions use read-only "
@@ -202,6 +212,46 @@ def flag_value(args, name):
         if a.startswith(name + "="):
             return a[len(name) + 1:]
     return None
+
+
+def expand(word, env):
+    """word with $NAME and ${NAME} filled in from env, or None when one isn't known
+    (or it uses another form: $(...), $1, ${NAME:-x})."""
+    if "$" not in word:
+        return word
+    missing = []
+
+    def value(m):
+        name = m.group(1) or m.group(2)
+        if name not in env:
+            missing.append(name)
+        return env.get(name, "")
+    out = VAR.sub(value, word)
+    return None if missing or "$" in out else out
+
+
+def aws_args(args, env):
+    """aws's arguments with variables expanded; a lone variable is split into words
+    (tokens() drops quotes, so "$R" splits too). Refuses one that can't be followed
+    where it could change the profile or the operation."""
+    out = []
+    for i, a in enumerate(args):
+        v = expand(a, env)
+        if v is None:
+            prev = args[i - 1] if i else ""
+            if prev == "--profile" or a.startswith("--profile=") or (
+                    a.startswith("$") and not prev.startswith("-")):
+                raise Deny("aws takes %s from the shell, which the guard can't follow; %s"
+                           % (a, LITERAL))
+            out.append(a)
+        elif v != a and VAR.fullmatch(a):
+            try:
+                out.extend(shlex.split(v))
+            except ValueError:
+                out.extend(v.split())
+        else:
+            out.append(v)
+    return out
 
 
 def check_aws(args, env):
@@ -344,11 +394,11 @@ def check_command(cmd, env, depth):
             name, value = cmd[i].split("=", 1)
             if os.path.basename(value) in GUARDED:
                 raise Deny("an AWS tool assigned to a variable can't be checked; run it directly")
-            local[name] = value
+            local[name] = value if expand(value, env) is None else expand(value, env)
             check_line(value, env, depth + 1)
         i += 1
-    if i >= len(cmd):
-        env.update({k: v for k, v in local.items() if k in PROFILE_VARS})
+    if i >= len(cmd):  # only assignments: they last for the rest of the line
+        env.update(local)
         return
     word, rest = cmd[i], cmd[i + 1:]
     for t in rest:
@@ -359,7 +409,7 @@ def check_command(cmd, env, depth):
         for a in rest:
             if ASSIGNMENT.match(a):
                 k, v = a.split("=", 1)
-                env[k] = v
+                env[k] = v if expand(v, env) is None else expand(v, env)
     elif name == "unset":
         for a in rest:
             if a in PROFILE_VARS:
@@ -385,7 +435,7 @@ def check_command(cmd, env, depth):
     elif name in ("source", "."):
         check_command(rest, local, depth + 1)  # source assume <profile>
     elif name == "aws":
-        check_aws(rest, local)
+        check_aws(aws_args(rest, env), local)
     elif name in ("terraform", "tofu", "terragrunt"):
         check_terraform(name, rest, local)
     elif name == "granted":

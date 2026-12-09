@@ -5,7 +5,8 @@
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
   "env": {
-    "DISABLE_AUTOUPDATER": "1"
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_ENABLE_CFC": "1"
   },
   "extraKnownMarketplaces": {
     "claude-plugins-official": {

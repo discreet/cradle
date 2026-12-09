@@ -178,7 +178,12 @@ proposed again without a reason. How a decision evolved is in git
   also write may be listed `reads-only`: Claude uses it only for AWS
   operations that read (the user's call, 2026-12-05, "Allow, reads only",
   for a billing role made the default). The role names and the default
-  profile are in private-cradle's `claude/aws-read-only`. Terraform runs read-only commands only (plan,
+  profile are in private-cradle's `claude/aws-read-only`. The hook expands
+  variables set earlier on the same line and refuses one it can't follow
+  (a loop variable) as the profile or operation, saying to write
+  `--profile` out literally (2026-12-09). The hub's `/journal agenda` says
+  whether the AWS sign-in is still valid, so a deep dive doesn't run on
+  code alone unnoticed. Terraform runs read-only commands only (plan,
   show, output); applies are the user's. An AWS MCP server, if added, runs
   with the read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
@@ -322,6 +327,10 @@ proposed again without a reason. How a decision evolved is in git
   - `reflexion_retrieve` returns only each lesson's id, task and score, never
     its critique (the lesson), so Claude reads matches with `agentdb_get`
     (2026-12-01); agents that list tools need `mcp__agentdb__agentdb_get`.
+    Likewise `skill_search` returns procedures' names without their ids
+    (not configurable in agentdb 3.10), so agents that search procedures
+    also list `mcp__agentdb__skill_list` and take the id from it before
+    `skill_get` or `skill_update` (2026-12-09).
   - Recall is automatic: `agentdb-recall`, a `UserPromptSubmit` hook on
     every machine, searches the session's database (`agentdb-mcp`'s choice;
     both in cradle) through the `agentdb` CLI and adds the closest lessons
@@ -411,6 +420,12 @@ proposed again without a reason. How a decision evolved is in git
   instructions tell Claude to call PushNotification after a task of more
   than a few minutes or before stopping to wait after long work. Rejected:
   a Slack bot (needs workspace admin approval).
+- **Claude in Chrome from the start** (the user's call, 2026-12-09, after
+  the hub needed `/chrome` three times): `CLAUDE_CODE_ENABLE_CFC=1` in
+  `claude-settings.json`'s env, on every machine, so interactive sessions
+  start with the browser tools; headless runs don't connect. Rejected:
+  relying on `/chrome`'s "Enabled by default", kept only in the unmanaged
+  `.claude.json`.
 - **Agent list at session start** (2026-11-20): `claude-agents`, a
   SessionStart hook's `systemMessage`; it adds nothing to Claude's context.
 - **Work extras are the user's alone:** the agents, skills and settings
@@ -497,9 +512,11 @@ proposed again without a reason. How a decision evolved is in git
   those operations only, no deletes (removing an issue link deletes
   only the link, with the user's OK each time), each change printed
   first and `--dry-run` to preview, a permission error reported as one
-  and never retried; the guard refuses any other `security` command
-  naming that item, any keychain dump and any command naming Linear's
-  API host. The key itself never appears in chat, files, transcripts or
+  and never retried; the guard refuses any other `security` keychain
+  command on a line naming that item, any keychain dump and any command
+  naming Linear's API host, but not those words in prose or in a
+  here-document written to a file (2026-12-09, after a draft's text was
+  refused). The key itself never appears in chat, files, transcripts or
   the environment. Rejected: the connector alone (it can't manage team
   settings), a key in an environment variable or file.
 - **Claude edits only what the user owns, with their approval** (the user's

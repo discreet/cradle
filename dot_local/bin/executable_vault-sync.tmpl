@@ -12,17 +12,40 @@
 # git picks the identity and key by the remote, like any repo: the work
 # vault's repo must be on the work host (in a work org), the personal one on
 # the personal account. A conflict leaves the vault as it was and shows a
-# notification. Log: ~/Library/Logs/vault-sync.log.
+# notification. A failed step is printed as "<folder>: <what failed>", the
+# last line says whether every backup went through, and the exit status is
+# 0 only then. Every run, by hand, from a session or from launchd, is also
+# appended to ~/Library/Logs/vault-sync.log.
 set -uo pipefail
+
+case ${1-} in
+  -h | --help)
+    sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//;p;}' "$0"
+    echo "Usage: vault-sync (no arguments)"
+    exit 0
+    ;;
+  ?*)
+    echo "vault-sync takes no arguments (vault-sync --help)" >&2
+    exit 2
+    ;;
+esac
 
 # launchd's PATH is minimal; Apple's git comes first, as in a shell.
 PATH="/Library/Developer/CommandLineTools/usr/bin:$PATH:/usr/bin:/bin"
-failed=0
+log=$HOME/Library/Logs/vault-sync.log
+# Without a work vault launchd already writes the agent's output there.
+if ! [[ /dev/stdout -ef $log ]] && mkdir -p "${log%/*}" 2>/dev/null; then
+  exec > >(tee -a "$log" 2>/dev/null) 2>&1
+  # Finish writing before exiting, so a caller reads every line.
+  tee_pid=$!
+  trap 'exec >&- 2>&-; wait "$tee_pid"' EXIT
+fi
+failed=()
 
 fail() { # fail <vault> <message>
   echo "$1: $2" >&2
   osascript -e "display notification \"$2\" with title \"Vault backup failed: ${1##*/}\"" 2>/dev/null || true
-  failed=1
+  failed+=("${1##*/}")
 }
 
 sync() { # sync <vault> <repo url>
@@ -77,4 +100,8 @@ sync {{ .personalVault | quote }} {{ .personalVaultRepo | quote }}
 # Not a vault, the same backup: private-cradle, the private side of this
 # repo (run_after_46-private-cradle links its claude/ into Claude's config).
 sync {{ joinPath .chezmoi.homeDir ".config/private-cradle" | quote }} {{ .privateCradleRepo | quote }}
-exit "$failed"
+if ((${#failed[@]})); then
+  echo "vault-sync: FAILED for ${failed[*]} (the reason is above)"
+  exit 1
+fi
+echo "vault-sync: all backed up"

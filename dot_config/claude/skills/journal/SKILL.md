@@ -59,7 +59,7 @@ or remove their text. It looks like this:
    today's note already has it, copy it to the top of today's `## Notes`
    (find or create the note as below). It's never put on the calendar.
    The hub keeps the user to it through the day (global instructions).
-3. **Day:** today. Skip the rest if Google Calendar tools
+3. **Day:** today. Skip steps 4 and 5 if Google Calendar tools
    (`mcp__claude_ai_Google_Calendar__*`) aren't available, and say so.
 4. List today's events (see "Which events" below).
 5. Find or create today's note (below), then add a heading for every event
@@ -71,6 +71,14 @@ or remove their text. It looks like this:
    `## Open items` section (from `/journal close`), list its unchecked
    items to the user in one line each, so the fresh session starts from
    them. Don't copy them: each lives in that note until it's done.
+7. **AWS sign-in:** where Claude has AWS access (`AWS_PROFILE` is set in
+   the session), run `aws sts get-caller-identity --output text` once, on
+   that default profile (read-only; one Identity Center sign-in covers
+   every profile), and say in one line whether it worked. When it fails
+   with an expired or missing sign-in, say the user should `assume` any
+   profile in a terminal before handing out work that needs live AWS (a
+   repo agent's deep dive would otherwise run on the code alone); never
+   sign in yourself. Any other error: quote its first line.
 
 ## Close
 

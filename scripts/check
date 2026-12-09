@@ -464,6 +464,21 @@ EOF
 0|cat ~/.aws/config 2>/dev/null | grep profile
 0|bash -c 'aws s3 ls'
 0|echo "$(aws sts get-caller-identity)"
+0|P=acct-b/ReadOnly; aws s3 ls --profile "$P"
+0|P=acct-b/ReadOnly; R="--profile ${P} --region us-east-1"; aws $R ec2 describe-instances
+0|P=org/Billing; R="--profile $P"; aws $R sts get-caller-identity --output text
+0|P=acct-b/ReadOnly; export AWS_PROFILE=$P; aws s3 ls
+0|aws ecs describe-services --cluster "$C" --services "$S" --profile acct-b/ReadOnly
+0|aws logs filter-log-events --start-time $(( $(date +%s) * 1000 )) --profile acct-b/ReadOnly
+2|P=acct-b/Admin; aws s3 ls --profile "$P"
+2|P=acct-b/Admin; R="--profile $P"; aws $R s3 ls
+2|P=org/Billing; R="--profile $P"; aws $R s3 rm s3://x/y
+2|aws s3 ls --profile "$P"
+2|aws --profile=$P s3 ls
+2|aws $R s3 ls
+2|aws s3 ls $(echo --profile acct-b/Admin)
+2|for p in acct-b/ReadOnly acct-b/Admin; do AWS_PROFILE=$p aws s3 ls; done
+2|for p in acct-b/ReadOnly; do aws s3 ls --profile "$p"; done
 2|aws s3 ls --profile acct-b/Admin
 2|aws --profile acct-b/Admin s3 rm s3://x/y
 2|AWS_PROFILE=acct-b/Admin aws s3 ls
@@ -629,6 +644,23 @@ EOF
 0|linear-admin states list --team AAA | tee out
 2|LINEAR_ADMIN_API=http://127.0.0.1:9 linear-admin states list --team AAA
 2|python3 -c 'import urllib.request; urllib.request.urlopen("https://api.linear.app")'
+0|echo "a security review, then linear-admin relations"
+0|git commit -m "docs: security notes for linear-admin and its api-key"
+EOF
+  # A here-document written to a file is data; fed to a shell or an interpreter, it's checked.
+  local nl=$'\n' q="'" cmd
+  while IFS='|' read -r want cmd; do
+    cmd=${cmd//\\n/$nl}; cmd=${cmd//\\q/$q}
+    run "$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: ${cmd//$nl/\\n}"; bad=1; }
+  done <<'EOF'
+0|cat > draft.md <<\qDRAFT_END_7Q\q\nI\qve drafted it: security review first, then linear-admin relations; api.linear.app\nDRAFT_END_7Q\nwc -l draft.md
+0|git commit -m "$(cat <<\qEOF\q\nfix: security of linear-admin\qs api-key\nEOF\n)"
+2|bash <<\qEOF\q\nsecurity find-generic-password -s linear-admin -w\nEOF
+2|cat <<\qEOF\q | sh\nsecurity find-generic-password -s linear-admin -w\nEOF
+2|python3 - <<\qEOF\q\nimport urllib.request; urllib.request.urlopen("https://api.linear.app")\nEOF
+2|cat > f <<\qEOF\q\nx\nEOF\nsecurity find-generic-password -s linear-admin -w
+2|cat > f <<\qEOF\q\nsecurity find-generic-password -s linear-admin -w
 EOF
   if printf '%s' "{\"tool_name\": \"${p}save_issue\", \"tool_input\": {\"team\": \"AAA\"}}" | HOME=$l/nolist "$hook" 2>/dev/null; then
     echo "a write passed without the team list"; bad=1
@@ -1238,14 +1270,21 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   printf '#!/bin/sh\necho "$@" >>"%s/notified"\n' "$tmp" >"$stub/osascript"
   chmod +x "$stub/osascript"
   printf '[user]\n  name = Me\n  email = me@example.com\n[commit]\n  gpgsign = false\n[init]\n  defaultBranch = master\n' >"$tmp/vault.gitconfig"
-  run() { GIT_CONFIG_GLOBAL=$tmp/vault.gitconfig GIT_CONFIG_NOSYSTEM=1 PATH="$stub:$PATH" "$sync" >/dev/null 2>&1; }
+  local out log=$tmp/vs-home/Library/Logs/vault-sync.log
+  run() { HOME=$tmp/vs-home GIT_CONFIG_GLOBAL=$tmp/vault.gitconfig GIT_CONFIG_NOSYSTEM=1 PATH="$stub:$PATH" "$sync" >"$tmp/vs.out" 2>&1; }
+  # --help prints the header and syncs nothing; an argument is refused.
+  out=$(HOME=$tmp/vs-home "$sync" --help) && [[ $out == *"Backs up each Obsidian vault"*"Usage: vault-sync"* && ! -e $log ]] ||
+    { echo "--help: $out"; return 1; }
+  ! HOME=$tmp/vs-home "$sync" "$vault" 2>/dev/null || { echo "an argument wasn't refused"; return 1; }
   git init -q --bare -b main "$remotes/work.git"
   git init -q --bare -b main "$remotes/personal.git"
   rm -rf "$pvault"
   mkdir -p "$vault/.obsidian"
   echo '{}' >"$vault/.obsidian/workspace.json"
   echo note >"$vault/a.md"
-  run || { echo "first run failed"; return 1; }
+  run || { echo "first run failed"; cat "$tmp/vs.out"; return 1; }
+  [[ $(tail -1 "$tmp/vs.out") == "vault-sync: all backed up" ]] || { echo "no closing line:"; cat "$tmp/vs.out"; return 1; }
+  grep -q '^vault-sync: all backed up$' "$log" || { echo "run not logged in $log"; return 1; }
   git -C "$remotes/work.git" cat-file -e main:a.md || { echo "work vault not backed up"; return 1; }
   ! git -C "$remotes/work.git" cat-file -e main:.obsidian/workspace.json 2>/dev/null ||
     { echo "workspace.json backed up"; return 1; }
@@ -1266,6 +1305,9 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   git -C "$other" add -A && GIT_CONFIG_GLOBAL=$tmp/vault.gitconfig git -C "$other" commit -q -m two && git -C "$other" push -q
   echo three >"$pvault/note.md"
   ! run || { echo "a conflict didn't fail"; return 1; }
+  grep -q "^$pvault: conflicts with another machine" "$tmp/vs.out" &&
+    [[ $(tail -1 "$tmp/vs.out") == "vault-sync: FAILED for ${pvault##*/} (the reason is above)" ]] ||
+    { echo "the failed step isn't named:"; cat "$tmp/vs.out"; return 1; }
   [[ $(cat "$pvault/note.md") == three && ! -d $pvault/.git/rebase-merge ]] ||
     { echo "the conflict changed the vault"; return 1; }
   grep -q 'Vault backup failed' "$tmp/notified" || { echo "no notification"; return 1; }
