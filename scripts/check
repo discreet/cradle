@@ -1130,6 +1130,15 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   touch "$st/cradle/journal/agenda-checked-$today"
   run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "failed day written twice"; return 1; }
+  # An earlier day's evening run never finished and nothing is still running
+  # it: written like a failed day; while its run is still alive, left alone.
+  rm -rf "$st"; mkdir -p "$st/cradle/journal/running-evening"
+  echo 2026-01-05 >"$st/cradle/journal/evening-pending"
+  echo $$ >"$st/cradle/journal/running-evening/pid"
+  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day" "$st/cradle/journal/setup-review-$(date +%G-W%V)"
+  [[ -z $(run /somewhere) && -e $st/cradle/journal/evening-pending ]] || { echo "took a day a live run still has"; return 1; }
+  echo 999999 >"$st/cradle/journal/running-evening/pid"
+  says "write the summary for 2026-01-05" "evening run failed" || return 1
   # This morning's run failed: tell the user why, run the morning steps, once;
   # an earlier day's marker is dropped quietly.
   rm -rf "$st"; mkdir -p "$st/cradle/journal"
@@ -1449,9 +1458,15 @@ evening_run() { # the journal (only when there's work to journal), then the back
   # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ -z "$OFFLINE" ]\n' >"$e/.local/bin/net-wait"
   printf '#!/bin/sh\necho vault-sync >>"%s"\n' "$log" >"$e/.local/bin/vault-sync"
+  # NOTE: the day's note, for the check that the run wrote its Terminal.
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ -z "$NOTE" ] || echo "$NOTE"\n' >"$e/.local/bin/daily-archive"
+  # NEXTDAY (a file): after the first `date +%%F`, it's a later day (the Mac slept past midnight).
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\nif [ -n "$NEXTDAY" ] && [ "$1" = +%%F ]; then\n  [ -e "$NEXTDAY" ] && { echo 2099-01-02; exit 0; }\n  touch "$NEXTDAY"\nfi\nexec /bin/date "$@"\n' >"$e/.local/share/mise/shims/date"
   # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ -n "$NOACCESS" ] && exit 2\n[ -n "$WORK" ] && echo "## ~/code"\nexit 0\n' >"$e/.local/bin/journal-data"
-  chmod +x "$e"/.local/bin/* "$e/.local/share/mise/shims/claude" "$e/.local/share/mise/shims/sleep"
+  chmod +x "$e"/.local/bin/* "$e"/.local/share/mise/shims/*
   mkdir -p "$e/.config/private-cradle/claude"
   printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' 'Bash(mirror-edits <vault>)' >"$e/.config/private-cradle/claude/journal-tools"
   mkdir -p "$e/state/cradle/journal/notion" && echo old >"$e/state/cradle/journal/notion/page.md"
@@ -1460,7 +1475,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   [[ ! -e $e/state/cradle/journal/notion ]] || { echo "the run kept the last run's fetched pages"; return 1; }
   rm "$log"
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
-  [[ $(head -1 "$log") == claude*"Don't run vault-sync"* && $(sed -n 2p "$log") == vault-sync ]] ||
+  [[ $(head -1 "$log") == claude*"the summary for $(date +%F) into"*"Don't run vault-sync"* && $(sed -n 2p "$log") == vault-sync ]] ||
     { echo "work day:"; cat "$log"; return 1; }
   # Read-only connector tools only: Slack under both names, Calendar, Drive and Docs,
   # plus private-cradle's journal-tools (comments and blank lines skipped, <vault>
@@ -1524,10 +1539,28 @@ evening_run() { # the journal (only when there's work to journal), then the back
   mkdir -p "$j/running-evening" && echo $$ >"$j/running-evening/pid"
   out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal") || return 1
   [[ $out == *"already going"* && ! -e $log ]] || { echo "ran beside a live run: $out"; return 1; }
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+  [[ $out == *"The evening run is already going"* && ! -e $log ]] || { echo "retry beside a live run: $out"; return 1; }
   echo 999999 >"$j/running-evening/pid"
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/running-evening ]] || { echo "stale lock kept"; return 1; }
-  rm -f "$log"
+  # The Mac slept into the next day mid-run: no late attempt; the day goes to
+  # the failed marker for the next session, and the backup still runs.
+  rm -f "$log" "$j/failed" "$e/nextday"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 NEXTDAY=$e/nextday "$home/.local/bin/obsidian-journal") || return 1
+  [[ $out == *"journal run failed (the Mac slept into the next day"* && $(cat "$log") == vault-sync &&
+    $(cat "$j/failed") == "$(date +%F)" && ! -e $j/evening-pending ]] || { echo "slept past midnight: $out"; cat "$log"; return 1; }
+  # Claude ended fine but left the day's Terminal empty: raised the same way.
+  rm -f "$log" "$j/failed" "$e/nextday"
+  printf '## Terminal\n\n## Slack\n- x\n' >"$e/note.md"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 NOTE=$e/note.md "$home/.local/bin/obsidian-journal") || return 1
+  [[ $out == *"without writing $(date +%F)'s Terminal"* && $(cat "$j/failed") == "$(date +%F)" ]] ||
+    { echo "empty Terminal not raised: $out"; return 1; }
+  rm -f "$j/failed"
+  printf '## Terminal\n- Nothing.\n## Slack\n' >"$e/note.md"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 NOTE=$e/note.md "$home/.local/bin/obsidian-journal") || return 1
+  [[ $out != *"without writing"* && ! -e $j/failed ]] || { echo "a written Terminal raised: $out"; return 1; }
+  rm -f "$log" "$e/note.md"
   local p=$home/Library/LaunchAgents/local.obsidian-journal-retry.plist
   [[ $(plutil -extract ProgramArguments.2 raw "$p") == retry &&
     $(plutil -extract StartCalendarInterval.Hour raw "$p") == 20 ]] || { echo "retry agent schedule"; return 1; }

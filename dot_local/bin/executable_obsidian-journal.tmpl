@@ -14,7 +14,12 @@
 # again, 3 attempts 3 minutes apart; before a retry, vault-sync commits what
 # the cut-off attempt wrote, and the retry is told to refresh it in place,
 # so no section is written twice. When the evening run still fails, it adds
-# the day to another marker (failed), and the next session writes it.
+# the day to another marker (failed), and the next session writes it. The
+# prompt names the day, and an attempt that would start on a later day (the
+# lid was closed on battery: caffeinate can't hold that, so the run crawls
+# through the Mac's brief dark wakes and resumes the next morning) isn't
+# started: the day goes to the failed marker instead. So does an evening run
+# that ends without writing the day's Terminal section.
 # `obsidian-journal retry` (the local.obsidian-journal-retry LaunchAgent, at
 # 20:00) retries today's evening run when it failed or never finished (the
 # Mac slept, the run was killed), taking the day back from the failed
@@ -50,7 +55,7 @@ lock=$dir/running-${mode/retry/evening}
 if ! mkdir "$lock" 2>/dev/null; then
   pid=$(cat "$lock/pid" 2>/dev/null || true)
   if [[ -n $pid ]] && kill -0 "$pid" 2>/dev/null; then
-    echo "A $mode run is already going ($pid)."
+    echo "The ${lock##*/running-} run is already going ($pid)."
     exit 0
   fi
   rm -rf "$lock" && mkdir "$lock"
@@ -105,6 +110,12 @@ claude_run() {
     if ! net-wait; then
       why="no network within 5 minutes"
       continue
+    fi
+    # Asleep past midnight: a late attempt would write the wrong day (or race
+    # that day's own runs), so leave the day to the next session.
+    if [[ $(date +%F) != "$today" ]]; then
+      why="the Mac slept into the next day (lid closed?) before it could finish"
+      break
     fi
     if ((i > 1)); then
       # Commit what the cut-off attempt wrote, so the next one sees it as
@@ -185,12 +196,20 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
     else
       rm -f "$dir/morning-failed"
     fi
-  elif ! claude_run "Use the journal skill to write today's summary into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you.$hint" \
+  elif ! claude_run "Use the journal skill to write the summary for $today into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you.$hint" \
     "${tools[@]}" -- "${deny[@]}"; then
     echo "The journal run failed ($why); the next Claude Code session writes it."
     echo "$today" >>"$dir/failed"
   else
     rm -f "$dir/morning-failed" # its steps ran again
+    # Claude can end without an error yet without writing the day: check the
+    # Terminal section (always written on a day with work, "- Nothing." at least).
+    note=$(daily-archive --path "$today" 2>/dev/null || true)
+    if [[ -n $note ]] && ! awk '/^## Terminal[[:space:]]*$/ { s = 1; next } /^## / { s = 0 }
+      s && /[^[:space:]]/ { f = 1 } END { exit !f }' "$note" 2>/dev/null; then
+      echo "The journal run ended without writing $today's Terminal section; the next Claude Code session writes it."
+      echo "$today" >>"$dir/failed"
+    fi
   fi
 else
   rm -f "$dir/no-access"

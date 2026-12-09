@@ -9,8 +9,10 @@
 # - when the evening run had no access to ~/Documents (its no-access marker),
 #   tells the user to grant Full Disk Access and writes that day's whole
 #   summary, once a day until a run succeeds;
-# - when the evening run failed (its failed marker: no network, or Claude
-#   failed), writes those days' whole summaries, once;
+# - when the evening run failed (its failed marker: no network, Claude
+#   failed, the Mac slept into the next day, no Terminal written) or never
+#   finished on an earlier day (its evening-pending marker, with no run
+#   still going), writes those days' whole summaries, once;
 # - when today's weekday morning run failed (its morning-failed marker), tells
 #   the user why and where the log is, so it gets fixed, and runs
 #   private-cradle's morning steps for today, once;
@@ -34,6 +36,15 @@ agenda=""
 noaccess=""
 [[ -e $state/no-access && ! -e $state/no-access-told-$today ]] && noaccess=1
 # The weekly setup review: offered once a week, at the week's first check.
+# An earlier day's evening run that never finished and isn't still going
+# (killed, or the Mac shut down) counts as failed.
+pending=$(cat "$state/evening-pending" 2>/dev/null || true)
+if [[ -n $pending && $pending < $today ]]; then
+  pid=$(cat "$state/running-evening/pid" 2>/dev/null || true)
+  if [[ -z $pid ]] || ! kill -0 "$pid" 2>/dev/null; then
+    echo "$pending" >>"$state/failed" && rm -f "$state/evening-pending"
+  fi
+fi
 week=$(date +%G-W%V) review=""
 [[ -e $state/setup-review-$week ]] || review=1
 [[ -n $agenda || -n $noaccess || -n $review || -e $state/failed || -e $state/morning-failed || ! -e $state/checked-$day ]] || exit 0

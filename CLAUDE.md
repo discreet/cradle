@@ -785,7 +785,15 @@ proposed again without a reason. How a decision evolved is in git
   run and otherwise does nothing; it takes the day off the `failed` marker
   before running, and one lock covers both evening agents, so a day is
   never written by two runs. The next session's catch-up stays the last
-  resort.
+  resort. **A run never writes the wrong day, and never fails silently**
+  (2026-12-09, after the 7 and 8 Dec runs crawled through dark wakes with
+  the lid shut on battery, timed out and resumed the next morning, writing
+  that day instead): the prompt names the day; an attempt that would start
+  after midnight isn't started; an evening run that ends without writing
+  the day's Terminal section, or (seen by `journal-check`) an earlier
+  day's run that never finished and isn't still going, puts the day in the
+  `failed` marker. Keeping the Mac awake with the lid shut isn't tried
+  (`caffeinate` can't on battery; `pmset` would need `sudo`).
   `journal-check` (SessionStart and UserPromptSubmit, once a day) has the
   next session catch up what's missing in one line without asking, then
   back up. Rejected: offering first, on-demand only, local MCP servers

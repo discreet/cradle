@@ -812,7 +812,12 @@ or MCP server:
   write it too; otherwise it does nothing. Only one evening run goes at a
   time. If it still fails (or the Claude run fails some other way), the
   log says so and the next session writes that day's whole summary
-  without asking. A connector that times out partway (Ashby, Slack) gets
+  without asking. The same happens when the lid is closed on battery past
+  midnight (the run only crawls through the Mac's brief dark wakes, and
+  an attempt that would start the next day isn't started, so it never
+  writes the wrong day), when Claude ends without writing the day's
+  Terminal section, and when an earlier day's run never finished and
+  nothing is still running it. The prompt names the day it's for. A connector that times out partway (Ashby, Slack) gets
   two more tries inside the run; what's still missing is caught up below. For whatever else it couldn't write, a hook (`journal-check`, run when Claude starts and on
   each message, checking once a day) looks at the last weekday's note; if its Meetings section isn't
   summarised yet (marked `%% journal %%`, hidden in reading view) or its
