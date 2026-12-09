@@ -22,6 +22,9 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
    the Decisions list below if the user changes or makes a decision.
 3. Run `scripts/check` and fix anything it reports. It renders every file into
    a throwaway home folder and checks it with the program that reads it.
+   It is also this repo's test suite: a new or changed script, hook or
+   guard gets its test there in the same change (Decisions: "Tests are
+   part of every code change").
 4. Summarise `chezmoi diff` in plain words, then run `chezmoi apply`. Claude
    Code asks the user before every apply; that prompt is their OK. If they
    decline, stop and leave the change uncommitted. Always type it exactly as
@@ -115,7 +118,7 @@ and every tag.
 | A file from someone else's repo | `.chezmoiexternal.toml`, pinned to a commit, with a link to its history above the entry |
 | A Neovim plugin | `dot_config/nvim/lua/plugins/`; then `chezmoi re-add ~/.config/nvim/lazy-lock.json` after it installs. Its language server goes in mise and `vim.lsp.enable` in `plugins/lsp.lua` |
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
-| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself |
+| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
@@ -300,6 +303,25 @@ proposed again without a reason. How a decision evolved is in git
   (in a stack, each branch one commit on the one below), with the tree
   hash checked equal before and after and a backup branch kept until the
   user drops it. The preview's message is the squashed commit's.
+- **Tests are part of every code change** (the user's standing rule,
+  2026-12-09, for all code agents and code sessions: "This needs to be a
+  standing rule for all code agents; always validate tests when making
+  changes, updating if necessary. Always add tests when adding code or
+  changing code when needed. Tests are part of development and validation
+  and should be treated as required"): run and validate the repo's
+  existing tests, updating them when the change needs it; add tests that
+  cover new or changed code (a repo without tests gets its first ones),
+  in the same branch and commit as the code. A change isn't done or ready
+  to commit until its tests exist and pass; when one genuinely can't be
+  written, the report says why. Set after a session drafted branches
+  whose new variables, a whole module and gate scripts had no tests.
+  Where it's carried: the global instructions' "Tests" (every session and
+  agent), the `contribute` preview (tests added or changed and their
+  result; no commit without them), and a hard rule, a verification step
+  and a report line in every code agent (an agent whose description says
+  it "edits code"; `scripts/check` asserts the rule's heading in each,
+  private-cradle's included when it's there). This repo's tests are
+  `scripts/check`.
 - **gh is read-only in the work org's repos for every agent; the user's own
   sessions are read/write** (the user's standing rule, 2026-11-27; main
   sessions freed 2026-12-03).

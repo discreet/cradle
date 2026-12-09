@@ -82,6 +82,18 @@ Before creating a branch, committing, pushing or opening a pull request in
 any repo except cradle, use the `contribute` skill: the user's rules for
 names, sign-off and one preview before committing.
 
+# Tests
+
+Tests are part of every code change, in every session and agent, in any
+repo. Before a change is done, run the repo's existing tests and fix or
+update any the change makes wrong. Add tests that cover new or changed
+code (a module, a variable, a rule, a script, a function), in the same
+branch and commit as the code; a repo without tests gets its first ones.
+Terraform tests mock every provider, so they reach nothing. A change isn't
+done, or ready to commit, until its tests exist and pass. When a test
+genuinely can't be written, say why in the report. Every report and
+commit preview lists the tests added or changed and their result.
+
 # When the user is away
 
 When a task has taken more than a few minutes, or you're about to stop and

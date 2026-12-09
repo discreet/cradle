@@ -6,7 +6,7 @@ description: The user's rules for contributing to a code repo - branch names, co
 # Contributing to a repo
 
 The user's rules (set 2026-12-03, simplified 2026-12-04; one commit per
-pushed branch 2026-12-09). Code agents don't
+pushed branch and tests in every preview 2026-12-09). Code agents don't
 commit, push or change branches; the main session does, with these rules.
 Not for the cradle repo (its CLAUDE.md's "Making a change") or scheduled
 backup commits such as `vault-sync`'s.
@@ -60,12 +60,18 @@ only when the user's answer covers it.
 
 ## One preview, one answer
 
-Make the change, then show everything in one message and wait:
+Make the change and its tests (the global instructions' "Tests": the
+repo's tests run and pass, new or changed code covered, in the same
+commit), then show everything in one message and wait:
 
 1. the branch name;
 2. the diff (`git diff`, or a summary with the key hunks for a long one;
    for a branch with work commits, its whole diff against the base);
-3. the full commit message, which is also the pull request's title (the
+3. the tests: each test file added or changed, the commands run and their
+   result; for changed code with no new test, why one can't be written.
+   Changed code without tests, or a failing run, means no commit: fix it
+   first;
+4. the full commit message, which is also the pull request's title (the
    subject) and body (the rest, nothing added). On a branch with work
    commits it's the message of the single squashed commit, and the
    squash happens after the answer, just before the push.

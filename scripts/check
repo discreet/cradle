@@ -988,6 +988,18 @@ EOF
   rm -rf "$vault/NG" "$vault/Team Stuff/NG"
   return "$bad"
 }
+tests_rule() { # every session gets "Tests"; contribute's preview lists them; code agents (descriptions saying "edits code") carry the rule
+  local f bad=0
+  grep -qx '# Tests' "$home/.config/claude/CLAUDE.md" || { echo "global instructions: no Tests section"; bad=1; }
+  grep -q '^3\. the tests:' "$home/.config/claude/skills/contribute/SKILL.md" || { echo "contribute: the preview doesn't list the tests"; bad=1; }
+  # private-cradle's agents are checked where it's cloned; it isn't in this repo.
+  for f in "$repo"/dot_config/claude/agents/*.md* "$HOME"/.config/private-cradle/claude/agents/*.md; do
+    [[ -f $f ]] || continue
+    sed -n '1,/^---$/{/^description:/p;}' "$f" | grep -q 'edits code' || continue
+    grep -qF -- '- **Tests are part of every change**' "$f" || { echo "${f##*/}: edits code but has no tests rule"; bad=1; }
+  done
+  return "$bad"
+}
 is_work() { # git identity or work folder; anything else, or no work identity, is personal
   local w=$tmp/is-work bad=0
   mkdir -p "$w/job" "$w/mine" "$tmp/work/notes"
@@ -1872,6 +1884,7 @@ check "Claude: session start lists user and project agents" claude_agents
 check "Claude: private-cradle's settings add their deny and allow rules" private_cradle_settings
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
+check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
