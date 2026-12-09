@@ -542,6 +542,9 @@ EOF
 2|python3 - <<\qEOF\q\nx = 1\nEOF\naws s3 ls --profile acct-b/Admin
 2|python3 - <<\qEOF\q\nit\qs aws with no end
 2|echo "<<EOF"\naws s3 ls \qx\nEOF
+0|T="a\nb" && cat > m.txt <<EOF\nit\qs a stub aws on PATH\n\$T\nEOF\ngit commit -F m.txt
+2|T="a\nb" && bash <<EOF\naws s3 ls --profile acct-b/Admin\nEOF
+2|echo "a\n<<EOF"\naws s3 ls \qx\nEOF
 EOF
   # terraform test passes only when every test file mocks every provider the module uses
   # (local-only ones aside); find runs nothing but its -exec commands. @ is the fixtures' folder.

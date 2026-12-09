@@ -399,17 +399,38 @@ def strip_data_heredocs(line):
     (bash, sh, xargs... or `cat <<EOF | bash`), or when its end isn't found.
     """
     lines, out, i = line.split("\n"), [], 0
+    # Quoting carries over from line to line (a "..." string can span lines,
+    # and the line its heredoc starts on may close it); bodies don't count.
+    stack = []  # open contexts: ' " or ( for $( and subshells
     while i < len(lines):
         cur = lines[i]
         out.append(cur)
         i += 1
-        # Operators outside quotes only: an even number of each quote before
-        # it, counted from the last $( (as in git commit -m "$(cat <<'EOF').
-        ops = []
-        for m in HEREDOC.finditer(cur):
-            before = cur[:m.start()].rsplit("$(", 1)[-1]
-            if before.count("'") % 2 == 0 and before.count('"') % 2 == 0:
-                ops.append(m.groups())
+        # Operators outside quotes only (inside $( counts as outside, as in
+        # git commit -m "$(cat <<'EOF').
+        starts = {m.start(): m.groups() for m in HEREDOC.finditer(cur)}
+        ops, k = [], 0
+        while k < len(cur):
+            c, top = cur[k], stack[-1] if stack else None
+            if top == "'":
+                if c == "'":
+                    stack.pop()
+            elif c == "\\":
+                k += 1
+            elif top == '"':
+                if c == '"':
+                    stack.pop()
+                elif cur.startswith("$(", k):
+                    stack.append("(")
+                    k += 1
+            else:
+                if k in starts:
+                    ops.append(starts[k])
+                if c in "'\"(":
+                    stack.append(c)
+                elif c == ")" and top == "(":
+                    stack.pop()
+            k += 1
         if not ops:
             continue
         words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
