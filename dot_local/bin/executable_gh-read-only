@@ -21,7 +21,9 @@
 # always blocked. So is gh reached through another program (bash -c, xargs,
 # env, a variable; mise, uv, op and direnv only through exec or run, so
 # `mise upgrade gh` passes) or a command line that doesn't parse, since its
-# arguments can't be checked. Blocking is exit 2 with a reason Claude sees;
+# arguments can't be checked. A $(...) inside double quotes is checked as a
+# command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
+# break the line. Blocking is exit 2 with a reason Claude sees;
 # anything without gh passes.
 #
 # It guards against writing by mistake or habit, not against hiding gh on
@@ -106,6 +108,64 @@ def read_only_owners():
         return None
 
 
+def closing_paren(line, i):
+    """Index of the ) closing a $( whose body starts at i, or None."""
+    depth, single, double = 1, False, False
+    while i < len(line):
+        c = line[i]
+        if single:
+            single = c != "'"
+        elif c == "\\":
+            i += 1
+        elif double:
+            double = c != '"'
+        elif c == "'":
+            single = True
+        elif c == '"':
+            double = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if not depth:
+                return i
+        i += 1
+    return None
+
+
+def lift_substitutions(line):
+    """(line, bodies): each $(...) inside double quotes replaced by $(lifted).
+
+    shlex reads a double-quoted string to the next ", so a quote inside a
+    command substitution there ("x: $(grep 'a "b"' f)") would end it early
+    and the line wouldn't parse. The bodies are checked as lines of their own.
+    """
+    out, bodies, i = [], [], 0
+    single = double = False
+    while i < len(line):
+        c = line[i]
+        if single:
+            single = c != "'"
+        elif c == "\\":
+            out.append(line[i:i + 2])
+            i += 2
+            continue
+        elif double and line.startswith("$(", i):
+            end = closing_paren(line, i + 2)
+            if end is not None:
+                bodies.append(line[i + 2:end])
+                out.append("$(lifted)")
+                i = end + 1
+                continue
+        elif c == '"':
+            double = not double
+        elif c == "'" and not double:
+            single = True
+        out.append(c)
+        i += 1
+    return "".join(out), bodies
+
+
 def tokens(line):
     # Backticks open a command like "$(" does; spell them that way.
     lex = shlex.shlex(line.replace("`", " $( "), posix=True,
@@ -116,7 +176,8 @@ def tokens(line):
     try:
         return list(lex)
     except ValueError:
-        raise Deny("the command line doesn't parse, and it mentions gh")
+        raise Deny("the command line doesn't parse (unbalanced or oddly nested quotes) and it "
+                   "mentions gh; split it into simpler commands")
 
 
 def owner_of(spec):
@@ -308,6 +369,9 @@ def check_line(line, cwd, depth=0):
         raise Deny("gh nested too deep to check")
     if not GH_WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
+    line, bodies = lift_substitutions(line)
+    for body in bodies:
+        check_line(body, cwd, depth + 1)
     cmd = []
     skip = False
     for t in tokens(line) + [";"]:

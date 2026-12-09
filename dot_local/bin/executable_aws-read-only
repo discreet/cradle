@@ -44,9 +44,12 @@
 # These tools behind another program (sudo, xargs, mise exec, a variable)
 # are refused, since their arguments can't be checked; `env`, `bash -c
 # '...'` and `find ... -exec` are followed. find runs nothing else, so a
-# path or pattern naming terraform (find terraform -name '*.tf') is fine. A here-document's body is data when the line it
-# starts on names no AWS tool or runner (python3 - <<EOF, cat > f <<EOF),
-# so it isn't checked; fed to a shell it is. Blocking is exit 2 with a
+# path or pattern naming terraform (find terraform -name '*.tf') is fine.
+# A here-document's body is data when the line it starts on names no AWS
+# tool or runner (python3 - <<EOF, cat > f <<EOF), so it isn't checked;
+# fed to a shell it is. A $(...) inside double quotes is checked as a
+# command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
+# break the line. Blocking is exit 2 with a
 # reason Claude sees; anything else passes.
 #
 # It guards against using a write role by mistake or habit, not against
@@ -189,6 +192,64 @@ def check_profile(what, profile, reading=True):
                    "profiles only; name one with --profile or AWS_PROFILE" % (what, profile, why))
 
 
+def closing_paren(line, i):
+    """Index of the ) closing a $( whose body starts at i, or None."""
+    depth, single, double = 1, False, False
+    while i < len(line):
+        c = line[i]
+        if single:
+            single = c != "'"
+        elif c == "\\":
+            i += 1
+        elif double:
+            double = c != '"'
+        elif c == "'":
+            single = True
+        elif c == '"':
+            double = True
+        elif c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if not depth:
+                return i
+        i += 1
+    return None
+
+
+def lift_substitutions(line):
+    """(line, bodies): each $(...) inside double quotes replaced by $(lifted).
+
+    shlex reads a double-quoted string to the next ", so a quote inside a
+    command substitution there ("x: $(grep 'a "b"' f)") would end it early
+    and the line wouldn't parse. The bodies are checked as lines of their own.
+    """
+    out, bodies, i = [], [], 0
+    single = double = False
+    while i < len(line):
+        c = line[i]
+        if single:
+            single = c != "'"
+        elif c == "\\":
+            out.append(line[i:i + 2])
+            i += 2
+            continue
+        elif double and line.startswith("$(", i):
+            end = closing_paren(line, i + 2)
+            if end is not None:
+                bodies.append(line[i + 2:end])
+                out.append("$(lifted)")
+                i = end + 1
+                continue
+        elif c == '"':
+            double = not double
+        elif c == "'" and not double:
+            single = True
+        out.append(c)
+        i += 1
+    return "".join(out), bodies
+
+
 def tokens(line):
     lex = shlex.shlex(line.replace("`", " $( "), posix=True,
                       punctuation_chars=";&|()<>\n")
@@ -198,7 +259,8 @@ def tokens(line):
     try:
         return list(lex)
     except ValueError:
-        raise Deny("the command line doesn't parse, and it mentions an AWS tool")
+        raise Deny("the command line doesn't parse (unbalanced or oddly nested quotes) and it "
+                   "mentions an AWS tool; split it into simpler commands")
 
 
 def positional(args, value_opts=()):
@@ -466,6 +528,9 @@ def check_line(line, env, depth=0):
     line = strip_data_heredocs(line)
     if not WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
+    line, bodies = lift_substitutions(line)
+    for body in bodies:
+        check_line(body, env, depth + 1)
     cmd = []
     skip = False
     for t in tokens(line) + [";"]:

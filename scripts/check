@@ -361,6 +361,11 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
 2|mine|gh repo create newthing
 2|mine|gh auth token
 2|work|echo "$(gh run rerun 1)"
+0|work|echo "x: $(grep -o 'a "b"' f)"; gh pr view 1
+0|work|echo "n: $(grep -o '"x[^"]*"' f | tr '\n' ' ')"; gh pr view 1
+0|work|echo "PR: $(gh pr view 1 --json title --jq ".title")"
+2|work|echo "done: $(gh pr merge 1 --body "ok")"
+2|work|echo "a $(echo "b $(gh pr close 1)")"
 2|work|bash -c 'gh pr close 1'
 2|work|G=gh; $G pr merge 1
 2|work|'g'h workflow run x
@@ -479,6 +484,12 @@ EOF
 2|aws s3 ls $(echo --profile acct-b/Admin)
 2|for p in acct-b/ReadOnly acct-b/Admin; do AWS_PROFILE=$p aws s3 ls; done
 2|for p in acct-b/ReadOnly; do aws s3 ls --profile "$p"; done
+0|echo "x: $(grep -o 'a "b"' f)"; aws sts get-caller-identity
+0|echo "n: $(grep -o '"x[^"]*"' f | tr '\n' ' ')"; aws sts get-caller-identity
+0|echo "account: $(aws sts get-caller-identity --query "Account" --output text)"
+2|echo "gone: $(aws s3 rm s3://x/y --profile "acct-b/Admin")"
+2|echo "a $(echo "b $(aws s3 ls --profile "acct-b/Admin")")"
+2|aws s3 ls --profile "$(echo "acct-b/ReadOnly")"
 2|aws s3 ls --profile acct-b/Admin
 2|aws --profile acct-b/Admin s3 rm s3://x/y
 2|AWS_PROFILE=acct-b/Admin aws s3 ls
