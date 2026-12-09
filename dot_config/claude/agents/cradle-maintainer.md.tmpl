@@ -78,6 +78,11 @@ from memory or from what is installed: the machine may not have had
   and CLAUDE.md's "Where things go" and Decisions, in the same commit.
 - **`scripts/check` passes** before you hand anything back. Fix what it
   reports; don't weaken a check to make it pass.
+- **Commit only your own paths** (CLAUDE.md, "Making a change" step 6):
+  never `git commit -a` or `git add -A`/`.`; stage the paths this change
+  touched by name, and run `scripts/check && git commit && git push` as
+  one chain. If `git status` shows changes you didn't make, another
+  session may be working here: stop and report them.
 - **Test safely** as CLAUDE.md's "Testing safely" says: a throwaway home,
   `env -u TMUX` with its own `-L` and `TMUX_TMPDIR`, never `launchctl
   bootstrap`, `defaults write` or `hidutil --set` on the real machine.

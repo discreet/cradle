@@ -2013,4 +2013,26 @@ else
   skip "Brewfile (Homebrew not installed)"
 fi
 
+# Untracked files under dot_local/bin/: a new script not added yet, or
+# another session's work in progress. A warning, not a failure (the user's
+# call, 2026-12-09, after a commit swept up another session's half-done
+# change): commit only your own paths (CLAUDE.md, "Making a change").
+untracked_scripts() { git -C "$1" ls-files --others --exclude-standard -- dot_local/bin; }
+untracked_scripts_test() { # lists only untracked files under dot_local/bin
+  local r=$tmp/untracked-repo out
+  git init -q "$r" && mkdir -p "$r/dot_local/bin" "$r/other" || return 1
+  touch "$r/dot_local/bin/executable_tracked" "$r/dot_local/bin/executable_new" "$r/other/new" "$r/dot_local/bin/ignored.pyc"
+  echo '*.pyc' >"$r/.gitignore"
+  git -C "$r" add dot_local/bin/executable_tracked .gitignore || return 1
+  out=$(untracked_scripts "$r")
+  [[ $out == dot_local/bin/executable_new ]] || { echo "listed: $out"; return 1; }
+  git -C "$r" add dot_local/bin/executable_new || return 1
+  [[ -z $(untracked_scripts "$r") ]] || { echo "listed a tracked file"; return 1; }
+}
+check "check: finds untracked scripts under dot_local/bin" untracked_scripts_test
+if u=$(untracked_scripts "$repo") && [[ -n $u ]]; then
+  echo "warn  untracked under dot_local/bin (git add it, or another session is working here):"
+  while IFS= read -r line; do echo "      $line"; done <<<"$u"
+fi
+
 exit $failed

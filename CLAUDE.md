@@ -39,7 +39,12 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
    first (2026-12-08).
 5. Confirm it works on the machine: run the tool, open the config, `mise ls`,
    `launchctl print gui/$(id -u)/<label>`, whatever fits.
-6. Commit and push; no asking needed, never force-push. Then tag a release
+6. Commit and push; no asking needed, never force-push. Stage only the
+   paths this change touched, by name (never `git commit -a` or
+   `git add -A`/`.`), and run `scripts/check && git commit && git push`
+   as one chain that stops on failure. If `git status` shows changes you
+   didn't make, another session may be working here: stop and report them
+   (Decisions, "Only your own changes are committed"). Then tag a release
    if one is due (below) and push it with `git push --follow-tags`.
 
 The repo is public on GitHub. Nothing private goes in it: no names, emails,
@@ -443,6 +448,18 @@ proposed again without a reason. How a decision evolved is in git
   user's OK. Rejected: a separate tracker or improvement note (the daily
   note and the journal are the user's places), fixing the setup in
   passing, a fixed review day.
+- **Only your own changes are committed** (the user's call, 2026-12-09:
+  "fix it", after a docs commit made with `git commit -a` swept another
+  session's half-finished guard change into `main` and pushed it, while
+  that change's new script was still untracked): cradle commits stage the
+  paths the change touched by name, never `-a`, `-A` or `.`; `scripts/check
+  && git commit && git push` runs as one chain, so a failing check stops
+  the push; and changes in `git status` that the committing session
+  didn't make mean another session is working: stop and report, don't
+  commit or revert them. `scripts/check` warns (doesn't fail) about
+  untracked files under `dot_local/bin/`, a new script not yet added.
+  Rejected: a lock file between sessions (sessions can't see each other's
+  locks reliably, and stopping on unknown changes already covers it).
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
   this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand
   it every setup change and question. It stops before `chezmoi apply`, so
