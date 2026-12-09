@@ -245,8 +245,9 @@ goes, the decisions already made, how to test without touching the machine,
 and the update routine.
 
 For each change, Claude edits this repo and runs `scripts/check`. It then
-summarises `chezmoi diff` and runs `chezmoi apply`, which always asks you
-first: that's your one checkpoint. After the apply it commits and pushes on
+summarises `chezmoi diff` and runs `chezmoi apply` (only its own targets
+while another session has uncommitted edits in the repo), which always asks
+you first: that's your one checkpoint. After the apply it commits and pushes on
 its own. Commits follow Conventional Commits (checked by `.githooks/commit-msg`)
 and are signed; releases are annotated, signed SemVer tags (`v1.2.3`), bumped
 from the commit types. Starting Claude in this folder skips permission prompts for the

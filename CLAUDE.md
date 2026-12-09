@@ -36,7 +36,13 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
    TTY"), so the summary lists each one from `chezmoi status` and says
    whether overwriting it is safe; if all are, the apply is
    `chezmoi apply --force`; if one isn't, `chezmoi re-add` it or resolve it
-   first (2026-12-08).
+   first (2026-12-08). While `git status` shows changes this change didn't
+   make (another session's unfinished work), a plain apply would install
+   them half-done: apply only this change's targets, `chezmoi apply
+   ~/<target>...` (what `chezmoi diff` lists for its files, `--force` as
+   above when needed), and the summary gives that exact command. A change
+   that needs a `run_` script waits for a full apply until the other work
+   is committed (Decisions, "Only your own changes are committed").
 5. Confirm it works on the machine: run the tool, open the config, `mise ls`,
    `launchctl print gui/$(id -u)/<label>`, whatever fits.
 6. Commit and push; no asking needed, never force-push. Stage only the
@@ -458,6 +464,11 @@ proposed again without a reason. How a decision evolved is in git
   didn't make mean another session is working: stop and report, don't
   commit or revert them. `scripts/check` warns (doesn't fail) about
   untracked files under `dot_local/bin/`, a new script not yet added.
+  The same goes for applying: while another session's edits are
+  uncommitted, the apply names this change's targets only
+  (`chezmoi apply ~/<target>...`, "Making a change" step 4; the user's
+  call, 2026-12-09, after a targeted apply kept another session's
+  half-done edits off the machine).
   Rejected: a lock file between sessions (sessions can't see each other's
   locks reliably, and stopping on unknown changes already covers it).
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on

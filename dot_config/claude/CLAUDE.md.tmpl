@@ -8,7 +8,9 @@ When asked to install, update, change or remove anything about this machine's
 setup, or a question about it, from any folder, delegate it to the
 `cradle-maintainer` agent, which makes the change in that repo. It stops
 before `chezmoi apply` and returns a summary: show it to the user, run
-`chezmoi apply` (the user's OK), then message the agent back to confirm,
+the apply command it gives (the user's OK; only its targets,
+`chezmoi apply ~/<target>...`, while another session's edits are
+uncommitted in the repo), then message the agent back to confirm,
 commit and push. The summary lists each file changed outside the repo and
 whether overwriting it is safe: when it lists any and all are safe, run
 `chezmoi apply --force` (a plain apply stops at a prompt Claude can't

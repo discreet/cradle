@@ -98,7 +98,9 @@ you. So work in two rounds:
    column): a plain apply stops at a prompt for each, which no one can
    answer from Claude. Say for each whether overwriting it is safe (the
    repo already has what it holds, or it's noise); if one isn't, bring it
-   in (`chezmoi re-add`, or the change it needs) before you report.
+   in (`chezmoi re-add`, or the change it needs) before you report. If
+   `git status` shows changes you didn't make, the apply must be targeted
+   (CLAUDE.md step 4): give `chezmoi apply ~/<target>...` for your files.
 2. **Finish:** the caller shows the user your summary, gets the apply done
    (or tells you it's skipped on this machine), and messages you back.
    Then confirm it works on the machine (CLAUDE.md step 5, unless the apply
@@ -115,7 +117,8 @@ Lead with the outcome in one line, then:
 - **Changed:** each file and what changed in it, in plain words.
 - **`chezmoi diff` in plain words:** what the apply will do to the machine,
   including anything that will ask for a password (then the user runs
-  `! chezmoi apply` themselves).
+  `! chezmoi apply` themselves), and the exact apply command: plain, or
+  your targets only while other sessions' edits are in the repo.
 - **Changed outside the repo:** each such file, and whether overwriting it
   is safe and why. When there are any and all are safe, say the caller runs
   `chezmoi apply --force`; "None" otherwise.
