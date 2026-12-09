@@ -1,0 +1,73 @@
+#!/usr/bin/python3 -I
+# tf-test-mocked <module folder>...: `terraform test` in each folder, for
+# Claude sessions testing many modules at once (`tf-test-mocked modules/*/`,
+# or a loop). The shell expands globs and variables before this runs, so
+# aws-read-only doesn't have to follow them; instead this runs the guard's
+# own check on each folder (every test file mocks every provider the module
+# uses, no provisioners), imported from aws-read-only beside it, and tests
+# only the folders that pass. It takes folders only, never terraform options,
+# and runs terraform with AWS credentials and TF_CLI_ARGS* cleared, so it
+# can't be used to run anything else. Exit 0 when every folder was tested
+# and passed; 1 otherwise, with a summary of what failed or wasn't run.
+import importlib.machinery
+import importlib.util
+import os
+import subprocess
+import sys
+
+USAGE = "usage: tf-test-mocked <module folder>...\n"
+
+
+def load_guard():
+    sys.dont_write_bytecode = True  # no __pycache__ in ~/.local/bin
+    path = os.path.join(os.path.dirname(os.path.realpath(__file__)), "aws-read-only")
+    loader = importlib.machinery.SourceFileLoader("aws_read_only", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def clean_env():
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("AWS_", "TF_CLI_ARGS"))}
+    env.update(AWS_CONFIG_FILE=os.devnull, AWS_SHARED_CREDENTIALS_FILE=os.devnull,
+               AWS_EC2_METADATA_DISABLED="true")
+    return env
+
+
+def main(args):
+    if not args or any(a.startswith("-") for a in args):
+        sys.stderr.write(USAGE + "Folders only; no terraform options.\n")
+        return 2
+    guard = load_guard()
+    folders, seen = [], set()
+    for a in args:
+        top = os.path.realpath(a)
+        if top not in seen:
+            seen.add(top)
+            folders.append((a.rstrip("/") or a, top))
+    passed, failed, skipped = [], [], []
+    for name, top in folders:
+        why = guard.test_is_offline(top)
+        if why is None and not guard.test_files(top):
+            why = "no test files"
+        if why:
+            skipped.append("%s (%s)" % (name, why))
+            continue
+        print("== %s" % name, flush=True)
+        try:
+            run = subprocess.run(["terraform", "-chdir=" + top, "test"], env=clean_env())
+        except OSError as e:
+            sys.stderr.write("tf-test-mocked: can't run terraform: %s\n" % e)
+            return 2
+        (passed if run.returncode == 0 else failed).append(name)
+    print("\ntf-test-mocked: %d passed, %d failed, %d not run" % (len(passed), len(failed), len(skipped)))
+    for name in failed:
+        print("  failed: %s" % name)
+    for line in skipped:
+        print("  not run: %s" % line)
+    return 0 if not failed and not skipped else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

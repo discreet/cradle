@@ -653,6 +653,7 @@ EOF
     { echo "tf-test-mocked ran:"; cat "$stub/log"; bad=1; }
   : >"$stub/log"
   PATH="$stub:$PATH" "$runner" "$tf/mocked" >/dev/null || { echo "tf-test-mocked failed on a mocked module"; bad=1; }
+  [[ ! -e $home3/.local/bin/__pycache__ ]] || { echo "tf-test-mocked left a __pycache__ in ~/.local/bin"; bad=1; }
   for cmd in "-chdir=$tf/mocked" "$tf/mocked -destroy" ""; do
     # shellcheck disable=SC2086 # split on purpose: each case is a list of arguments
     PATH="$stub:$PATH" "$runner" $cmd >/dev/null 2>&1; st=$?
