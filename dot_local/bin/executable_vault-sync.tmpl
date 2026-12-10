@@ -15,7 +15,9 @@
 # notification. A failed step is printed as "<folder>: <what failed>", the
 # last line says whether every backup went through, and the exit status is
 # 0 only then. Every run, by hand, from a session or from launchd, is also
-# appended to ~/Library/Logs/vault-sync.log.
+# appended to ~/Library/Logs/vault-sync.log. It takes no arguments; one
+# naming a folder it backs up is accepted (it backs them all up anyway),
+# since callers often name the vault they changed.
 set -uo pipefail
 
 case ${1-} in
@@ -25,8 +27,15 @@ case ${1-} in
     exit 0
     ;;
   ?*)
-    echo "vault-sync takes no arguments (vault-sync --help)" >&2
-    exit 2
+    known=0
+    for f in {{ .workVault | quote }} {{ .personalVault | quote }} {{ joinPath .chezmoi.homeDir ".config/private-cradle" | quote }}; do
+      [[ -n $f && ${1%/} == "${f%/}" ]] && known=1
+    done
+    if (($# > 1 || !known)); then
+      echo "vault-sync takes no arguments (vault-sync --help)" >&2
+      exit 2
+    fi
+    echo "vault-sync: no argument needed; backing up every vault, $1 included"
     ;;
 esac
 

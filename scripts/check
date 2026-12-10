@@ -289,90 +289,154 @@ Project agents:
     and .hooks == [{type: "command", command: "\($h)/.local/bin/claude-agents"}])' \
     "$home/.config/claude/settings.json" >/dev/null || { echo "no agent list hook"; return 1; }
 }
-gh_read_only() { # agents read any repo with gh, listed owners' repos refuse their writes; main sessions write; no session prints the token
-  local hook=$home3/.local/bin/gh-read-only g=$tmp/gh line want dir cmd st bad=0 guard
+gh_read_only() { # Claude's gh only reads: an agent's write is refused, the main thread's asks the user; no session prints the token; fails closed
+  local hook=$home3/.local/bin/gh-read-only g=$tmp/gh want cmd who st out bad=0 guard
   [[ ! -e $home/.local/bin/gh-read-only ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $hook ]] || { echo "not installed with private-cradle"; return 1; }
   jq -e '.hooks.PreToolUse == null' "$home/.config/claude/settings.json" >/dev/null ||
     { echo "hook registered without private-cradle"; bad=1; }
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0].command' \
     "$home3/.config/claude/settings.json") || { echo "hook not registered with private-cradle"; return 1; }
-  mkdir -p "$g/home/.config/private-cradle/claude" "$g/nolist"
-  printf '# work\nExample-Org\n' >"$g/home/.config/private-cradle/claude/gh-read-only"
-  for dir in work mine plain; do git init -q "$g/$dir"; done
-  git -C "$g/work" remote add origin git@github.com:Example-Org/repo.git
-  git -C "$g/mine" remote add origin git@github.com:someone/repo.git
-  run() { # run <home> <folder> <command> [sub|main|cli|flag]: who runs it, a subagent by default
-    local who=${4:-sub} x='{"agent_id": "a1", "agent_type": "some-agent"}' args=()
+  mkdir -p "$g/nolist"
+  run() { # run <command> [sub|main|cli|flag]: who runs it, a subagent by default
+    local who=${2:-sub} x='{"agent_id": "a1", "agent_type": "some-agent"}' args=()
     case $who in
       main) x='{}' ;;
       cli) x='{"agent_type": "some-agent"}' ;;
       flag) x='{}' args=(--agent) ;;
     esac
-    jq -n --arg c "$3" --arg d "$g/$2" --argjson x "$x" \
+    jq -n --arg c "$1" --arg d "$g" --argjson x "$x" \
       '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}} + $x' |
-      HOME=$g/$1 "$hook" "${args[@]}" 2>/dev/null
+      "$hook" "${args[@]}" 2>/dev/null
   }
-  # The user's own session writes anywhere; an agent, however it's marked, doesn't.
-  for who in main:0 cli:2 flag:2; do
-    run home work 'gh pr merge 1' "${who%:*}"; st=$?
-    [[ $st == "${who#*:}" ]] || { echo "exit $st, not ${who#*:}, for a ${who%:*} write"; bad=1; }
+  # As an agent: reads pass, every write and every form that can't be checked is refused.
+  while IFS='|' read -r want cmd; do
+    run "$cmd" >/dev/null; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $cmd"; bad=1; }
+  done <<'EOF'
+0|gh pr view 12 --comments
+0|gh pr list --json number --jq '.[].number' | head
+0|gh pr status
+0|gh pr diff 3
+0|gh pr checks 3 --repo o/r >/dev/null 2>&1
+0|gh pr checkout 3
+0|gh issue list -R o/r
+0|gh issue view 4
+0|gh repo view o/r
+0|gh repo list Example-Org
+0|gh run list
+0|gh run view 123 --log
+0|gh run download 123
+0|gh release list -R o/r
+0|gh release download v1 -R o/r
+0|gh workflow list
+0|gh workflow view deploy.yml
+0|gh search prs --author @me
+0|gh api repos/o/r/pulls
+0|gh api --paginate repos/o/r/issues --jq '.[].number'
+0|gh api /orgs/Example-Org/installations --jq '.installations[].app_slug'
+0|gh api -X GET repos/o/r/branches/main/protection --jq .url
+0|gh api -X GET search/issues -f q=repo:o/r
+0|gh api graphql -f query='query { viewer { login } }'
+0|gh auth status
+0|gh ssh-key list
+0|gh config get git_protocol
+0|gh --version
+0|gh pr merge --help
+0|git commit -m "gh pr merge is blocked" && ls ~/.config/gh
+0|mise upgrade gh
+0|mise ls gh
+0|echo "x: $(grep -o 'a "b"' f)"; gh pr view 1
+0|echo "n: $(grep -o '"x[^"]*"' f | tr '\n' ' ')"; gh pr view 1
+0|echo "PR: $(gh pr view 1 --json title --jq ".title")"
+2|gh api -X POST repos/o/r/issues
+2|gh api --method PATCH repos/o/r
+2|gh api --method=PUT orgs/o/memberships/x
+2|gh api -XDELETE orgs/o/members/x
+2|gh api repos/o/r/issues -f title=t
+2|gh api orgs/o/teams -F name=x
+2|gh api orgs/o --field billing_email=x
+2|gh api orgs/o --raw-field x=y
+2|gh api orgs/o/actions/permissions --input perms.json
+2|gh api graphql -f query='mutation { x }'
+2|gh api graphql --input q.json
+2|gh pr create --fill
+2|gh pr edit 1 --title x
+2|gh pr merge 1
+2|gh pr close 1
+2|gh pr reopen 1
+2|gh pr comment 1 --body hi 2>/dev/null
+2|gh pr review 1 --approve
+2|gh pr ready 1
+2|gh issue create -t x
+2|gh issue delete 4
+2|gh issue lock 4
+2|gh issue transfer 4 o/other
+2|gh repo create o/new
+2|gh repo edit o/r --visibility public
+2|gh repo delete o/r
+2|gh repo archive o/r
+2|gh repo rename x
+2|gh repo fork o/r
+2|gh repo sync
+2|gh repo set-default o/r
+2|gh label create x
+2|gh release create v1
+2|gh release upload v1 f.zip
+2|gh run cancel 1
+2|gh run rerun 1
+2|gh workflow run deploy.yml
+2|gh workflow enable deploy.yml
+2|gh workflow disable deploy.yml
+2|gh cache delete --all
+2|gh project item-add 1 --owner o
+2|gh secret list
+2|gh secret set X --org o
+2|gh variable get X
+2|gh variable set X
+2|gh ssh-key add k.pub
+2|gh gpg-key add k.asc
+2|gh auth login
+2|gh auth refresh -s admin:org
+2|gh auth logout
+2|gh extension install o/gh-x
+2|gh alias set co 'pr checkout'
+2|gh config set editor vim
+2|gh auth token
+2|xargs gh pr view
+2|echo 1 | xargs -I{} gh pr view {}
+2|eval gh pr view 1
+2|bash -c 'gh pr view 1'
+2|mise exec -- gh pr merge 1
+2|G=gh; $G pr merge 1
+2|'g'h workflow run x
+2|gh pr view 'unterminated
+2|echo "done: $(gh pr merge 1 --body "ok")"
+2|echo "a $(echo "b $(gh pr close 1)")"
+EOF
+  # However an agent is marked.
+  for who in cli flag; do
+    run 'gh pr merge 1' "$who" >/dev/null; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2, for a $who write"; bad=1; }
   done
-  run nolist plain 'gh pr view 1 | bash -c "gh pr close 1"' main ||
-    { echo "the main session's gh was checked"; bad=1; }
-  # ...but no session prints gh's token.
+  # The main thread: reads pass silently; a write, or a line that can't be
+  # checked, goes to the user's permission prompt ("ask").
+  out=$(run 'gh pr view 1' main) && [[ -z $out ]] || { echo "the main thread's read wasn't silent: $out"; bad=1; }
+  for cmd in 'gh pr merge 1' 'gh api -X DELETE orgs/o/members/x' "gh pr view 'unterminated" 'bash -c "gh pr close 1"'; do
+    out=$(run "$cmd" main); st=$?
+    if [[ $st != 0 ]] || ! jq -e '.hookSpecificOutput.permissionDecision == "ask"' <<<"$out" >/dev/null; then
+      echo "main thread didn't ask (exit $st): $cmd: $out"; bad=1
+    fi
+  done
+  # No session prints gh's token.
   # shellcheck disable=SC2016 # the hook reads these commands; nothing expands here
   for cmd in 'gh auth token' 'cd /tmp && gh auth status --show-token' 'gh auth status -h github.com -t' \
     'echo "$(gh auth token)"' 'bash -c "gh auth token"'; do
-    run home work "$cmd" main; st=$?
-    [[ $st == 2 ]] || { echo "main session printed the token (exit $st): $cmd"; bad=1; }
+    for who in main sub; do
+      run "$cmd" "$who" >/dev/null; st=$?
+      [[ $st == 2 ]] || { echo "$who printed the token (exit $st): $cmd"; bad=1; }
+    done
   done
-  run home work 'gh auth status' main || { echo "main session's gh auth status blocked"; bad=1; }
-  while IFS='|' read -r want dir cmd; do
-    run home "$dir" "$cmd"; st=$?
-    [[ $st == "$want" ]] || { echo "exit $st, not $want, in $dir: $cmd"; bad=1; }
-  done <<'EOF'
-0|work|gh pr view 12 --comments
-0|work|gh pr list --json number --jq '.[].number' | head
-0|work|gh run view 123 --log
-0|work|gh search prs --author @me
-0|work|gh api -X GET repos/Example-Org/repo/branches/main/protection --jq .url
-0|work|gh api graphql -f query='query { viewer { login } }'
-0|work|git commit -m "gh pr merge is blocked" && ls ~/.config/gh
-0|work|mise upgrade gh
-0|work|mise ls gh
-0|work|gh pr view 12 2>&1 | head -1
-0|work|gh pr checks 3 --repo Example-Org/repo >/dev/null 2>&1
-2|work|mise exec -- gh pr merge 1
-2|work|gh pr comment 1 --body hi 2>/dev/null
-0|mine|gh pr merge 1
-0|mine|gh api -X POST repos/someone/repo/issues -f title=t
-0|work|gh pr comment 1 -R someone/repo --body hi
-0|work|cd ../mine && gh release create v1
-2|work|gh pr comment 1 --body hi
-2|mine|gh pr merge 1 -R example-org/repo
-2|mine|gh pr comment https://github.com/Example-Org/repo/pull/3 -b hi
-2|mine|gh api -XPATCH repos/Example-Org/repo
-2|mine|gh api orgs/Example-Org/teams -f name=x
-2|mine|gh api graphql -f query='mutation { x }'
-2|mine|cd ../work && gh workflow run deploy.yml
-2|mine|gh secret set X --org Example-Org
-2|plain|gh pr merge 1
-2|mine|gh repo create newthing
-2|mine|gh auth token
-2|work|echo "$(gh run rerun 1)"
-0|work|echo "x: $(grep -o 'a "b"' f)"; gh pr view 1
-0|work|echo "n: $(grep -o '"x[^"]*"' f | tr '\n' ' ')"; gh pr view 1
-0|work|echo "PR: $(gh pr view 1 --json title --jq ".title")"
-2|work|echo "done: $(gh pr merge 1 --body "ok")"
-2|work|echo "a $(echo "b $(gh pr close 1)")"
-2|work|bash -c 'gh pr close 1'
-2|work|G=gh; $G pr merge 1
-2|work|'g'h workflow run x
-2|work|gh pr view 'unterminated
-EOF
-  run nolist mine 'gh pr merge 1'; st=$?
-  [[ $st == 2 ]] || { echo "a write passed without the owners list (exit $st)"; bad=1; }
   echo 'not json, gh' | "$hook" 2>/dev/null; st=$?
   [[ $st == 2 ]] || { echo "bad input not refused (exit $st)"; bad=1; }
   # A missing script blocks only commands naming gh.
@@ -1527,10 +1591,12 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   printf '[user]\n  name = Me\n  email = me@example.com\n[commit]\n  gpgsign = false\n[init]\n  defaultBranch = master\n' >"$tmp/vault.gitconfig"
   local out log=$tmp/vs-home/Library/Logs/vault-sync.log
   run() { HOME=$tmp/vs-home GIT_CONFIG_GLOBAL=$tmp/vault.gitconfig GIT_CONFIG_NOSYSTEM=1 PATH="$stub:$PATH" "$sync" >"$tmp/vs.out" 2>&1; }
-  # --help prints the header and syncs nothing; an argument is refused.
+  # --help prints the header and syncs nothing; an argument is refused,
+  # unless it names a folder it backs up (then it backs them all up).
   out=$(HOME=$tmp/vs-home "$sync" --help) && [[ $out == *"Backs up each Obsidian vault"*"Usage: vault-sync"* && ! -e $log ]] ||
     { echo "--help: $out"; return 1; }
-  ! HOME=$tmp/vs-home "$sync" "$vault" 2>/dev/null || { echo "an argument wasn't refused"; return 1; }
+  ! HOME=$tmp/vs-home "$sync" /tmp/elsewhere 2>/dev/null || { echo "an argument wasn't refused"; return 1; }
+  ! HOME=$tmp/vs-home "$sync" "$vault" extra 2>/dev/null || { echo "two arguments weren't refused"; return 1; }
   git init -q --bare -b main "$remotes/work.git"
   git init -q --bare -b main "$remotes/personal.git"
   rm -rf "$pvault"
@@ -1539,6 +1605,8 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   echo note >"$vault/a.md"
   run || { echo "first run failed"; cat "$tmp/vs.out"; return 1; }
   [[ $(tail -1 "$tmp/vs.out") == "vault-sync: all backed up" ]] || { echo "no closing line:"; cat "$tmp/vs.out"; return 1; }
+  out=$(HOME=$tmp/vs-home GIT_CONFIG_GLOBAL=$tmp/vault.gitconfig GIT_CONFIG_NOSYSTEM=1 PATH="$stub:$PATH" "$sync" "$vault/" 2>&1) &&
+    [[ $out == *"no argument needed"*"vault-sync: all backed up" ]] || { echo "a vault's path as the argument: $out"; return 1; }
   grep -q '^vault-sync: all backed up$' "$log" || { echo "run not logged in $log"; return 1; }
   git -C "$remotes/work.git" cat-file -e main:a.md || { echo "work vault not backed up"; return 1; }
   ! git -C "$remotes/work.git" cat-file -e main:.obsidian/workspace.json 2>/dev/null ||
@@ -2151,7 +2219,7 @@ check "Claude: private-cradle's skills and agents are linked, stale links remove
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
 check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
-check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
+check "Claude: gh only reads (agents refused, the main thread asked), no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
 check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
