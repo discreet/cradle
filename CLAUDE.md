@@ -136,6 +136,7 @@ and every tag.
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`), its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
+| Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | Team notes (1:1s, baselines, the team matrix) | The 1:1 template in `obsidian/Templates/1-1.md` (its test in `scripts/check`'s Obsidian settings check); everything else, the `team` agent and skill and the layouts, in private-cradle (Decisions, "The team, as hires land") |
@@ -630,6 +631,29 @@ proposed again without a reason. How a decision evolved is in git
   beyond the journal and the global instructions' "Calendar". Rejected: a local Google MCP
   server, Workspace APIs with an OAuth client, `gcloud` for Workspace, the
   Google Drive app.
+- **Social media: Claude drafts, the user posts** (the user's ask,
+  2026-12-10: "I would like it if I could have you do this for me and
+  schedule it out", about engaging with the company's and their own
+  LinkedIn posts, which they did by hand): Claude finds the engagement
+  requests, drafts the comments and repost captions and queues them in
+  the daily note; the user opens each link, pastes, likes and reposts. A
+  hard rule in the global instructions' "Social media", on every machine:
+  never post, comment, like, react, repost, share, follow or message on
+  the user's accounts, in any session, agent or scheduled run, and never
+  Claude in Chrome, the built-in browser or computer use on LinkedIn, not
+  even to read (agreed 2026-12-10: LinkedIn's terms forbid automated
+  activity, which risks the account; scheduled runs can't drive the
+  user's browser; a public comment is seen before it goes out). The
+  user's answers: timing, "have it be at the start of my day" (the
+  evening run drafts the next working day's queue, the morning run adds
+  live links, and `/journal agenda` shows it, through private-cradle's
+  `agenda.md`, which the agenda follows like the summary follows
+  `journal.md`); voice, "They should be enthusiastic and positive. They
+  should sound genuine and highlight the company." Drafts use only facts
+  the post or request gives; job posts only a job description's public
+  sections. The skill and its sources are private-cradle's. Rejected:
+  Claude posting or reacting through a browser or an API, a separate
+  agent (the hub drafts; no new tools needed).
 - **Claude manages the user's calendar, not just reads it** (the user's
   call, 2026-12-09: "I want cradle to be able to manage my calendar, not
   just read from it"): in the global instructions' "Calendar", any

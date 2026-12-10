@@ -80,6 +80,9 @@ or remove their text. It looks like this:
    profile in a terminal before handing out work that needs live AWS (a
    repo agent's deep dive would otherwise run on the code alone); never
    sign in yourself. Any other error: quote its first line.
+8. **Work steps:** if `~/.config/private-cradle/claude/agenda.md` exists
+   (in private-cradle, the private side of cradle), follow it for today.
+   Sections it adds are its own, and its rules hold here too.
 
 ## Close
 

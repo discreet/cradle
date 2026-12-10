@@ -2153,6 +2153,24 @@ calendar_rule() { # every machine's global instructions let Claude manage the ca
   done
   return "$bad"
 }
+social_media_rule() { # every machine: drafts only, never post, no browser on LinkedIn; the work agenda follows private-cradle's agenda.md
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(sed -n '/^# Social media$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ')
+    for want in "never publishes anything on their accounts" "never posts, comments, likes, reacts, reposts, shares, follows or messages" \
+      "in any session, agent or scheduled run" "Never use Claude in Chrome, the built-in browser or computer use on LinkedIn" \
+      "\`linkedin.com\`, \`lnkd.in\`" "the user opens each link, pastes, likes and reposts themselves" \
+      "Drafts use only facts the post or the request gives"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Social media section lacks \"$want\""; bad=1; }
+    done
+  done
+  # The agenda runs private-cradle's agenda steps, where the LinkedIn queue is shown.
+  t=$(tr '\n' ' ' <"$home/.config/claude/skills/journal/SKILL.md" | tr -s ' ')
+  grep -qF "if \`~/.config/private-cradle/claude/agenda.md\` exists (in private-cradle, the private side of cradle), follow it for today" <<<"$t" ||
+    { echo "journal agenda doesn't follow private-cradle's agenda.md"; bad=1; }
+  return "$bad"
+}
+check "Claude: every machine drafts social posts but never publishes, and never drives a browser on LinkedIn" social_media_rule
 check "tags are annotated, signed vMAJOR.MINOR.PATCH" release_tags
 check "ssh reads GitHub's host keys" ssh-keygen -lf "$home/.ssh/known_hosts.github"
 for f in "$home"/Library/LaunchAgents/*.plist; do
