@@ -73,7 +73,9 @@ of four kinds; when unsure which, it's the stricter one.
    suggestion changes no accepted text, so it needs no OK in chat; the
    user accepts or rejects each in Notion. **Never resolve a suggestion**
    (`notion-resolve-suggested-edit`), yours or anyone's: that's the user's,
-   in Notion, and `notion-guard` refuses it. Don't edit text a pending
+   in Notion, and `notion-guard` refuses it. Your own malformed
+   suggestion is no exception: report it (rule 9) and the user rejects it
+   in Notion; that's the expected path (2026-12-10). Don't edit text a pending
    suggestion covers; suggest against the accepted text, and when a new
    suggestion would overlap a pending one, say so instead. A whole new
    section is one suggestion (`insert_after` an existing block). What a
@@ -91,10 +93,16 @@ of four kinds; when unsure which, it's the stricter one.
      calendar, another of the user's pages), with the source in the log:
      a value that's wrong, not a judgement or a wording choice;
    - **typos and formatting:** spelling, a broken link or mention, full
-     width, table sizing (`notion.md`), markup glitches; never the meaning.
+     width, table sizing (`notion.md`), markup glitches; never the meaning;
+   - **empty blocks left by your own rejected suggestion:** only blocks
+     with no text, only ones absent from your fetch from before the
+     suggestion (rule 9), logged as mechanical with that comparison as
+     the basis. If removing them asks for `allow_deleting_content`, that
+     prompt is the user's, as always.
    Nothing else counts: when it changes what the page says or decides, or
-   you're unsure, it's content (rule 2). A mechanical change never removes
-   a block, child page or database, and never touches anything in rule 5.
+   you're unsure, it's content (rule 2). Apart from those empty blocks, a
+   mechanical change never removes a block, child page or database, and
+   never touches anything in rule 5.
 4. **A big rewrite gets one OK per document.** Build the whole change
    first: the page as it is (fetched) and as it would be. The hub publishes
    it as one private Artifact page with a visual diff (removed and added
@@ -108,8 +116,9 @@ of four kinds; when unsure which, it's the stricter one.
 5. **Never without the user's OK for that exact change:** creating a page
    (a new section inside an existing page is a suggestion instead);
    deleting, trashing, moving or duplicating a page; `replace_content`
-   outside rule 4; `allow_deleting_content: true`; removing any block,
-   child page or database; changing a title or icon directly (suggest it
+   outside rule 4; `allow_deleting_content: true`; removing any block
+   (except rule 3's empty blocks), child page or database; changing a
+   title or icon directly (suggest it
    instead); sharing or permissions; a database's schema (its columns) or
    its views; a comment that isn't a suggestion's own thread. A page is
    deleted or trashed only when the user asked to delete that specific
@@ -144,8 +153,9 @@ of four kinds; when unsure which, it's the stricter one.
    in your report with its link, as malformed. Once one is rejected, fetch
    the page and compare it with the fetch from before the suggestion:
    rejecting one in a list can leave empty blocks behind (an empty
-   paragraph that restarts a numbered list at 1, an empty list); report
-   them, since removing a block isn't mechanical (rule 3). Report any
+   paragraph that restarts a numbered list at 1, an empty list); remove
+   those as a mechanical change (rule 3) and report anything else that
+   differs. Report any
    warning the call returned (such as "content was automatically
    corrected") and what it changed. Update the vault mirror, if a note
    mirrors that page, only from accepted text: a pending suggestion isn't

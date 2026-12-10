@@ -721,6 +721,18 @@ proposed again without a reason. How a decision evolved is in git
   themselves (agents still write), agents accepting suggestions on the
   user's word. Revisit when the user finds it still too cumbersome, or
   too loose.
+- **An agent's malformed suggestion is rejected by the user in Notion**
+  (the user's words, 2026-12-10: "Approved the recommendation", after a
+  suggestion inside a numbered list merged the next item):
+  `notion-editing` rule 2 makes that the expected path, and rule 9 has
+  the agent read each suggestion's diff right after creating it and
+  report a malformed one with its link. Empty blocks a reject leaves
+  behind (no text, absent from the agent's fetch from before its own
+  suggestion) are a mechanical fix under rule 3, logged; an
+  `allow_deleting_content` prompt still goes to the user. Rejected: an
+  agent rejecting its own suggestions in the same session (`notion-guard`
+  would need to track who created each one, and a reject can still leave
+  empty blocks).
 - **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
   rules 1–12 in the `notion-editing` skill (1–9 until the 2026-12-09
