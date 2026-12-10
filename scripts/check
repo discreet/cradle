@@ -1143,6 +1143,17 @@ tests_rule() { # every session gets "Tests"; contribute's preview lists them; co
   done
   return "$bad"
 }
+slack_read_only_agents() { # no agent's tool list has a Slack tool that writes (send, schedule, draft, react, create, update...)
+  # private-cradle's agents are checked where it's cloned; it isn't in this repo.
+  local f t bad=0
+  for f in "$repo"/dot_config/claude/agents/*.md* "$HOME"/.config/private-cradle/claude/agents/*.md; do
+    [[ -f $f ]] || continue
+    for t in $(sed -n '1,/^---$/{s/^tools://p;}' "$f" | tr ',' ' '); do
+      [[ $t != *[Ss]lack__* || $t =~ __slack_(search|read)_[a-z_]+$ ]] || { echo "${f##*/}: Slack tool that writes: $t"; bad=1; }
+    done
+  done
+  return "$bad"
+}
 headless_git_allowed() { # every vault git command private-cradle's steps and skills name is allowed exactly in journal-tools
   # Checked where private-cradle is cloned; it isn't in this repo. A headless
   # run can't approve anything else (2026-12-10).
@@ -2033,6 +2044,7 @@ mcp_auth_check() { # notifies once a day while a server needs authentication, no
 }
 check "mcp-auth-check: notifies once a day when a server needs signing in again" mcp_auth_check
 check "journal: every vault git command private-cradle names is allowed in its headless runs" headless_git_allowed
+check "agents: Slack tools are read-only (search and read) in every agent" slack_read_only_agents
 aws_sign_in_check() { # weekday mornings, notifies when the AWS sign-in expired; offline only logs; never signs in
   local s=$tmp/aws-sign-in h shims out p=$home3/Library/LaunchAgents/local.aws-sign-in-check.plist
   h=$s/home shims=$s/mise/shims
