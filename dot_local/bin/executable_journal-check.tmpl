@@ -22,7 +22,8 @@
 #   journal's **Setup friction:** lines), has Claude offer the weekly setup
 #   review through cradle-maintainer; this one asks first.
 # Each day is checked once, so later prompts return after two file tests. The
-# evening run itself is left alone.
+# evening run itself is left alone, and while a scheduled run writes the
+# daily note nothing is offered (the next prompt checks again).
 set -euo pipefail
 
 state="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
@@ -51,6 +52,11 @@ week=$(date +%G-W%V) review=""
 
 IFS=$'\t' read -r event cwd < <(jq -r '[.hook_event_name // "SessionStart", .cwd // ""] | @tsv')
 [[ $cwd != "$state" ]] || exit 0
+# A scheduled run is writing the daily note (obsidian-journal's writing
+# lock): leave the catch-ups to a later prompt, so two writers don't add
+# the same section twice.
+read -r _ wpid 2>/dev/null <"$state/writing/run" || true
+if [[ -n ${wpid:-} ]] && kill -0 "$wpid" 2>/dev/null; then exit 0; fi
 
 # A day's note: at the top of the daily folder, or archived there by month
 # and week (daily-archive knows where).

@@ -54,10 +54,14 @@
 {{- if or .workVaultRepo .personalVaultRepo .privateCradleRepo -}}
 {{-   $extraAllow = append $extraAllow "Bash(vault-sync)" -}}
 {{- end -}}
-{{- /* So does daily-archive, exactly (the agenda mode runs it; auto mode refuses it otherwise). */ -}}
+{{- /* So do daily-archive, exactly (the agenda mode runs it; auto mode refuses it otherwise), and
+  obsidian-journal status (whether a scheduled run is writing the daily note). */ -}}
 {{- if .workVault -}}
-{{-   $extraAllow = concat $extraAllow (list "Bash(daily-archive)" "Bash(daily-archive --path *)") -}}
+{{-   $extraAllow = concat $extraAllow (list "Bash(daily-archive)" "Bash(daily-archive --path *)" "Bash(obsidian-journal status)") -}}
 {{- end -}}
+{{- /* Saving a lesson to agentdb never prompts: auto mode refused it in a hub session (2026-12-10). Only
+  reflexion_store; deletes and procedure updates still need the user's quoted OK. */ -}}
+{{- $extraAllow = append $extraAllow "mcp__agentdb__reflexion_store" -}}
 {{- /*
   With private-cradle (its projects and recruiting skills edit the user's own
   Notion pages): editing a Notion page and suggesting an edit run without a

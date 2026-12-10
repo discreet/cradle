@@ -160,7 +160,7 @@ claude_merge() { # managed Claude settings merge over a live file and keep its k
   mkdir -p "${live%/*}"
   echo '{"model":"opus","theme":"dark","permissions":{"allow":["Bash(ls *)"]}}' >"$live"
   out=$(HOME=$tmp/merge chezmoi --config "$tmp/home.toml" --persistent-state "$tmp/merge.boltdb" cat "$live") || return 1
-  jq -e '.model == "opus" and .theme == "auto" and .permissions.allow == ["Bash(ls *)", "Bash(vault-sync)", "Bash(daily-archive)", "Bash(daily-archive --path *)"]
+  jq -e '.model == "opus" and .theme == "auto" and .permissions.allow == ["Bash(ls *)", "Bash(vault-sync)", "Bash(daily-archive)", "Bash(daily-archive --path *)", "Bash(obsidian-journal status)", "mcp__agentdb__reflexion_store"]
     and (.permissions.ask | length > 0)' <<<"$out" >/dev/null || { echo "$out"; return 1; }
 }
 obsidian_settings() {
@@ -197,7 +197,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   jq -e --arg p "$pvault" --arg h "$h" '.permissions.additionalDirectories == [$p]
     and (.permissions.deny == [])
     and ([.hooks[][].hooks[].command] == ["\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
-    and .permissions.allow == ["Bash(vault-sync)"]' \
+    and .permissions.allow == ["Bash(vault-sync)", "mcp__agentdb__reflexion_store"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong vault access or hooks"; bad=1; }
   return "$bad"
 }
@@ -213,7 +213,7 @@ no_obsidian() {
     and ([.. | .command? // empty | select(test("journal-check"))] == [])' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings add a vault or journal hooks"; bad=1; }
   # With private-cradle, editing a Notion page and suggesting an edit are allowed (only those Notion tools).
-  jq -e '.permissions.allow == ["Bash(vault-sync)", "mcp__plugin_Notion_notion__notion-update-page", "mcp__plugin_Notion_notion__notion-create-suggested-edit"]' \
+  jq -e '.permissions.allow == ["Bash(vault-sync)", "mcp__agentdb__reflexion_store", "mcp__plugin_Notion_notion__notion-update-page", "mcp__plugin_Notion_notion__notion-create-suggested-edit"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong allow list with private-cradle"; bad=1; }
   # This test machine uses Rex, so only the agent list and Rex's own hook start sessions.
   jq -e --arg h "$h" '[.hooks.SessionStart[].hooks[].command] == ["\($h)/.local/bin/claude-agents",
@@ -230,7 +230,7 @@ private_cradle_settings() { # private-cradle's settings.json adds its deny and a
   out=$(HOME=$m chezmoi --config "$tmp/home.toml" --persistent-state "$tmp/extras.boltdb" cat "$live") || return 1
   jq -e '(.permissions.deny | index("mcp__example__write") != null)
     and .permissions.allow == ["Bash(ls *)", "mcp__example__read", "Bash(vault-sync)", "Bash(daily-archive)",
-      "Bash(daily-archive --path *)"]' <<<"$out" >/dev/null ||
+      "Bash(daily-archive --path *)", "Bash(obsidian-journal status)", "mcp__agentdb__reflexion_store"]' <<<"$out" >/dev/null ||
     { echo "$out" | jq .permissions; return 1; }
 }
 private_cradle_links() { # skills and agents in private-cradle are linked; stale links go, real files stay
@@ -1143,6 +1143,20 @@ tests_rule() { # every session gets "Tests"; contribute's preview lists them; co
   done
   return "$bad"
 }
+headless_git_allowed() { # every vault git command private-cradle's steps and skills name is allowed exactly in journal-tools
+  # Checked where private-cradle is cloned; it isn't in this repo. A headless
+  # run can't approve anything else (2026-12-10).
+  local pc=$HOME/.config/private-cradle/claude cmd bad=0 n=0
+  [[ -f $pc/journal-tools ]] || return 0
+  # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+  while IFS= read -r cmd; do
+    n=$((n + 1))
+    grep -qxF "Bash($cmd)" "$pc/journal-tools" || { echo "named but not allowed in journal-tools: $cmd"; bad=1; }
+  done < <(cat "$pc"/*.md "$pc"/skills/*/*.md "$pc"/skills/*/modes/*.md 2>/dev/null | tr '\n' ' ' |
+    grep -oE '`git -C <vault> [^`]+`' | tr -d '`' | sed -E 's/ +/ /g' | sort -u)
+  ((n)) || [[ ! -d $pc/skills/recruiting ]] || { echo "the recruiting skill names no vault git command"; bad=1; }
+  return "$bad"
+}
 is_work() { # git identity or work folder; anything else, or no work identity, is personal
   local w=$tmp/is-work bad=0
   mkdir -p "$w/job" "$w/mine" "$tmp/work/notes"
@@ -1305,6 +1319,15 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   [[ -z $(run /somewhere) && -e $st/cradle/journal/evening-pending ]] || { echo "took a day a live run still has"; return 1; }
   echo 999999 >"$st/cradle/journal/running-evening/pid"
   says "write the summary for 2026-01-05" "evening run failed" || return 1
+  # While a scheduled run writes the daily note, nothing is offered and no
+  # marker is spent; once it's gone, the next prompt gets the catch-ups.
+  rm -rf "$st"; mkdir -p "$st/cradle/journal/writing"
+  echo "$day" >"$st/cradle/journal/failed"
+  echo "morning $$" >"$st/cradle/journal/writing/run"
+  [[ -z $(run /somewhere) && -e $st/cradle/journal/failed && ! -e $st/cradle/journal/agenda-checked-$today ]] ||
+    { echo "offered catch-ups while a run was writing the note"; return 1; }
+  echo "morning 999999" >"$st/cradle/journal/writing/run"
+  says "write the summary for $day" || return 1
   # This morning's run failed: tell the user why, run the morning steps, once;
   # an earlier day's marker is dropped quietly.
   rm -rf "$st"; mkdir -p "$st/cradle/journal"
@@ -1710,6 +1733,24 @@ evening_run() { # the journal (only when there's work to journal), then the back
   echo 999999 >"$j/running-evening/pid"
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/running-evening ]] || { echo "stale lock kept"; return 1; }
+  # Runs of different modes take turns writing the note: a live writer makes
+  # the next wait (30 x 30 s, sleep stubbed), then leave its day to the next
+  # session; a stale one is cleared; the lock is gone afterwards. status says.
+  rm -f "$log" "$j/failed"
+  mkdir -p "$j/writing" && echo "morning $$" >"$j/writing/run"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" status); st=$?
+  [[ $st == 1 && $out == "The morning run is writing the daily note"* ]] || { echo "status while writing: $st $out"; return 1; }
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal") || return 1
+  if [[ $out != *"Waiting for the morning run"*"still writing after 30 minutes"* || $(grep -c '^sleep 30' "$log") != 60 ||
+    $(cat "$j/failed") != "$(date +%F)" ]] || grep -q '^claude' "$log"; then
+    echo "beside a writing run: $out"; return 1
+  fi
+  rm -f "$log" "$j/failed"
+  echo "morning 999999" >"$j/writing/run"
+  HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
+  [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/writing ]] || { echo "stale writing lock kept or blocked the run"; return 1; }
+  out=$(HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" status) ||
+    { echo "status when idle: $out"; return 1; }
   # The Mac slept into the next day mid-run: no late attempt; the day goes to
   # the failed marker for the next session, and the backup still runs.
   rm -f "$log" "$j/failed" "$e/nextday"
@@ -1765,6 +1806,15 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
       { echo "morning failure ${t%%:*}: $out"; return 1; }
   done
   [[ ! -e $e/state/cradle/journal/no-access ]] || { echo "morning left the journal's no-access marker"; return 1; }
+  # While the evening run writes the note, the morning run waits, then hands
+  # its steps to the next session (the morning-failed marker).
+  rm -f "$log" "$mf"
+  mkdir -p "$e/state/cradle/journal/writing" && echo "evening $$" >"$e/state/cradle/journal/writing/run"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning) || return 1
+  if [[ $(cut -f2 "$mf") != "another journal run was still writing the daily note" ]] || grep -q '^claude' "$log"; then
+    echo "morning beside a writing run: $out"; return 1
+  fi
+  rm -rf "$e/state/cradle/journal/writing" "$mf"
   # Re-run by hand once fixed: a good run clears the marker; so does a good evening run.
   HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" morning >/dev/null || return 1
   [[ ! -e $mf ]] || { echo "marker kept after a good morning run"; return 1; }
@@ -1982,6 +2032,47 @@ mcp_auth_check() { # notifies once a day while a server needs authentication, no
   [[ ! -e $st/cradle/mcp-auth/x ]] || { echo "marker not cleared after signing in again"; return 1; }
 }
 check "mcp-auth-check: notifies once a day when a server needs signing in again" mcp_auth_check
+check "journal: every vault git command private-cradle names is allowed in its headless runs" headless_git_allowed
+aws_sign_in_check() { # weekday mornings, notifies when the AWS sign-in expired; offline only logs; never signs in
+  local s=$tmp/aws-sign-in h shims out p=$home3/Library/LaunchAgents/local.aws-sign-in-check.plist
+  h=$s/home shims=$s/mise/shims
+  [[ ! -e $home/.local/bin/aws-sign-in-check && ! -e $home/Library/LaunchAgents/local.aws-sign-in-check.plist ]] ||
+    { echo "installed without private-cradle"; return 1; }
+  [[ -x $home3/.local/bin/aws-sign-in-check ]] || { echo "not installed with private-cradle"; return 1; }
+  rm -rf "$s" && mkdir -p "$shims" "$h/.config/private-cradle/claude"
+  # Fakes first on the script's PATH (mise's shims): aws records its arguments
+  # and answers as $FAKE_AWS says; osascript records notifications.
+  cat >"$shims/aws" <<EOF
+#!/bin/sh
+echo "\$@" >>"$s/aws-calls"
+case \$FAKE_AWS in
+  ok) echo "123 arn:x user" ;;
+  expired) echo "please login using 'granted sso login --sso-start-url https://example --sso-region us-east-1'" >&2; exit 1 ;;
+  *) echo "Could not connect to the endpoint URL" >&2; exit 255 ;;
+esac
+EOF
+  printf '#!/bin/sh\necho "$@" >>"%s/notes"\n' "$s" >"$shims/osascript"
+  chmod +x "$shims/aws" "$shims/osascript"
+  run() { FAKE_AWS=$1 HOME=$h MISE_DATA_DIR=${shims%/shims} "$home3/.local/bin/aws-sign-in-check"; }
+  out=$(run expired) && [[ -z $out && ! -e $s/aws-calls && ! -e $s/notes ]] ||
+    { echo "acted without private-cradle's default profile: $out"; return 1; }
+  printf '%s\n' '# roles' 'role Audit' 'default acct-a/Audit # the default' >"$h/.config/private-cradle/claude/aws-read-only"
+  out=$(run ok) && [[ -z $out && ! -e $s/notes ]] || { echo "signed in, yet: $out"; return 1; }
+  [[ $(<"$s/aws-calls") == "sts get-caller-identity --profile acct-a/Audit --output text" ]] ||
+    { echo "not a read-only call on the default profile: $(<"$s/aws-calls")"; return 1; }
+  out=$(run offline) && [[ $out == *"acct-a/Audit: Could not connect"* && ! -e $s/notes ]] ||
+    { echo "offline notified or wasn't logged: $out"; return 1; }
+  out=$(run expired) && [[ $out == *"granted sso login"* && $(<"$s/notes") == *"AWS sign-in expired"* &&
+    $(<"$s/notes") == *assume* ]] || { echo "expired sign-in not raised: $out"; return 1; }
+  ! grep -qvE '^sts get-caller-identity ' "$s/aws-calls" || { echo "called more than sts: $(<"$s/aws-calls")"; return 1; }
+  [[ $(plutil -extract ProgramArguments.1 raw "$p") == */.local/bin/aws-sign-in-check &&
+    $(plutil -extract StartCalendarInterval raw "$p") == 5 &&
+    $(plutil -extract StartCalendarInterval.0.Weekday raw "$p") == 1 &&
+    $(plutil -extract StartCalendarInterval.4.Weekday raw "$p") == 5 &&
+    $(plutil -extract StartCalendarInterval.0.Hour raw "$p") == 9 &&
+    $(plutil -extract StartCalendarInterval.0.Minute raw "$p") == 0 ]] || { echo "agent schedule"; return 1; }
+}
+check "aws-sign-in-check: weekday mornings, a notification when the AWS sign-in expired, not when offline" aws_sign_in_check
 check "cradle-maintainer: both agentdb databases with a work identity" maintainer_dbs "$home" "agentdb-personal agentdb-work"
 check "cradle-maintainer: only the personal database without one" maintainer_dbs "$home2" "agentdb-personal"
 check "git: org typed Example-Org matches its URL casing" identity "$home" \

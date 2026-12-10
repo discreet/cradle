@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Weekdays at 09:00 (or on waking, if the Mac was asleep then), notifies when
+  the AWS sign-in has expired, before the workday needs it; see
+  aws-sign-in-check. Installed only with private-cradle. Loaded by
+  run_onchange_after_30-launch-agents.sh.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>local.aws-sign-in-check</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/bash</string>
+    <string>{{ .chezmoi.homeDir }}/.local/bin/aws-sign-in-check</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+{{- range $day := list 1 2 3 4 5 }}
+    <dict>
+      <key>Weekday</key>
+      <integer>{{ $day }}</integer>
+      <key>Hour</key>
+      <integer>9</integer>
+      <key>Minute</key>
+      <integer>0</integer>
+    </dict>
+{{- end }}
+  </array>
+  <key>StandardOutPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/aws-sign-in-check.log</string>
+  <key>StandardErrorPath</key>
+  <string>{{ .chezmoi.homeDir }}/Library/Logs/aws-sign-in-check.log</string>
+</dict>
+</plist>

@@ -218,6 +218,11 @@ days 8–14, Week 3 days 15–21 and Week 4 the 22nd to the month's end. So for
 an earlier day, look in its archive folder first, then at the top (not
 archived yet). Never make a second note for a day that has one.
 
+In a session (not the scheduled run itself), run `obsidian-journal status`
+before writing a daily note: when it says a run is writing the note, tell
+the user and write after that run ends, then refresh what it wrote rather
+than adding a second copy of a section.
+
 If the note doesn't exist, create it where it belongs: today's at the top;
 an earlier day's (catching up a day nobody opened a note for) straight in
 its archive folder, creating the folders, since the next archive run would

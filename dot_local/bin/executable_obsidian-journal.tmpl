@@ -33,8 +33,29 @@
 # journal-check turns into a catch-up in the next session; re-running
 # `obsidian-journal morning` by hand redoes the day, and a good run (or a good
 # evening run) clears the marker.
+# Runs of different modes take turns writing the daily note (one `writing`
+# lock; the second waits up to 30 minutes, then is handed to the next
+# session as a failed run), and journal-check holds sessions' catch-ups while
+# one writes. `obsidian-journal status` says whether a run is writing now
+# (exit 1 when one is), for a session about to write the same note.
 set -euo pipefail
 mode=${1:-evening}
+dir="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
+writing=$dir/writing
+# writer: the live run holding the writing lock ("<mode> <pid>"), if any.
+writer() {
+  local m p
+  read -r m p 2>/dev/null <"$writing/run" || return 1
+  [[ -n $p ]] && kill -0 "$p" 2>/dev/null && echo "$m $p"
+}
+if [[ $mode == status ]]; then
+  if w=$(writer); then
+    echo "The ${w% *} run is writing the daily note (pid ${w#* }); write after it ends."
+    exit 1
+  fi
+  echo "No journal run is writing the daily note."
+  exit 0
+fi
 steps=$HOME/.config/private-cradle/claude/morning.md
 if [[ $mode == morning && ! -f $steps ]]; then
   echo "No morning steps."
@@ -45,7 +66,6 @@ fi
 # and Homebrew's bash for the scripts this runs.
 PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:$HOME/.local/bin:/Library/Developer/CommandLineTools/usr/bin:/opt/homebrew/bin:/usr/bin:/bin"
 # journal-data leaves out sessions in this folder, so this run isn't journaled.
-dir="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
 vault={{ .workVault | quote }}
 today=$(date +%F)
 mkdir -p "$dir"
@@ -64,7 +84,34 @@ echo $$ >"$lock/pid"
 # Where a run puts fetched Notion pages to compare by script (a headless
 # run has no scratchpad); each run starts it empty.
 rm -rf "$dir/notion"
-trap 'rm -rf "$lock"' EXIT
+mine=""
+trap 'rm -rf "$lock"; [[ -z $mine ]] || rm -rf "$writing"' EXIT
+# Take turns with a run of another mode writing the same note (2026-12-10,
+# after a cut-off evening run and the morning run wrote it at once). A lock
+# without a live run is stale; one just made may not name its run yet.
+for ((w = 0; ; w++)); do
+  if mkdir "$writing" 2>/dev/null; then
+    mine=1
+    echo "$mode $$" >"$writing/run"
+    break
+  fi
+  if ! held=$(writer); then
+    [[ -e $writing/run ]] || /bin/sleep 1
+    writer >/dev/null || rm -rf "$writing"
+    continue
+  fi
+  ((w)) || echo "Waiting for the ${held% *} run, which is writing the daily note."
+  if ((w >= 60)); then
+    echo "The ${held% *} run was still writing after 30 minutes; the next Claude Code session does this one."
+    if [[ $mode == morning ]]; then
+      printf '%s\t%s\n' "$today" "another journal run was still writing the daily note" >"$dir/morning-failed"
+    else
+      echo "$today" >>"$dir/failed"
+    fi
+    exit 0
+  fi
+  sleep 30
+done
 # Keep the Mac awake until this script ends.
 /usr/bin/caffeinate -i -w $$ >/dev/null 2>&1 &
 # Retry: only when today's evening run is still pending (it began but
@@ -190,7 +237,7 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   why=""
   # A headless run can't ask, so a compound command (cd, a loop, a pipe into
   # sort) is refused even when each part only reads.
-  hint=" This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs)."
+  hint=" This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs; quote a pattern with spaces, never a backslash before a space)."
   if [[ $mode == morning ]]; then
     if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you.$hint" \
       "${tools[@]}" -- "${deny[@]}"; then

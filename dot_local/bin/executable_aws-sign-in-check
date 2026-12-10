@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# aws-sign-in-check: posts a macOS notification when the AWS sign-in (IAM
+# Identity Center, through Granted) has expired or was never made, so the
+# user runs `assume` in a terminal before the day's work needs AWS. Claude
+# never signs in itself. Run on weekday mornings by local.aws-sign-in-check.
+#
+# Read-only: `aws sts get-caller-identity` on Claude's default profile
+# (private-cradle's claude/aws-read-only, its `default` line); Granted's
+# credential-process only reports an expired sign-in, it doesn't open a
+# browser. Only that report notifies: offline or other failures are logged.
+set -uo pipefail
+# launchd's PATH is minimal: mise's shims (aws, and granted for its credential-process).
+PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:/opt/homebrew/bin:/usr/bin:/bin"
+
+list=$HOME/.config/private-cradle/claude/aws-read-only
+profile=$(sed -nE 's/^default[[:space:]]+([^#[:space:]]+).*/\1/p' "$list" 2>/dev/null | head -1)
+[[ -n $profile ]] || exit 0 # no AWS for Claude on this machine
+
+if out=$(cd "$HOME" && aws sts get-caller-identity --profile "$profile" --output text 2>&1); then
+  exit 0
+fi
+echo "$(date '+%F %T') $profile: $(head -1 <<<"$out")"
+if [[ $out == *"granted sso login"* ]]; then
+  osascript -e 'display notification "Run assume in a terminal before work that needs AWS; Claude never signs in itself." with title "AWS sign-in expired"' 2>/dev/null || true
+fi

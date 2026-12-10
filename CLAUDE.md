@@ -131,7 +131,7 @@ and every tag.
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
 | A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
-| AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. Accounts, roles and the SSO start URL never go here |
+| AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
@@ -198,7 +198,14 @@ proposed again without a reason. How a decision evolved is in git
   (a loop variable) as the profile or operation, saying to write
   `--profile` out literally (2026-12-09). The hub's `/journal agenda` says
   whether the AWS sign-in is still valid, so a deep dive doesn't run on
-  code alone unnoticed. Terraform runs read-only commands only (plan,
+  code alone unnoticed; before that, `aws-sign-in-check` (a LaunchAgent,
+  weekdays 09:00 or on waking, with private-cradle) notifies the user when
+  it has expired, so they `assume` before the workday (2026-12-10, after
+  two mornings found it expired; Claude never signs in). It runs the same
+  read-only `sts get-caller-identity` on the default profile and notifies
+  only on Granted's sign-in error, never for being offline. Rejected:
+  warning of a sign-in about to expire (needs Granted's token store,
+  which the guard keeps from Claude). Terraform runs read-only commands only (plan,
   show, output), plus `terraform test` when every test file mocks every
   provider the module uses (2026-12-09: it then reaches nothing; the
   guard checks the files, and refuses a provisioner or a run block's
@@ -403,7 +410,10 @@ proposed again without a reason. How a decision evolved is in git
     `agentdb-recall --stats` gives the review each lesson's shown, helped
     and not-relevant counts. Rejected: agentdb's feedback and pattern
     tools (they don't change `reflexion retrieve`'s ranking). Storing
-    stays Claude's job.
+    stays Claude's job, and `mcp__agentdb__reflexion_store` is allowed
+    in `modify_settings.json` on every machine, so auto mode doesn't
+    refuse a lesson (2026-12-10, after it did in a hub session); only
+    that tool: deletes and procedure updates keep needing a quoted OK.
   - **Lessons are reviewed every 60 days** (the user's rule, 2026-12-01: they
     won't remember, so they're prompted): the hook reminds once a day while
     due, Claude offers it, `cradle-maintainer`'s "Lesson review" sorts each
@@ -894,7 +904,11 @@ proposed again without a reason. How a decision evolved is in git
   `journal-tools`: `mirror-edits --list`, and `mirror-edits --stat` then
   `mirror-edits <vault> <note>` (each note's history in its header,
   escape-only changes ignored; 2026-12-07, after a 96 KB diff run), and
-  the friction report names the refused command. The run's
+  the recruiting refresh's `git -C <vault> status --short`, `diff --stat`
+  and `diff`, each `-- Recruiting/` exactly (2026-12-10; `scripts/check`
+  fails when private-cradle's steps or skills name a vault git command
+  `journal-tools` doesn't allow), and the friction report names the
+  refused command. The run's
   prompt says to keep other commands to one read-only command with absolute
   paths. A new mode file's shell needs get the same treatment.
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
@@ -923,7 +937,16 @@ proposed again without a reason. How a decision evolved is in git
   (20:00, `obsidian-journal retry`) reruns a failed or unfinished evening
   run and otherwise does nothing; it takes the day off the `failed` marker
   before running, and one lock covers both evening agents, so a day is
-  never written by two runs. The next session's catch-up stays the last
+  never written by two runs. **Daily-note writers take turns** (2026-12-10,
+  after a cut-off evening run and the morning run wrote the same note at
+  once and a session added a second `## Recruiting`): the runs share a
+  `writing` lock, and a run of another mode waits up to 30 minutes, then
+  leaves its day to the next session (the `failed` or `morning-failed`
+  marker); `journal-check` offers no catch-ups while a run writes; the
+  journal skill and the recruiting refresh check `obsidian-journal status`
+  (allowed without asking) before writing in a session. Headless runs are
+  told to quote patterns with spaces, never escape them (a backslash before
+  a space needs approval). The next session's catch-up stays the last
   resort. **A run never writes the wrong day, and never fails silently**
   (2026-12-09, after the 7 and 8 Dec runs crawled through dark wakes with
   the lid shut on battery, timed out and resumed the next morning, writing
@@ -952,7 +975,8 @@ proposed again without a reason. How a decision evolved is in git
   `/journal agenda`, never at 18:00; never overwrites, deletes or touches
   other files; a taken path is reported and skipped; a catch-up note goes
   straight into its archive folder. It runs without asking
-  (`Bash(daily-archive)`, `Bash(daily-archive --path *)`, 2026-11-27, after
+  (`Bash(daily-archive)`, `Bash(daily-archive --path *)`, and
+  `Bash(obsidian-journal status)` since 2026-12-10; 2026-11-27, after
   auto mode refused it); a line about it in the global instructions stays
   declined.
 - **Notes use the full pane width** (the user's call, 2026-12-04: "Remove
