@@ -348,34 +348,32 @@ proposed again without a reason. How a decision evolved is in git
   it "edits code"; `scripts/check` asserts the rule's heading in each,
   private-cradle's included when it's there). This repo's tests are
   `scripts/check`.
-- **Claude's gh only reads; every write is guarded** (the user's rule,
-  2026-12-10: "I updated the token with the admin:org scope. This is not a
-  read only role so there needs to be guards in place before making any
-  actions"; it replaces 2026-11-27's work-org-only rule, and 2026-12-03's
-  free main sessions). gh's token can change the org (settings, members,
-  apps) as well as its repos. `~/.local/bin/gh-read-only`, a global
-  `PreToolUse` hook on Bash registered in `modify_settings.json` (machines
-  with private-cradle), lets reads through (view, list, status, diff,
-  checks, download, search, local-only ones such as `pr checkout` and
-  `repo clone`, and `gh api` GETs and inline GraphQL queries) and treats
-  everything else as a write: other subcommands, `gh api` with a method
-  other than GET or with fields or `--input` and no `-X GET`, GraphQL
-  mutations, `secret`, `variable`, key, `auth`, `extension`, `alias` and
-  `config` changes, gh through another program (`bash -c`, `eval`,
-  `xargs`, a variable) and a line that doesn't parse. An agent's write is
-  refused (calls marked `agent_id`/`agent_type`; `--agent` forces it); the
-  main thread's goes to the user's permission prompt ("ask", which auto
-  mode doesn't skip), so the `contribute` skill's pushes and PRs still
-  happen only with the user's OK; the user can always run gh themselves
-  with `!`. Printing gh's token (`gh auth token`, `--show-token`) stays
-  refused in every session (the user's choice, 2026-12-03). No owners
-  list: private-cradle's `claude/gh-read-only` is no longer read. The
-  code agents state it in one line. Rejected (2026-12-04): a copy of the
-  hook in each agent's frontmatter and a long list of gh commands in each
-  agent.
+- **gh is read-only in the work org's repos for every agent; the user's own
+  sessions are read/write** (the user's standing rule, 2026-11-27; main
+  sessions freed 2026-12-03).
+  No agent (subagent or `claude --agent` session) writes there with gh
+  unless the user allows it in that session; the main session or the user
+  does. The user's own repos stay read/write everywhere. The owners are
+  private: private-cradle's `claude/gh-read-only`, not here or a chezmoi
+  question (`workOrgs` includes the user's own writable account). Enforced
+  only by `~/.local/bin/gh-read-only`, a global `PreToolUse` hook on Bash
+  registered in `modify_settings.json` (machines with private-cradle) that checks calls marked `agent_id`/`agent_type`
+  (`--agent` forces it): reads pass, a write is blocked when its owner is
+  listed or its repo can't be told. Printing gh's token (`gh auth token`, `--show-token`) stays blocked in
+  every session, main thread included (the user's choice, 2026-12-03). The code agents state it in one line.
+  Rejected (2026-12-04): a copy of the hook in each agent's frontmatter and
+  a long list of gh commands in each agent.
 
 ### Claude Code
 
+  **The `admin:org` guard was tried and removed** (2026-12-10): while the
+  token had `admin:org` ("I updated the token with the admin:org scope.
+  This is not a read only role so there needs to be guards in place before
+  making any actions"), every gh write was refused in agents and asked for
+  in the main thread (`cdd9d08`). The user then dropped the scope: "Permissions
+  dropped. Since the permission has been dropped the guard can be removed
+  and we can go back to the previous way of working". If the token gets an
+  org admin scope again, bring that guard back (`git show cdd9d08`).
 - **Install and config:** from mise, auto-updater off; config in
   `~/.config/claude` via `CLAUDE_CONFIG_DIR` (mise's `[env]`, so it reaches
   shells, shims and launchd); terminal only, no desktop app or IDE

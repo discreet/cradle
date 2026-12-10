@@ -1,29 +1,30 @@
 #!/usr/bin/python3 -I
-# Claude Code PreToolUse hook on Bash, in every session: Claude's gh only
-# reads. gh's token is not read-only (it has admin:org, so it can change
-# the org's settings, members and apps as well as its repos; the user's
-# rule, 2026-12-10), so a write is refused in an agent and waits for the
-# user's OK at the permission prompt in the main thread ("ask", which auto
-# mode doesn't skip). Printing gh's token (`auth token`, --show-token,
-# `auth status -t`) is refused everywhere. Claude Code marks an agent's
-# calls with agent_id (a subagent) or agent_type (a session started with
-# --agent); `--agent` on the command line checks as an agent anyway.
+# Claude Code PreToolUse hook on Bash: in every agent, gh may read anywhere,
+# but may only write to repos whose owner is not read-only. The user's own
+# sessions (the main thread, not an agent) may write anywhere; there only
+# printing gh's token (`auth token`, --show-token, `auth status -t`) is
+# blocked, found by a plain text match. Claude Code marks an agent's calls
+# with agent_id (a subagent) or agent_type (a session started with
+# --agent); `--agent` on the command line, as the work agents' own
+# frontmatter hooks pass it, checks anyway.
+# The read-only owners (GitHub orgs or users, one per line) are private, so
+# they're listed in private-cradle's claude/gh-read-only, not here.
 #
-# A gh command is a read when its subcommand is on READS (view, list,
-# status, diff, checks, download, search..., and local-only ones such as
-# pr checkout and repo clone), or `gh api` is a GET: no -X/--method other
-# than GET, and no -f/-F/--field/--raw-field/--input unless -X GET is
-# given; a GraphQL query given inline is a read, a mutation isn't.
-# Everything else is a write: every other subcommand (create, edit, merge,
-# comment, run, rerun, set...), gh secret and variable, ssh-key and
-# gpg-key beyond list, auth beyond status, extension, alias and config
-# beyond their list and get. So is gh reached through another program
-# (bash -c, eval, xargs, env, a variable; mise, uv, op and direnv only
-# through exec or run, so `mise upgrade gh` passes), and a command line
-# that mentions gh but doesn't parse, since its arguments can't be
-# checked. A $(...) inside double quotes is checked as a command of its
-# own, so quotes inside it ("x: $(grep 'a "b"' f)") don't break the line.
-# Anything without gh passes.
+# A gh command is a read when its subcommand is on READS, or `gh api` is a
+# GET (or a GraphQL query, not a mutation). gh's own config and account
+# (LOCAL) touch no repo. Anything else is a write, checked against the repo
+# it targets: -R/--repo, GH_REPO, a github.com URL, `gh repo` arguments,
+# --org/--owner, `gh api` paths (repos/<owner>/..., orgs/<org>/...), else
+# the git remotes of the folder it runs in (following `cd <dir>` earlier in
+# the line). A write is blocked when that owner is read-only, when the
+# target can't be told, or when the list is missing. Printing the token is
+# always blocked. So is gh reached through another program (bash -c, xargs,
+# env, a variable; mise, uv, op and direnv only through exec or run, so
+# `mise upgrade gh` passes) or a command line that doesn't parse, since its
+# arguments can't be checked. A $(...) inside double quotes is checked as a
+# command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
+# break the line. Blocking is exit 2 with a reason Claude sees;
+# anything without gh passes.
 #
 # It guards against writing by mistake or habit, not against hiding gh on
 # purpose (a name built from pieces, a script file run later), and it reads
@@ -32,33 +33,38 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
+
+OWNERS_FILE = os.path.expanduser("~/.config/private-cradle/claude/gh-read-only")
 
 READS = {
     "pr": {"view", "list", "diff", "checks", "status", "checkout"},
     "issue": {"view", "list", "status"},
     "run": {"list", "view", "watch", "download"},
     "workflow": {"list", "view"},
-    "repo": {"view", "list", "clone"},
+    "repo": {"view", "list", "clone", "set-default"},
     "release": {"view", "list", "download"},
     "ruleset": {"list", "view", "check"},
     "label": {"list"},
     "cache": {"list"},
+    "secret": {"list"},
+    "variable": {"list", "get"},
     "gist": {"view", "list", "clone"},
     "project": {"list", "view", "field-list", "item-list"},
     "org": {"list"},
     "auth": {"status"},
-    "ssh-key": {"list"},
-    "gpg-key": {"list"},
-    "extension": {"list"},
-    "alias": {"list"},
-    "config": {"get", "list"},
     "search": None,  # every gh search subcommand only reads
     "status": None,
     "browse": None,
     "version": None,
     "help": None,
     "completion": None,
+}
+LOCAL = {
+    "alias": None, "config": None, "extension": None, "gpg-key": None,
+    "ssh-key": None, "gist": None,
+    "auth": {"login", "logout", "refresh", "setup-git", "switch"},
 }
 # Programs that run the command they're given: gh behind them can't be
 # checked, and their quoted arguments may be commands.
@@ -78,6 +84,7 @@ KEYWORDS = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done",
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 GH_WORD = re.compile(r"(^|[^\w.-])gh($|[^\w.-])")
 TOKEN = re.compile(r"\bauth\s+(token\b|status\b[^;&|\n]*\s-[A-Za-z]*t\b)|--show-token")
+URL = re.compile(r"github\.com[/:]([^/\s]+)/", re.I)
 
 
 class Deny(Exception):
@@ -91,6 +98,14 @@ def is_gh(word):
 def names_gh(word):
     # As an argument: gh itself or a path to the program, not ~/.config/gh.
     return word == "gh" or word.endswith(("/bin/gh", "/shims/gh"))
+
+
+def read_only_owners():
+    try:
+        with open(OWNERS_FILE) as f:
+            return {line.split("#")[0].strip().lower() for line in f} - {""}
+    except OSError:
+        return None
 
 
 def closing_paren(line, i):
@@ -163,6 +178,51 @@ def tokens(line):
     except ValueError:
         raise Deny("the command line doesn't parse (unbalanced or oddly nested quotes) and it "
                    "mentions gh; split it into simpler commands")
+
+
+def owner_of(spec):
+    """The owner in owner/repo, host/owner/repo or a github.com URL."""
+    m = URL.search(spec)
+    if m:
+        return m.group(1)
+    parts = spec.strip("/").split("/")
+    if len(parts) == 2 and all(parts):
+        return parts[0]
+    if len(parts) == 3 and "." in parts[0] and all(parts):
+        return parts[1]
+    return None
+
+
+def remote_owners(cwd):
+    try:
+        out = subprocess.run(["git", "-C", cwd, "remote", "-v"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    owners = set()
+    for line in out.splitlines():
+        fields = line.split()
+        if len(fields) < 2:
+            continue
+        path = re.sub(r"^[a-z+]+://[^/]+/", "", fields[1])  # https://host/, ssh://git@host/
+        path = re.sub(r"^[^/:]+:", "", path)                # git@host:
+        if "/" in path:
+            owners.add(path.split("/")[0])
+    return owners
+
+
+def flag_values(args, *names):
+    vals = []
+    for i, a in enumerate(args):
+        for n in names:
+            if a == n:
+                if i + 1 < len(args):
+                    vals.append(args[i + 1])
+            elif n.startswith("--") and a.startswith(n + "="):
+                vals.append(a[len(n) + 1:])
+            elif not n.startswith("--") and a.startswith(n) and not a.startswith("--"):
+                vals.append(a[len(n):])
+    return vals
 
 
 def api_request(args):
@@ -245,17 +305,63 @@ def classify(args):
         rest = args[args.index("api") + 1:]
         is_read, endpoint = api_request(rest)
         return ("read" if is_read else "write"), ["api", endpoint]
-    if group in READS and (READS[group] is None or sub in READS[group]):
-        return "read", words
+    for table, kind in ((READS, "read"), (LOCAL, "local")):
+        if group in table and (table[group] is None or sub in table[group]):
+            return kind, words
     return "write", words
 
 
-def check_gh(args):
+def targets(args, words, cwd, env_repo):
+    """The owners a gh write may touch; empty when it can't be told."""
+    owners = set()
+    for v in flag_values(args, "-R", "--repo") + ([env_repo] if env_repo else []):
+        o = owner_of(v)
+        if not o:
+            raise Deny("can't tell the owner from %r; use -R owner/repo" % v)
+        owners.add(o)
+    owners.update(flag_values(args, "--org", "-o", "--owner"))
+    for a in args:
+        m = URL.search(a)
+        if m:
+            owners.add(m.group(1))
+    if words[0] == "api":
+        ep = words[1].lstrip("/")
+        m = re.match(r"(repos|orgs|users)/([^/?]+)", ep)
+        if m and not m.group(2).startswith("{"):
+            owners.add(m.group(2))
+        elif ep.startswith("repos/{owner}"):
+            owners.update(remote_owners(cwd))
+        return owners  # other endpoints name no repo to tell from
+    if words[0] == "repo" and len(words) > 1:
+        for a in args[args.index(words[1]) + 1:]:
+            if not a.startswith("-"):
+                o = owner_of(a)
+                if o:
+                    owners.add(o)
+                elif words[1] == "create":
+                    raise Deny("gh repo create %s: name the owner, as owner/%s" % (a, a))
+                break
+    if not owners:
+        owners = remote_owners(cwd)
+    return owners
+
+
+def check_gh(args, cwd, env_repo):
     kind, words = classify(args)
     if kind != "write":
         return
-    raise Deny("gh %s writes, and Claude's gh only reads (its token can change the org)"
-               % " ".join(words[:2]))
+    what = "gh " + " ".join(words[:2])
+    owners = targets(args, words, cwd, env_repo)
+    ro = read_only_owners()
+    if ro is None:
+        raise Deny("%s writes, and the read-only owners list (%s) is missing, "
+                   "so no write can be checked" % (what, OWNERS_FILE))
+    if not owners:
+        raise Deny("%s writes, and its repo can't be told from the command or "
+                   "the folder's git remotes: add -R owner/repo" % what)
+    hit = sorted(o for o in owners if o.lower() in ro)
+    if hit:
+        raise Deny("%s writes to %s, whose repos are read-only for gh" % (what, ", ".join(hit)))
 
 
 def check_line(line, cwd, depth=0):
@@ -287,12 +393,14 @@ def check_line(line, cwd, depth=0):
 
 def check_command(cmd, cwd, depth):
     """Check one simple command; return the folder the next one runs in."""
-    i = 0
+    i, env_repo = 0, os.environ.get("GH_REPO", "")
     while i < len(cmd) and (cmd[i] in KEYWORDS or ASSIGNMENT.match(cmd[i])):
         if ASSIGNMENT.match(cmd[i]):
-            value = cmd[i].split("=", 1)[1]
+            name, value = cmd[i].split("=", 1)
             if names_gh(value):
                 raise Deny("gh assigned to a variable can't be checked; run gh directly")
+            if name == "GH_REPO":
+                env_repo = value
             check_line(value, cwd, depth + 1)  # A="gh pr merge 1"; $A
         i += 1
     if i >= len(cmd):
@@ -301,27 +409,23 @@ def check_command(cmd, cwd, depth):
     for t in rest:
         if "$(" in t or "`" in t:
             check_line(t.replace("$(", " ; ( "), cwd, depth + 1)  # "$(gh ...)" in quotes
+    if word == "cd":
+        dest = next((a for a in rest if not a.startswith("-")), "~")
+        dest = re.sub(r"^\$\{?HOME\}?", "~", dest)
+        return os.path.normpath(os.path.join(cwd, os.path.expanduser(dest)))
     if is_gh(word):
-        check_gh(rest)
+        check_gh(rest, cwd, env_repo)
     elif os.path.basename(word) in RUNNERS and not (
             os.path.basename(word) in SUBCOMMAND_RUNNERS and next(
                 (a for a in rest if not a.startswith("-")), "")
             not in SUBCOMMAND_RUNNERS[os.path.basename(word)]):
         for t in rest:
-            if names_gh(t) or GH_WORD.search(re.sub(r"[\"'\\\\]", "", t)):
+            if names_gh(t):
                 raise Deny("gh run through %s can't be checked; run gh directly"
                            % os.path.basename(word))
+            if " " in t or "\n" in t or "\t" in t:
+                check_line(t, cwd, depth + 1)  # bash -c '...', ssh host '...'
     return cwd
-
-
-def ask(reason):
-    """The main thread: the user decides at the permission prompt."""
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": "ask",
-        "permissionDecisionReason": "gh-read-only: %s. gh's token can change the org, so each "
-                                    "write waits for your OK here" % reason}}))
-    return 0
 
 
 def main():
@@ -338,16 +442,16 @@ def main():
         return 0
     if not isinstance(line, str):
         return 0
-    plain = re.sub(r"[\"'\\\\]", "", line)
-    if GH_WORD.search(plain) and TOKEN.search(plain):
-        print("Blocked: gh would print its token. If the user wants this, they "
-              "run it themselves as `! <command>`.", file=sys.stderr)
-        return 2
+    if not agent:
+        plain = re.sub(r"[\"'\\\\]", "", line)
+        if GH_WORD.search(plain) and TOKEN.search(plain):
+            print("Blocked: gh would print its token. If the user wants this, they "
+                  "run it themselves as `! <command>`.", file=sys.stderr)
+            return 2
+        return 0
     try:
         check_line(line, cwd)
-    except Exception as e:  # a Deny, or a bug here: either way, not silently
-        if not agent:
-            return ask(str(e))
+    except Exception as e:  # a Deny, or a bug here: either way, refuse
         print("Blocked: %s. If the user wants this, give them the exact "
               "command to run themselves as `! <command>`." % e, file=sys.stderr)
         return 2
