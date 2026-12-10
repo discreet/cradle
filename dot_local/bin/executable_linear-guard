@@ -11,7 +11,9 @@
 # an issue by identifier (KEY-123);
 # a project by identifier (P-KEY-123, KEY its lead team). A target that
 # can't be told (a UUID, a name or slug of an issue or project, an update
-# by a comment's or document's own id) refuses the call, and so does every
+# by a comment's, document's or milestone's own id: the guard never asks
+# Linear, so a project named beside a milestone id proves nothing;
+# `linear-admin milestones update` checks it) refuses the call, and so does every
 # write tool not listed in WRITES (deletes, archives, sharing,
 # initiatives, workspace labels, customers, diffs...): those are the
 # user's to make in Linear.

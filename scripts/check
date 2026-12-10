@@ -736,6 +736,7 @@ linear_guard() { # Linear writes only in the listed teams, in every session; the
 2|create_issue_label|{"name": "Shared"}
 2|save_status_update|{"id": "u1", "type": "project", "body": "x"}
 2|save_document|{"id": "d1", "content": "x"}
+2|save_milestone|{"id": "4b1c0f6e-0000-0000-0000-000000000000", "project": "P-AAA-4", "name": "m"}
 2|delete_comment|{"id": "c1"}
 2|retire_issue_label|{"id": "x"}
 2|save_initiative|{"name": "i"}
@@ -833,6 +834,17 @@ class H(http.server.BaseHTTPRequestHandler):
             data = {"issueRelationDelete": {"success": True}}
         elif "issue(id:" in q:
             data = {"issue": node(v["id"])}
+        elif "projectMilestone(id:" in q:
+            # m-1 is in P-AAA-1, m-2 in P-AAA-2; any other id is unknown.
+            p = {"m-1": "p-1", "m-2": "p-2"}.get(v["id"])
+            data = {"projectMilestone": {"id": v["id"], "name": "Restructure", "project": {"id": p}} if p else None}
+        elif "project(id:" in q:
+            # P-AAA-1 and -2 are AAA's; P-AAA-3 is shared with the blocked OLD; P-AAA-4 is ZZZ's alone.
+            tm = lambda *k: {"nodes": [{"id": TEAMS[x], "key": x} for x in k]}
+            pr = {"P-AAA-1": ("p-1", tm("AAA")), "P-AAA-2": ("p-2", tm("AAA")), "P-AAA-3": ("p-3", tm("AAA", "OLD")),
+                  "P-AAA-4": ("p-4", tm("ZZZ"))}.get(v["id"])
+            data = {"project": {"id": pr[0], "name": "x", "teams": pr[1],
+                                "projectMilestones": {"nodes": [{"id": "m-1", "name": "Restructure"}]}} if pr else None}
         elif "template(id:" in q:
             owner = {"t-aaa": {"id": "11111111-1111-1111-1111-111111111111", "key": "AAA"}, "t-ws": None,
                      "t-old": {"id": "99999999-9999-9999-9999-999999999999", "key": "OLD"},
@@ -954,6 +966,29 @@ EOF
   done
   out=$(la relations list --issue OLD-1 2>&1)
   [[ $out == *"read-only for Claude"* ]] || { echo "the blocked team wasn't named: $out"; bad=1; }
+  # Milestones: an existing one in a listed team's project, after Linear
+  # confirms it's in that project; a dry run sends nothing; another team's,
+  # the blocked team's, a shared-with-blocked or a mismatched one is refused.
+  echo "New description" >"$l/desc.md"
+  out=$(la milestones list --project P-AAA-1)
+  jq -e '.project.projectMilestones.nodes[0].id == "m-1"' <<<"$out" >/dev/null || { echo "milestones list: $out"; bad=1; }
+  out=$(la --dry-run milestones update --project P-AAA-1 --id m-1 --target-date 2027-01-15)
+  if [[ $out != "Would: update milestone 'Restructure' (m-1) in P-AAA-1"*'"targetDate": "2027-01-15"'* ]] ||
+    grep -q projectMilestoneUpdate "$l/requests"; then
+    echo "milestone dry run: $out"; bad=1
+  fi
+  out=$(la milestones update --project P-AAA-1 --id m-1 --name "Three layers" --description-file "$l/desc.md" --target-date none) ||
+    { echo "milestone update refused"; bad=1; }
+  [[ $out == "Changed: update milestone"*'"description": "New description\n"'*'"name": "Three layers"'*'"targetDate": null'* &&
+    $(grep -c 'projectMilestoneUpdate' "$l/requests") == 1 ]] || { echo "milestone update: $out"; bad=1; }
+  for args in "milestones update --project P-AAA-2 --id m-1 --name X" "milestones update --project P-ZZZ-1 --id m-1 --name X"     "milestones update --project P-OLD-1 --id m-1 --name X" "milestones update --project P-AAA-3 --id m-1 --name X"     "milestones update --project P-AAA-4 --id m-1 --name X" "milestones update --project P-AAA-1 --id m-9 --name X"     "milestones update --project P-AAA-1 --id m-1" "milestones update --project P-AAA-1 --id m-1 --target-date soon"     "milestones update --project little-wing --id m-1 --name X" "milestones list --project P-OLD-1"     "milestones update --team AAA --project P-AAA-1 --id m-1 --name X"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  out=$(la milestones update --project P-AAA-2 --id m-1 --name X 2>&1)
+  [[ $out == *"isn't in project P-AAA-2"* && $(grep -c 'projectMilestoneUpdate' "$l/requests") == 1 ]] ||
+    { echo "a mismatched milestone: $out"; bad=1; }
   # A permission error is reported as one, once, with nothing retried.
   out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
   [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||

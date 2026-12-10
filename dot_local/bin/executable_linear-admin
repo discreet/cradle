@@ -21,6 +21,15 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin relations list --issue KEY-n
   linear-admin [--dry-run] relations add --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n[,KEY-n...]
   linear-admin [--dry-run] relations remove --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n
+  linear-admin milestones list --project P-KEY-n
+  linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
+                                             [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
+
+Milestones: an existing milestone of a project led by a listed team (KEY in
+P-KEY-n), updated after Linear confirms the milestone is in that project
+and none of the project's teams is the blocked one. The connector's
+save_milestone can only create one (linear-guard can't place a milestone by
+its own id, since it never asks Linear).
 
 Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
@@ -43,6 +52,7 @@ key is only ever sent to https://api.linear.app.
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -430,6 +440,71 @@ def relations(a):
                    "mutation($id: String!) { issueRelationDelete(id: $id) { success } }", {"id": existing[0]})
 
 
+PROJECT = re.compile(r"^P-([A-Za-z][A-Za-z0-9]*)-\d+$")
+
+
+def project(ident):
+    """A project led by a listed team (P-KEY-n), with none of its teams blocked."""
+    allowed, blocked = teams()
+    ident = (ident or "").strip()
+    m = PROJECT.match(ident)
+    if not m:
+        raise Refuse("--project takes a project identifier (P-KEY-123)")
+    key = m.group(1).upper()
+    if key in blocked:
+        raise Refuse("project %s is led by team %s, which is read-only for Claude" % (ident, key))
+    if key not in allowed:
+        raise Refuse("project %s is led by team %s, which linear-admin may not change" % (ident, key))
+    node = gql("query($id: String!) { project(id: $id) { id name teams { nodes { id key } } } }",
+               {"id": ident}).get("project")
+    if not node:
+        raise Refuse("no project %s" % ident)
+    ids = [(t.get("id") or "").lower() for t in (node.get("teams") or {}).get("nodes", [])]
+    if allowed[key] not in ids:
+        raise Refuse("project %s isn't in team %s" % (ident, key))
+    if any(i in blocked.values() for i in ids):
+        raise Refuse("project %s is shared with a team that's read-only for Claude" % ident)
+    return node
+
+
+def milestones(a):
+    proj = project(a.project)
+    if a.action == "list":
+        q = ("query($id: String!) { project(id: $id) { id name projectMilestones { nodes { id name "
+             "description targetDate status } } } }")
+        show(gql(q, {"id": a.project.strip()}))
+        return
+    if not a.id:
+        raise Refuse("--id (the milestone's UUID, from milestones list) is required to update")
+    m = gql("query($id: String!) { projectMilestone(id: $id) { id name project { id } } }",
+            {"id": a.id}).get("projectMilestone") or {}
+    if not m:
+        raise Refuse("no milestone %s" % a.id)
+    if ((m.get("project") or {}).get("id") or "") != proj["id"]:
+        raise Refuse("milestone %s isn't in project %s" % (a.id, a.project.strip()))
+    inp = {}
+    if a.name:
+        inp["name"] = a.name
+    if a.description_file:
+        try:
+            with open(a.description_file) as f:
+                inp["description"] = f.read()
+        except OSError as e:
+            raise Refuse("can't read %s: %s" % (a.description_file, e))
+    if a.target_date:
+        if a.target_date == "none":
+            inp["targetDate"] = None
+        elif re.match(r"^\d{4}-\d{2}-\d{2}$", a.target_date):
+            inp["targetDate"] = a.target_date
+        else:
+            raise Refuse("--target-date takes YYYY-MM-DD or none")
+    if not inp:
+        raise Refuse("nothing to change")
+    change(a, "update milestone %r (%s) in %s" % (m.get("name"), a.id, a.project.strip()),
+           "mutation($id: String!, $input: ProjectMilestoneUpdateInput!) { projectMilestoneUpdate(id: $id, input: $input) { success } }",
+           {"id": a.id, "input": inp})
+
+
 def main():
     p = argparse.ArgumentParser(prog="linear-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -437,7 +512,7 @@ def main():
     sub = p.add_subparsers(dest="area", required=True)
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
-               "relations": ("list", "add", "remove")}
+               "relations": ("list", "add", "remove"), "milestones": ("list", "update")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -459,6 +534,10 @@ def main():
         if area == "labels":
             s.add_argument("--parent")
             s.add_argument("--group", action="store_true")
+        if area == "milestones":
+            s.add_argument("--project")
+            s.add_argument("--description-file")
+            s.add_argument("--target-date")
         if area == "relations":
             s.add_argument("--issue")
             for _, flag in RELATION_FLAGS:
@@ -468,6 +547,11 @@ def main():
     try:
         if a.area == "relations":
             relations(a)
+            return 0
+        if a.area == "milestones":
+            if a.team:
+                raise Refuse("milestones take --project, not --team")
+            milestones(a)
             return 0
         if a.area == "templates" and a.action == "show":
             if not a.id:
