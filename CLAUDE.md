@@ -965,7 +965,12 @@ proposed again without a reason. How a decision evolved is in git
   a session left open overnight) or `Templates/Meeting.md`; the journal
   matches them to events by time and never edits the user's text. Markers
   `%% agenda %%`/`%% journal %%`. Rejected: AI note-takers, notes docs, one
-  note per meeting.
+  note per meeting. **Claude's meeting notes aren't used** (the user's
+  words, 2026-12-10: "Claude meeting notes are not used"): nothing calls
+  the claude.ai Meetings connector (`mcp__claude_ai_Meetings__*`), and its
+  failing from Claude Code (the sign-in lacks `user:projects:read`) isn't
+  setup friction. Interview transcripts come from Ashby's AI Notetaker or
+  Meet and Drive.
 - **Daily notes** are managed from `obsidian/`: `Daily/YYYY-MM-DD.md` from
   `Templates/Daily.md`, which the repo overwrites (rejected: create-once).
   Obsidian's Daily notes settings stay on `Daily/`, so it and the journal
