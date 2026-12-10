@@ -23,12 +23,19 @@
 # `mise upgrade gh` passes) or a command line that doesn't parse, since its
 # arguments can't be checked. A $(...) inside double quotes is checked as a
 # command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
-# break the line. Blocking is exit 2 with a reason Claude sees;
-# anything without gh passes.
+# break the line. A here-document written to a file (cat > f <<EOF, tee)
+# is data, as in linear-guard: its body isn't checked, so a README or a
+# workflow that quotes `gh api` passes; with an unquoted delimiter its
+# $(...) and backticks still are, since the shell runs them. Fed to a
+# shell, gh or an interpreter it's checked, except a Python body (python3
+# - <<EOF) that parses, names gh only inside strings or comments, and
+# names nothing that starts a program (subprocess, os.system, exec...).
+# Blocking is exit 2 with a reason Claude sees; anything without gh passes.
 #
 # It guards against writing by mistake or habit, not against hiding gh on
 # purpose (a name built from pieces, a script file run later), and it reads
 # the command, not the network (curl with a token is outside its reach).
+import ast
 import json
 import os
 import re
@@ -76,6 +83,18 @@ RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
 # gh` doesn't run it, `mise exec -- gh` does), as in aws-read-only.
 SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
                       "direnv": {"exec"}}
+# A here-document is data when its line writes it with cat or tee and names
+# nothing that could run it (as in linear-guard).
+WRITERS = {"cat", "tee"}
+INTERPRETERS = {"python", "python3", "node", "deno", "bun", "ruby", "perl", "php",
+                "osascript", "swift", "source", ".", "gh"}
+PYTHONS = re.compile(r"^python3?(\.\d+)?$")
+# Names that start a program from Python (or reach one by name); a Python body
+# naming one is checked as before.
+PY_RUNS = re.compile(r"^(subprocess|system|popen\w*|Popen|spawn\w*|posix_spawn\w*|exec\w*"
+                     r"|eval|compile|__import__|importlib|pty|pexpect|sh|plumbum|ctypes"
+                     r"|create_subprocess_\w+|startfile|getattr|gh)$")
+HEREDOC = re.compile(r"(?<!<)<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
 # Redirections, as the tokenizer splits them (2>&1 is "2", ">&", "1").
 REDIRECTIONS = {">", ">>", "<", ">&", "<&", "&>", "&>>", ">|", "<>", "<<", "<<<", "<<-"}
@@ -164,6 +183,99 @@ def lift_substitutions(line):
         out.append(c)
         i += 1
     return "".join(out), bodies
+
+
+def python_is_data(body):
+    """True when a Python body names gh only inside strings or comments and nothing
+    that starts a program: then it can write text, not run gh."""
+    try:
+        tree = ast.parse(body)
+    except (SyntaxError, ValueError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant):
+            continue
+        for _, value in ast.iter_fields(node):  # identifiers: names, attributes, imports
+            for v in (value if isinstance(value, list) else [value]):
+                if isinstance(v, str) and any(PY_RUNS.match(part) for part in v.split(".")):
+                    return False
+    return True
+
+
+def substitutions(text):
+    """The $(...) and backtick commands in an unquoted here-document's body, or None
+    when one doesn't close."""
+    found, i = [], 0
+    while i < len(text):
+        if text.startswith("$(", i):
+            end = closing_paren(text, i + 2)
+            if end is None:
+                return None
+            found.append(text[i + 2:end])
+            i = end
+        i += 1
+    found += re.findall(r"`([^`]*)`", text)
+    return found
+
+
+def strip_data_heredocs(line):
+    """The line without the bodies of here-documents that are only data (above).
+
+    Quoting carries over from line to line, as in aws-read-only: a "..." string
+    can span lines, and the line a heredoc starts on may close it.
+    """
+    lines, out, i = line.split("\n"), [], 0
+    stack = []  # open contexts: ' " or ( for $( and subshells
+    while i < len(lines):
+        cur = lines[i]
+        out.append(cur)
+        i += 1
+        starts = {m.start(): m.groups() for m in HEREDOC.finditer(cur)}
+        ops, k = [], 0
+        while k < len(cur):
+            c, top = cur[k], stack[-1] if stack else None
+            if top == "'":
+                if c == "'":
+                    stack.pop()
+            elif c == "\\":
+                k += 1
+            elif top == '"':
+                if c == '"':
+                    stack.pop()
+                elif cur.startswith("$(", k):
+                    stack.append("(")
+                    k += 1
+            else:
+                if k in starts:
+                    ops.append(starts[k])
+                if c in "'\"(":
+                    stack.append(c)
+                elif c == ")" and top == "(":
+                    stack.pop()
+            k += 1
+        if not ops:
+            continue
+        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
+        pythons = {w for w in words if PYTHONS.match(w)}
+        runs = words & (RUNNERS | INTERPRETERS) - pythons
+        written = bool(words & WRITERS) and not runs and not pythons
+        python = bool(pythons) and not runs and not words & WRITERS
+        for dash, quote, delim in ops:
+            j = i
+            while j < len(lines) and (lines[j].lstrip("\t") if dash else lines[j]) != delim:
+                j += 1
+            if j >= len(lines):  # no end: leave the rest for the parser to refuse
+                out.extend(lines[i:])
+                return "\n".join(out)
+            body = "\n".join(lines[i:j])
+            subs = [] if quote else substitutions(body)
+            if subs is not None and (written or (python and python_is_data(body))):
+                out.extend(subs)  # what the shell runs inside it, on lines of their own
+                out.append(lines[j])
+            else:
+                out.extend(lines[i:j + 1])
+            i = j + 1
+    return "\n".join(out)
 
 
 def tokens(line):
@@ -369,6 +481,10 @@ def check_line(line, cwd, depth=0):
         raise Deny("gh nested too deep to check")
     if not GH_WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
+    if not depth:
+        line = strip_data_heredocs(line)
+        if not GH_WORD.search(re.sub(r"[\"'\\\\]", "", line)):
+            return
     line, bodies = lift_substitutions(line)
     for body in bodies:
         check_line(body, cwd, depth + 1)
@@ -443,7 +559,7 @@ def main():
     if not isinstance(line, str):
         return 0
     if not agent:
-        plain = re.sub(r"[\"'\\\\]", "", line)
+        plain = re.sub(r"[\"'\\\\]", "", strip_data_heredocs(line))
         if GH_WORD.search(plain) and TOKEN.search(plain):
             print("Blocked: gh would print its token. If the user wants this, they "
                   "run it themselves as `! <command>`.", file=sys.stderr)

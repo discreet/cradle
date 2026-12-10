@@ -222,8 +222,19 @@ proposed again without a reason. How a decision evolved is in git
   it (`cat`, `tee`, `python3 -`, `git commit -F -`) and `find`'s arguments
   other than `-exec`, `-execdir`, `-ok` and `-okdir` (2026-12-08, -09).
   Command words, and heredocs or strings fed to a shell (`bash <<EOF`,
-  `sh -c`, `eval`), stay checked. An AWS MCP server, if added, runs
-  with the read-only profile.
+  `sh -c`, `eval`), stay checked. **Static IaC scanners take `terraform`
+  as an argument** (the user's "Fix this setup friction", 2026-12-10,
+  after `uvx checkov ... --framework terraform` was refused and an agent
+  worked around it with a config file): `checkov`, `trivy`, `tfsec`,
+  `tflint` and `conftest` (the guard's `SCANNERS`) read files and run no
+  AWS tool, so started through a runner (`uvx`, `pipx run`, `mise exec`,
+  `timeout`...) their own arguments aren't taken for terraform, when only
+  options, their values, a subcommand or a duration come before them;
+  any `terraform`, `tofu` or `aws` elsewhere on the line, after `;`,
+  `&&`, `|` or in `$(...)`, and a line that doesn't parse, are checked as
+  before. Not on the list: infracost and terraform-compliance (they run
+  terraform). An AWS MCP server, if added, runs with the read-only
+  profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
   become git's credential helper; the git identity rules stay in charge.
@@ -361,7 +372,18 @@ proposed again without a reason. How a decision evolved is in git
   only by `~/.local/bin/gh-read-only`, a global `PreToolUse` hook on Bash
   registered in `modify_settings.json` (machines with private-cradle) that checks calls marked `agent_id`/`agent_type`
   (`--agent` forces it): reads pass, a write is blocked when its owner is
-  listed or its repo can't be told. Printing gh's token (`gh auth token`, `--show-token`) stays blocked in
+  listed or its repo can't be told. **A here-document written to a file
+  is data** (the user's "Fix this setup friction", 2026-12-10, after
+  agents' heredocs writing a README and a workflow that quote `gh api`
+  were refused as unparseable): `cat > f <<'EOF'` or `tee`, as in
+  `linear-guard`; an unquoted delimiter's `$(...)` and backticks are
+  still checked. Fed to a shell, gh or an interpreter it's checked,
+  except a Python body that parses, names gh only in strings or
+  comments, and names nothing that starts a program (`subprocess`,
+  `os.system`, `exec`, `eval`, `__import__`, `getattr`...; the guard's
+  `PY_RUNS`). Rejected: any interpreter body as data (Python or node can
+  run gh from a string), and gh text in strings alone without the
+  program check (`subprocess.run("gh pr merge 1")` is a string). Printing gh's token (`gh auth token`, `--show-token`) stays blocked in
   every session, main thread included (the user's choice, 2026-12-03). The code agents state it in one line.
   Rejected (2026-12-04): a copy of the hook in each agent's frontmatter and
   a long list of gh commands in each agent.

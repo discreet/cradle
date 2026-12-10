@@ -52,6 +52,12 @@
 # are refused, since their arguments can't be checked; `env`, `bash -c
 # '...'` and `find ... -exec` are followed. find runs nothing else, so a
 # path or pattern naming terraform (find terraform -name '*.tf') is fine.
+# Static IaC scanners and linters (SCANNERS: checkov, trivy...) read files
+# and run nothing, so through a runner (uvx checkov, mise exec -- tflint)
+# their own arguments (--framework terraform, a terraform/ folder) aren't
+# taken for the tool; the scanner must be the program the runner starts
+# (only options, their values and the runner's subcommand before it), and
+# anything else on the line is checked as usual. Run directly they pass anyway.
 # A here-document's body is data when the line it starts on names no AWS
 # tool or runner (python3 - <<EOF, cat > f <<EOF), so it isn't checked;
 # fed to a shell it is. A $(...) inside double quotes is checked as a
@@ -92,6 +98,10 @@ RUNNERS = {"bash", "sh", "zsh", "dash", "fish", "eval", "exec", "command",
 # <tool>` doesn't run it, `mise exec -- <tool>` does).
 SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
                       "direnv": {"exec"}}
+# Static scanners and linters for IaC: they read files and start no AWS tool
+# (2026-12-10, after `uvx checkov ... --framework terraform` was refused).
+# Not infracost or terraform-compliance: they run terraform themselves.
+SCANNERS = {"checkov", "trivy", "tfsec", "tflint", "conftest"}
 SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
 # Redirections, as the tokenizer splits them (2>&1 is "2", ">&", "1").
 REDIRECTIONS = {">", ">>", "<", ">&", "<&", "&>", "&>>", ">|", "<>", "<<", "<<<", "<<-"}
@@ -606,6 +616,24 @@ def check_line(line, env, depth=0):
             cmd.append(t)
 
 
+def runner_program(rest):
+    """How many of a runner's arguments come before the static scanner it starts, or None
+    when it starts something else. Before the scanner only options, their values, the
+    runner's subcommand, a duration and -- may come (uvx --python 3.12 checkov==3.4,
+    mise exec tflint@0.5 -- tflint, timeout 600 trivy), and none may name a guarded tool."""
+    prev = ""
+    for j, t in enumerate(rest):
+        if os.path.basename(t) in GUARDED:
+            return None
+        if re.split(r"[=@<>~!\[]", os.path.basename(t), maxsplit=1)[0] in SCANNERS:
+            return j + 1
+        if not (t.startswith("-") or prev.startswith("-") or t in ("exec", "x", "run")
+                or re.fullmatch(r"\d+(\.\d+)?[smhd]?", t)):  # timeout 600 checkov
+            return None
+        prev = t
+    return None
+
+
 def check_command(cmd, env, depth):
     """Check one simple command; `export`/`unset` change env for the rest of the line."""
     local = dict(env)
@@ -679,7 +707,8 @@ def check_command(cmd, env, depth):
                    "profile instead (aws --profile <profile>, AWS_PROFILE=<profile>)")
     elif name in RUNNERS and not (name in SUBCOMMAND_RUNNERS and next(
             (a for a in rest if not a.startswith("-")), "") not in SUBCOMMAND_RUNNERS[name]):
-        for t in rest:
+        scanner = runner_program(rest)  # a scanner's own arguments are data
+        for t in (rest if scanner is None else rest[:scanner]):
             if os.path.basename(t) in GUARDED:
                 raise Deny("%s run through %s can't be checked; run it directly"
                            % (os.path.basename(t), name))

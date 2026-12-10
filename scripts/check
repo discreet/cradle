@@ -371,6 +371,36 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
 2|work|'g'h workflow run x
 2|work|gh pr view 'unterminated
 EOF
+  # A here-document written to a file with cat or tee is data (with a quoted delimiter; an
+  # unquoted one's $(...) still runs), and so is a Python body that names gh only in strings
+  # or comments and starts no program; fed to a shell, gh or another interpreter, or with a
+  # broken line outside it, it's checked as before. \n is a newline, \q a single quote.
+  local nl=$'\n' q="'" body
+  while IFS='|' read -r want who body; do
+    cmd=${body//\\n/$nl}; cmd=${cmd//\\q/$q}
+    run home work "$cmd" "$who"; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want ($who): $body"; bad=1; }
+  done <<'EOF'
+0|sub|cat > README.md <<\qEOF\q\nDon\qt run gh pr merge 1; it\qs the user\qs.\nEOF
+0|sub|cat > .github/workflows/x.yml <<\qEOF\q\n        run: errors="$(gh api "repos/${R}/codeowners/errors" --jq \q.errors\q)"\n# it\qs a workflow\nEOF
+0|sub|cat <<\qEOF\q | tee notes.md >/dev/null\nit\qs gh pr close 1, quoted\nEOF
+0|sub|cat > f.md <<\qEOF\q\nx: $(gh pr merge 1) is text\nEOF
+0|sub|python3 -I - <<\qEOF\q\nimport os.path\n# gh pr merge 1, in a comment\nopen("README.md", "w").write(\q\q\q`gh api repos/o/r/codeowners/errors` (it\qs a read)\ngh pr merge 1 -R Example-Org/repo\n\q\q\q)\nEOF
+0|main|cat > notes.md <<\qEOF\q\ngh auth token prints it; don\qt\nEOF
+2|sub|cat > f.md <<\qEOF\q\nit\qs text\nEOF\ngh pr merge 1
+2|sub|cat > f.sh <<EOF\nx: $(gh pr merge 1)\nEOF
+2|sub|cat > f.sh <<EOF\nx: `gh pr merge 1`\nEOF
+2|sub|cat > f.md <<\qEOF\q\nno end, gh pr merge 1, it\qs
+2|sub|bash <<\qEOF\q\ngh pr merge 1\nEOF
+2|sub|cat <<\qEOF\q | bash\ngh pr merge 1\nEOF
+2|main|cat <<\qEOF\q | sh\ngh auth token\nEOF
+2|sub|python3 - <<\qEOF\q\nimport subprocess\nsubprocess.run(["gh", "pr", "merge", "1"])  # it\qs\nEOF
+2|sub|python3 - <<\qEOF\q\nimport os\nos.system(\qgh pr merge 1\q)  # it\qs\nEOF
+2|sub|python3 - <<\qEOF\q\ngh = "it\qs a name"\nEOF
+2|sub|python3 - <<\qEOF\q\nthis isn\qt python: gh pr merge 1\nEOF
+2|sub|python3 - <<EOF\nprint("$(gh pr merge 1)")\nEOF
+2|sub|node - <<\qEOF\q\nrequire(\qchild_process\q).execSync("gh pr merge 1")  // it\qs\nEOF
+EOF
   run nolist mine 'gh pr merge 1'; st=$?
   [[ $st == 2 ]] || { echo "a write passed without the owners list (exit $st)"; bad=1; }
   echo 'not json, gh' | "$hook" 2>/dev/null; st=$?
@@ -536,6 +566,25 @@ EOF
 2|echo "$(aws s3 ls --profile acct-b/Admin)"
 2|A=aws; $A s3 ls
 2|aws s3 ls 'unterminated
+0|checkov --directory terraform-aws/ --framework terraform
+0|for i in 1 2; do uvx --python 3.12 checkov==3.4.14 --directory terraform-aws/ --framework terraform -o json > c-$i.json 2>/dev/null; done
+0|uvx -q checkov -d infra/terraform --framework terraform && echo done
+0|mise exec trivy@0.58 -- trivy config infra/terraform
+0|mise x tflint@0.55 -- tflint --chdir terraform
+0|pipx run checkov -d terraform
+0|npx --yes tfsec terraform
+0|timeout 600 conftest test --parser hcl2 terraform
+0|xargs -n1 tflint --chdir terraform
+2|uvx checkov -d terraform; terraform apply
+2|uvx checkov -d terraform && tofu apply -auto-approve
+2|uvx checkov -d terraform | terraform apply
+2|uvx checkov -d terraform || aws s3 rm s3://x --profile acct-b/Admin
+2|uvx checkov -d "$(terraform apply -auto-approve)" --framework terraform
+2|trivy config terraform $(aws s3 rm s3://x --profile acct-b/Admin)
+2|uvx --from terraform checkov -d x
+2|uvx somepkg checkov --framework terraform
+2|mise x terraform@1.15.8 -- terraform test
+2|uvx checkov -d terraform 'unterminated
 EOF
   # A here-document's body is data for a program that doesn't run it (python3, cat...),
   # so its quotes and AWS commands aren't checked; fed to a shell, or with a broken
