@@ -135,6 +135,7 @@ and every tag.
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
+| Rules for changing the user's calendar | the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`), its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
@@ -599,11 +600,37 @@ proposed again without a reason. How a decision evolved is in git
 - **claude.ai connectors** are the default for hosted services the user
   already signs in to, over local MCP servers with tokens; README's
   "claude.ai connectors" table lists each and what depends on it.
-- **Google Workspace** only through connectors (Calendar for the journal;
-  Drive, Docs, Sheets for search and edits), connected in the claude.ai
-  account; nothing for it lives here beyond the journal. Rejected: a local Google MCP
+- **Google Workspace** only through connectors (Calendar for the journal
+  and for managing the user's calendar; Drive, Docs, Sheets for search and
+  edits), connected in the claude.ai account; nothing for it lives here
+  beyond the journal and the global instructions' "Calendar". Rejected: a local Google MCP
   server, Workspace APIs with an OAuth client, `gcloud` for Workspace, the
   Google Drive app.
+- **Claude manages the user's calendar, not just reads it** (the user's
+  call, 2026-12-09: "I want cradle to be able to manage my calendar, not
+  just read from it"): in the global instructions' "Calendar", any
+  interactive session creates, updates, moves and deletes events and
+  replies to invites through the Google Calendar connector when the user
+  asks. The request naming the change is the OK; an open request gets the
+  exact changes shown first. Kept from the standing rules: events someone
+  else organised get only the user's reply, never edits (Claude edits only
+  what the user owns), a day plan goes on the calendar only when asked,
+  and the headless runs only read (their `--allowedTools`, asserted by
+  `scripts/check`); the recruiting agent still makes no calendar changes.
+  A change that would notify other attendees needs the user's OK for that
+  exact change each time, saying who is notified (the user's answer,
+  2026-12-09: "Yes"; the connector emails every attendee by default).
+  **No allow rule** for the four write tools (the user's answer,
+  2026-12-09: "Let's start with no"): each goes through Claude Code's
+  permission check, and an allow rule would also reach `claude -p` runs
+  (which would then need a `--disallowedTools` deny, as Notion's do).
+  Revisit if auto mode refuses a write the user asked for. Rooms
+  (2026-12-09): Google's connector has no room directory, and Notion
+  Calendar's `list-calendar-resources` failed three times with "Something
+  went wrong" with the work calendar connected (Notion's docs: it needs
+  Workspace admin access to room resources), so rooms are checked and
+  booked by their `@resource.calendar.google.com` address;
+  `suggest_time` and adding attendees were tested and work.
 
 ### Notion
 

@@ -1942,6 +1942,24 @@ if git -C "$repo" rev-parse -q --verify HEAD >/dev/null; then
 else
   skip "commit history (no commits yet)"
 fi
+calendar_rule() { # every machine's global instructions let Claude manage the calendar on the user's terms; no settings allow a write
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    # The section's text on one line, so a phrase may cross a line break.
+    t=$(sed -n '/^# Calendar$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ')
+    for want in "creates, updates, moves and deletes events" "accepts, declines" "A request that names the change is the OK" \
+      "would notify other people" "OK for that exact change first, saying who gets notified" \
+      "organised is theirs: reply to it, never edit or delete it" \
+      "A day plan still goes on the calendar only when the user asks" "headless runs only read it" \
+      "@resource.calendar.google.com"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Calendar section lacks \"$want\""; bad=1; }
+    done
+    # A write prompts (or auto mode decides); an allow rule would also reach claude -p runs.
+    ! jq -r '.permissions.allow[]?' "$h/.config/claude/settings.json" | grep -qE 'Google_Calendar__(create|update|delete|respond)' ||
+      { echo "${h##*/}: settings allow a Calendar write"; bad=1; }
+  done
+  return "$bad"
+}
 check "tags are annotated, signed vMAJOR.MINOR.PATCH" release_tags
 check "ssh reads GitHub's host keys" ssh-keygen -lf "$home/.ssh/known_hosts.github"
 for f in "$home"/Library/LaunchAgents/*.plist; do
@@ -1953,6 +1971,7 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
+check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard

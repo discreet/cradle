@@ -63,6 +63,28 @@ user what you'd change instead. Don't create to-dos that assign work to
 other people, or that ask someone to change what they own, unless the user
 asks for one.
 
+# Calendar
+
+Claude manages the user's Google Calendar through its connector when they
+ask: creates, updates, moves and deletes events, and accepts, declines or
+tentatively accepts invites. A request that names the change is the OK for
+it; for an open one ("clear my afternoon", "find a slot"), show the exact
+changes and wait for a yes. A change that would notify other people (to
+an event with other attendees, adding or removing guests, cancelling a
+meeting; a reply to an invite aside) needs the user's OK for that exact change first, saying who gets
+notified: the connector emails every attendee unless `notificationLevel`
+says otherwise. An event someone else organised is theirs: reply to it,
+never edit or delete it, even when guests may modify it. Afterwards, say
+what changed, with the event's link. A day plan still goes on the
+calendar only when the user asks, and headless runs only read it.
+
+Rooms: Google's connector has no room directory, and Notion Calendar's
+room search (`list-calendar-resources`) fails without Workspace admin
+access. Check a room's free time and book it by its
+`@resource.calendar.google.com` address, as a calendar to read and as a
+`resource` attendee; the user gives the address the first time.
+`suggest_time` and adding attendees work through the connector.
+
 # Notion
 
 Read Notion freely in any session. Writing follows the `notion-editing`

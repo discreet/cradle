@@ -57,7 +57,8 @@ or remove their text. It looks like this:
    `**Plan for <Ddd> YYYY-MM-DD**` block for today in its `## Notes` (the
    bold line and the table under it), show it to the user and, unless
    today's note already has it, copy it to the top of today's `## Notes`
-   (find or create the note as below). It's never put on the calendar.
+   (find or create the note as below). It goes on the calendar only if
+   the user asks (global instructions, "Calendar").
    The hub keeps the user to it through the day (global instructions).
 3. **Day:** today. Skip steps 4 and 5 if Google Calendar tools
    (`mcp__claude_ai_Google_Calendar__*`) aren't available, and say so.
@@ -114,7 +115,8 @@ ends.
 4. **Tomorrow's plan:** if the user agrees a plan for the next working
    day, write it into today's `## Notes` as a `**Plan for <Ddd>
    YYYY-MM-DD**` line and a table (Time | Block, with "Open" buffer
-   blocks), never on the calendar; tomorrow's agenda copies it forward.
+   blocks), on the calendar only if the user asks; tomorrow's agenda
+   copies it forward.
 5. **Back up:** run `vault-sync`, as in the summary's last step.
 6. **Remind the user** to start a new session tomorrow morning rather than
    `--continue` this one, unless they've just left work in flight that only
