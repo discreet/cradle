@@ -2274,6 +2274,8 @@ notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a
       "suggestion is reported (rule 9) and rejected when the user says so" \
       "To add a new paragraph after a block, likewise \`replace\` that block's last plain sentence" \
       "Never anchor \`old_text\` on bold text" "inserting before the plain label is refused as invalid Markdown" \
+      "Only one pending insertion fits at each spot in a list" \
+      "report the line as ready to place once the earlier one is decided" \
       "Option A" "Resolve (\`notion-resolve-suggested-edit\`) only:" \
       "a suggestion one of the user's agents made, never one someone else or the user made" \
       "with the user's decision for that suggestion relayed word for word" \

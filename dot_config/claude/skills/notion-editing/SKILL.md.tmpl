@@ -95,7 +95,12 @@ of four kinds; when unsure which, it's the stricter one.
    suggestion is reported (rule 9) and rejected when the user says so,
    never resolved on your own judgement. Don't edit text a pending
    suggestion covers; suggest against the accepted text, and when a new
-   suggestion would overlap a pending one, say so instead. A whole new
+   suggestion would overlap a pending one, say so instead. Only one
+   pending insertion fits at each spot in a list: Notion counts a new
+   suggestion next to a pending insertion as overlapping and refuses it,
+   so a busy Log takes one new line at a time. Then report the line as
+   ready to place once the earlier one is decided; never put it
+   elsewhere, out of order. A whole new
    section is one suggestion, anchored the same way. What a
    suggestion can't express (a database row's select, date or relation
    values, a new page, a block that must move) isn't content: it's
