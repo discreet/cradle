@@ -136,7 +136,7 @@ and every tag.
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`), its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
-| Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
+| Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; the backstop hook `dot_local/bin/executable_linkedin-guard`, registered on every machine in `modify_settings.json`, and its test `linkedin_guard`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | Team notes (1:1s, baselines, the team matrix) | The 1:1 template in `obsidian/Templates/1-1.md` (its test in `scripts/check`'s Obsidian settings check); everything else, the `team` agent and skill and the layouts, in private-cradle (Decisions, "The team, as hires land") |
@@ -653,7 +653,19 @@ proposed again without a reason. How a decision evolved is in git
   the post or request gives; job posts only a job description's public
   sections. The skill and its sources are private-cradle's. Rejected:
   Claude posting or reacting through a browser or an API, a separate
-  agent (the hub drafts; no new tools needed).
+  agent (the hub drafts; no new tools needed). The user's answers on
+  review (2026-12-10: "1. Yes 2. Leave them out 3. Add it"): the timing
+  stands (the queue is ready when the day starts, after the posts go
+  live); no checkbox per post (so the queue doesn't flood the to-do
+  queries); and a backstop hook: `linkedin-guard`, a `PreToolUse` hook on
+  every machine on Claude in Chrome, the built-in browser and computer
+  use (`mcp__claude-in-chrome__*`, `mcp__Claude_Browser__*` under either
+  prefix, `mcp__computer-use__*`), refuses any call whose input names
+  `linkedin.com` (or a subdomain) or `lnkd.in`, in every session and
+  agent; missing or failing, its command still refuses calls naming them
+  and lets the rest through. It can't see a click or keystroke in a
+  LinkedIn tab already open (no address in the input), so the written
+  rule stays the guard.
 - **Claude manages the user's calendar, not just reads it** (the user's
   call, 2026-12-09: "I want cradle to be able to manage my calendar, not
   just read from it"): in the global instructions' "Calendar", any

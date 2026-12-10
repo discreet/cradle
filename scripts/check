@@ -196,7 +196,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   ! grep -qe 'journal. skill' -e 'Daily notes' "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions the journal"; bad=1; }
   jq -e --arg p "$pvault" --arg h "$h" '.permissions.additionalDirectories == [$p]
     and (.permissions.deny == [])
-    and ([.hooks[][].hooks[].command] == ["\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
+    and ([.hooks[][].hooks[].command | select(contains("/.local/bin/linkedin-guard") | not)] == ["\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
     and .permissions.allow == ["Bash(vault-sync)", "mcp__agentdb__reflexion_store"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong vault access or hooks"; bad=1; }
   return "$bad"
@@ -293,7 +293,7 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
   local hook=$home3/.local/bin/gh-read-only g=$tmp/gh line want dir cmd st bad=0 guard
   [[ ! -e $home/.local/bin/gh-read-only ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $hook ]] || { echo "not installed with private-cradle"; return 1; }
-  jq -e '.hooks.PreToolUse == null' "$home/.config/claude/settings.json" >/dev/null ||
+  jq -e '[.hooks.PreToolUse[]?.matcher] | all(. != "Bash")' "$home/.config/claude/settings.json" >/dev/null ||
     { echo "hook registered without private-cradle"; bad=1; }
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[0].command' \
     "$home3/.config/claude/settings.json") || { echo "hook not registered with private-cradle"; return 1; }
@@ -1045,7 +1045,7 @@ notion_guard() { # main sessions can't write to Notion; an agent's page edits an
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $home3/.local/bin/notion-guard ]] || { echo "not installed with private-cradle"; return 1; }
-  jq -e '[.hooks.PreToolUse[]?.matcher] | all(. == "Bash")' "$home/.config/claude/settings.json" >/dev/null ||
+  jq -e '[.hooks.PreToolUse[]?.matcher] | all(test("Notion") | not)' "$home/.config/claude/settings.json" >/dev/null ||
     { echo "hook registered without private-cradle"; bad=1; }
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher ==
     "mcp__plugin_Notion_notion__notion-.*|mcp__claude_ai_Notion__notion-.*") | .hooks[0].command' \
@@ -1950,8 +1950,10 @@ check "terminal: Ghostty + tmux or Rex, each gets only its own" terminal_files
 for f in bootstrap.sh scripts/check .githooks/commit-msg run_*; do
   check "shellcheck $f" sc_script "$f"
 done
+shell_bins=() # ~/.local/bin's shell scripts; the Python ones (#!/usr/bin/python3) are tested by running them
+for f in "$home"/.local/bin/*; do [[ $(head -1 "$f") == *python* ]] || shell_bins+=("$f"); done
 check "shellcheck bash startup files and ~/.local/bin" sc "$home/.bash_profile" "$home/.bashrc" \
-  "$home"/.config/bash/rc.d/*.bash "$home"/.local/bin/*
+  "$home"/.config/bash/rc.d/*.bash "${shell_bins[@]}"
 if [[ -x /opt/homebrew/bin/brew ]]; then
   check "00-homebrew.bash matches brew shellenv" brew_env ""
   check "00-homebrew.bash matches brew shellenv (MANPATH set)" brew_env /usr/share/man
@@ -2160,7 +2162,7 @@ social_media_rule() { # every machine: drafts only, never post, no browser on Li
     for want in "never publishes anything on their accounts" "never posts, comments, likes, reacts, reposts, shares, follows or messages" \
       "in any session, agent or scheduled run" "Never use Claude in Chrome, the built-in browser or computer use on LinkedIn" \
       "\`linkedin.com\`, \`lnkd.in\`" "the user opens each link, pastes, likes and reposts themselves" \
-      "Drafts use only facts the post or the request gives"; do
+      "Drafts use only facts the post or the request gives" "never work around it"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Social media section lacks \"$want\""; bad=1; }
     done
   done
@@ -2171,6 +2173,51 @@ social_media_rule() { # every machine: drafts only, never post, no browser on Li
   return "$bad"
 }
 check "Claude: every machine drafts social posts but never publishes, and never drives a browser on LinkedIn" social_media_rule
+linkedin_guard() { # every machine: browser and computer-use calls naming LinkedIn are refused, in every session and agent; fails closed for LinkedIn only
+  local h hook=$home/.local/bin/linkedin-guard guard tool json want st broken bad=0
+  local m='mcp__claude-in-chrome__.*|mcp__(remote-devices__)?Claude_Browser__.*|mcp__computer-use__.*'
+  [[ -x $hook ]] || { echo "not installed"; return 1; }
+  for h in "$home" "$home2" "$home3"; do
+    jq -e --arg m "$m" --arg c "$h/.local/bin/linkedin-guard" '[.hooks.PreToolUse[] | select(.matcher == $m)] | length == 1
+      and (.[0].hooks[0].command | contains($c))' "$h/.config/claude/settings.json" >/dev/null ||
+      { echo "${h##*/}: hook not registered"; bad=1; }
+  done
+  guard=$(jq -r --arg m "$m" '.hooks.PreToolUse[] | select(.matcher == $m) | .hooks[0].command' "$home/.config/claude/settings.json")
+  # The matcher picks these tools and leaves others alone.
+  for tool in mcp__claude-in-chrome__navigate mcp__Claude_Browser__navigate mcp__remote-devices__Claude_Browser__navigate \
+    mcp__computer-use__computer; do
+    [[ $tool =~ ^($m)$ ]] || { echo "matcher misses $tool"; bad=1; }
+  done
+  for tool in WebFetch mcp__plugin_slack_slack__slack_read_channel; do
+    [[ ! $tool =~ ^($m)$ ]] || { echo "matcher catches $tool"; bad=1; }
+  done
+  # want | tool | input (an agent's call too: the hook doesn't tell them apart)
+  while IFS='|' read -r want tool json; do
+    printf '%s' "{\"tool_name\": \"$tool\", \"tool_input\": $json, \"agent_id\": \"a1\"}" | "$hook" 2>/dev/null; st=$?
+    [[ $st == "$want" ]] || { echo "exit $st, not $want: $tool $json"; bad=1; }
+  done <<'CALLS'
+2|mcp__claude-in-chrome__navigate|{"url": "https://www.linkedin.com/feed/update/urn:li:activity:1/", "tabId": 1}
+2|mcp__claude-in-chrome__navigate|{"url": "https://lnkd.in/p/gqiPB6pw"}
+2|mcp__claude-in-chrome__tabs_create_mcp|{"url": "LinkedIn.com/in/someone"}
+2|mcp__Claude_Browser__navigate|{"url": "https://de.linkedin.com/posts/x"}
+2|mcp__claude-in-chrome__javascript_tool|{"text": "location.href = 'https://www.linkedin.com/'"}
+2|mcp__computer-use__computer|{"action": "type", "text": "lnkd.in/abc"}
+2|mcp__claude-in-chrome__browser_batch|{"steps": [{"tool": "navigate", "input": {"url": "https://linkedin.com"}}]}
+0|mcp__claude-in-chrome__navigate|{"url": "https://example.com/"}
+0|mcp__claude-in-chrome__navigate|{"url": "https://notlinkedin.community/"}
+0|mcp__claude-in-chrome__navigate|{"url": "https://linkedin.com.example.org/"}
+0|mcp__claude-in-chrome__computer|{"action": "left_click", "coordinate": [10, 20]}
+0|mcp__claude-in-chrome__find|{"query": "LinkedIn share button"}
+CALLS
+  # With the script missing, the registered command still refuses LinkedIn and lets the rest through.
+  broken=${guard//$hook/$tmp/linkedin-guard-missing}
+  printf '%s' '{"tool_name": "mcp__claude-in-chrome__navigate", "tool_input": {"url": "https://lnkd.in/x"}}' | sh -c "$broken" 2>/dev/null
+  [[ $? == 2 ]] || { echo "missing script lets LinkedIn through"; bad=1; }
+  printf '%s' '{"tool_name": "mcp__claude-in-chrome__navigate", "tool_input": {"url": "https://example.com"}}' | sh -c "$broken" 2>/dev/null ||
+    { echo "missing script blocks other sites"; bad=1; }
+  return "$bad"
+}
+check "Claude: every session's browser and computer-use calls refuse LinkedIn, failing closed for LinkedIn only" linkedin_guard
 check "tags are annotated, signed vMAJOR.MINOR.PATCH" release_tags
 check "ssh reads GitHub's host keys" ssh-keygen -lf "$home/.ssh/known_hosts.github"
 for f in "$home"/Library/LaunchAgents/*.plist; do

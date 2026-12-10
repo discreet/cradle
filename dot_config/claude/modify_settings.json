@@ -165,5 +165,15 @@
 {{-   $entry := dict "matcher" "mcp__plugin_Notion_notion__notion-.*|mcp__claude_ai_Notion__notion-.*" "hooks" (list (dict "type" "command" "command" $notion)) -}}
 {{-   $_ := set $hooks "PreToolUse" (append (get $hooks "PreToolUse" | default list) $entry) -}}
 {{- end -}}
+{{- /*
+  Every machine: linkedin-guard refuses a Claude in Chrome, built-in
+  browser or computer-use call that names LinkedIn (the user's answer,
+  2026-12-10, "Add it": a backstop for the global instructions' "Social
+  media"). If the script is missing or fails, a call naming LinkedIn is
+  still refused and every other call passes.
+*/ -}}
+{{- $linkedin := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eiq 'linkedin\.com|lnkd\.in'; then echo "LinkedIn is blocked in the browser: $h is missing or failed; chezmoi apply restores it" >&2; exit 2; fi` (joinPath .chezmoi.homeDir ".local/bin/linkedin-guard") -}}
+{{- $entry := dict "matcher" "mcp__claude-in-chrome__.*|mcp__(remote-devices__)?Claude_Browser__.*|mcp__computer-use__.*" "hooks" (list (dict "type" "command" "command" $linkedin)) -}}
+{{- $_ := set $hooks "PreToolUse" (append (get $hooks "PreToolUse" | default list) $entry) -}}
 {{- $_ := set $managed "hooks" $hooks -}}
 {{- mergeOverwrite $live $managed | toPrettyJson "  " }}

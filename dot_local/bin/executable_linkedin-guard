@@ -1,0 +1,42 @@
+#!/usr/bin/python3 -I
+# Claude Code PreToolUse hook on the browser and computer-use tools (Claude
+# in Chrome, the built-in browser, computer use), in every session and agent:
+# a call whose input names LinkedIn (linkedin.com or its subdomains,
+# lnkd.in) is refused. Claude only drafts for social media and never acts
+# on LinkedIn, not even to read (global instructions, "Social media";
+# cradle's CLAUDE.md). The matcher in Claude's settings picks the tools;
+# this script reads only the call's input.
+#
+# Blocking is exit 2 with a reason Claude sees. It is a backstop for the
+# written rule: a click or keystroke in a LinkedIn tab that is already open
+# names no address, so it can't be seen here.
+import json
+import re
+import sys
+
+LINKEDIN = re.compile(r"(?<![a-z0-9-])(?:[a-z0-9-]+\.)*(?:linkedin\.com|lnkd\.in)(?!\.?[a-z0-9-])", re.I)
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            yield k
+            yield from strings(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from strings(v)
+
+
+try:
+    call = json.load(sys.stdin)
+except ValueError:
+    print("linkedin-guard: unreadable hook input", file=sys.stderr)
+    sys.exit(1)
+if any(LINKEDIN.search(s) for s in strings(call.get("tool_input", {}))):
+    print("Refused: Claude never opens or acts on LinkedIn in a browser (global instructions, "
+          "\"Social media\"). Draft the comment or post instead; the user opens the link, "
+          "pastes, likes and reposts.", file=sys.stderr)
+    sys.exit(2)
+sys.exit(0)
