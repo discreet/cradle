@@ -624,7 +624,12 @@ proposed again without a reason. How a decision evolved is in git
   2026-12-09: "Let's start with no"): each goes through Claude Code's
   permission check, and an allow rule would also reach `claude -p` runs
   (which would then need a `--disallowedTools` deny, as Notion's do).
-  Revisit if auto mode refuses a write the user asked for. Rooms
+  Revisit if auto mode refuses a write the user asked for. **New events
+  are 30 minutes by default** (the user's rule, 2026-12-09: "My default
+  calendar invites should be 30min unless I state otherwise"), and so
+  are slot searches for them, unless the user gives another length; when
+  no 30-minute slot fits, Claude says so and offers the options, never a
+  shorter one picked silently. Rooms
   (2026-12-09): Google's connector has no room directory, and Notion
   Calendar's `list-calendar-resources` failed three times with "Something
   went wrong" with the work calendar connected (Notion's docs: it needs

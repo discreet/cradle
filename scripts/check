@@ -1951,7 +1951,8 @@ calendar_rule() { # every machine's global instructions let Claude manage the ca
       "would notify other people" "OK for that exact change first, saying who gets notified" \
       "organised is theirs: reply to it, never edit or delete it" \
       "A day plan still goes on the calendar only when the user asks" "headless runs only read it" \
-      "@resource.calendar.google.com"; do
+      "@resource.calendar.google.com" "My default calendar invites should be 30min unless I state otherwise" \
+      "is 30 minutes unless the user gives another length" "never pick a shorter one silently"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Calendar section lacks \"$want\""; bad=1; }
     done
     # A write prompts (or auto mode decides); an allow rule would also reach claude -p runs.
