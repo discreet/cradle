@@ -233,8 +233,14 @@ proposed again without a reason. How a decision evolved is in git
   any `terraform`, `tofu` or `aws` elsewhere on the line, after `;`,
   `&&`, `|` or in `$(...)`, and a line that doesn't parse, are checked as
   before. Not on the list: infracost and terraform-compliance (they run
-  terraform). An AWS MCP server, if added, runs with the read-only
-  profile.
+  terraform). **An unquoted heredoc's `$(...)` and backticks are
+  checked** (the user's "Yes to the AWS guard", 2026-12-10, after a
+  review found `cat > f <<EOF` with `$(aws s3 rm ...)` in its body
+  passed): a data heredoc under an unquoted delimiter (`<<EOF`) has the
+  commands the shell runs inside it checked, as in `gh-read-only`; one
+  that doesn't close keeps the whole body checked. A quoted delimiter
+  (`<<'EOF'`) stays pure data. An AWS MCP server, if added, runs with the
+  read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
   become git's credential helper; the git identity rules stay in charge.

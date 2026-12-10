@@ -607,6 +607,13 @@ EOF
 0|T="a\nb" && cat > m.txt <<EOF\nit\qs a stub aws on PATH\n\$T\nEOF\ngit commit -F m.txt
 2|T="a\nb" && bash <<EOF\naws s3 ls --profile acct-b/Admin\nEOF
 2|echo "a\n<<EOF"\naws s3 ls \qx\nEOF
+0|cat > f.md <<\qEOF\q\nit\qs text: $(aws s3 rm s3://x --profile acct-b/Admin) and `terraform apply`\nEOF
+0|cat > f.md <<EOF\nit\qs $(date) with no AWS tool run\nEOF
+2|cat > f.sh <<EOF\nit\qs $(aws s3 rm s3://x --profile acct-b/Admin)\nEOF
+2|cat > f.sh <<EOF\nx: $(terraform apply -auto-approve)\nEOF
+2|tee f.sh <<EOF >/dev/null\nx: `terraform apply`\nEOF
+2|python3 - <<EOF\nprint("$(aws s3 rm s3://x --profile acct-b/Admin)")\nEOF
+2|cat > f.sh <<EOF\nit\qs $(aws s3 rm s3://x\nEOF
 EOF
   # terraform test passes only when every test file mocks every provider the module uses
   # (local-only ones aside), no .tf file has a provisioner, and a run block's module is local

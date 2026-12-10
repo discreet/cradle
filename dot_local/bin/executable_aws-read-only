@@ -60,10 +60,11 @@
 # anything else on the line is checked as usual. Run directly they pass anyway.
 # A here-document's body is data when the line it starts on names no AWS
 # tool or runner (python3 - <<EOF, cat > f <<EOF), so it isn't checked;
-# fed to a shell it is. A $(...) inside double quotes is checked as a
-# command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
-# break the line. Blocking is exit 2 with a
-# reason Claude sees; anything else passes.
+# fed to a shell it is. With an unquoted delimiter (<<EOF, not <<'EOF') the
+# shell still runs the body's $(...) and backticks, so those are checked.
+# A $(...) inside double quotes is checked as a command of its own, so
+# quotes inside it ("x: $(grep 'a "b"' f)") don't break the line.
+# Blocking is exit 2 with a reason Claude sees; anything else passes.
 #
 # It guards against using a write role by mistake or habit, not against
 # hiding the tools on purpose, and it reads the command, not the program:
@@ -518,6 +519,22 @@ def check_granted(args):
 HEREDOC = re.compile(r"(?<!<)<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
 
 
+def substitutions(text):
+    """The $(...) and backtick commands in an unquoted here-document's body, or None
+    when one doesn't close (as in gh-read-only)."""
+    found, i = [], 0
+    while i < len(text):
+        if text.startswith("$(", i):
+            end = closing_paren(text, i + 2)
+            if end is None:
+                return None
+            found.append(text[i + 2:end])
+            i = end
+        i += 1
+    found += re.findall(r"`([^`]*)`", text)
+    return found
+
+
 def strip_data_heredocs(line):
     """The line without the bodies of here-documents that feed only data.
 
@@ -525,6 +542,8 @@ def strip_data_heredocs(line):
     its quotes and any AWS tool it mentions aren't checked. It stays when the
     line it starts on also names an AWS tool or a program that could run it
     (bash, sh, xargs... or `cat <<EOF | bash`), or when its end isn't found.
+    Under an unquoted delimiter its $(...) and backticks, which the shell runs,
+    take its place on lines of their own; one that doesn't close keeps it all.
     """
     lines, out, i = line.split("\n"), [], 0
     # Quoting carries over from line to line (a "..." string can span lines,
@@ -563,16 +582,18 @@ def strip_data_heredocs(line):
             continue
         words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
         keep = bool(words & (GUARDED | RUNNERS))
-        for dash, _, delim in ops:
+        for dash, quote, delim in ops:
             j = i
             while j < len(lines) and (lines[j].lstrip("\t") if dash else lines[j]) != delim:
                 j += 1
             if j >= len(lines):  # no end: leave the rest for the parser to refuse
                 out.extend(lines[i:])
                 return "\n".join(out)
-            if keep:
+            subs = [] if quote else substitutions("\n".join(lines[i:j]))
+            if keep or subs is None:
                 out.extend(lines[i:j + 1])
             else:
+                out.extend(subs)
                 out.append(lines[j])
             i = j + 1
     return "\n".join(out)
