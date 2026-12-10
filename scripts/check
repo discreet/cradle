@@ -2165,6 +2165,21 @@ check "Claude: private-cradle's skills and agents are linked, stale links remove
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
 check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
+notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a list item; read each suggestion's diff right after
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/skills/notion-editing/SKILL.md" | tr -s ' ')
+    for want in "Inside a list item or callout, add to its text with \`replace\` on its last sentence" \
+      "never \`insert_after\` it" "merges the next item into the suggestion" \
+      "read its diff with \`notion-get-suggested-edit\` right after creating it" \
+      "goes in your report with its link, as malformed" \
+      "rejecting one in a list can leave empty blocks behind"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: notion-editing lacks \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: notion-editing says how to suggest inside a list item and to read each suggestion's diff" notion_suggestion_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard

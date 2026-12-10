@@ -64,7 +64,11 @@ of four kinds; when unsure which, it's the stricter one.
    `old_text` copied exactly from a fresh fetch and unique on the page,
    `mode` `replace` (an empty `new_text` suggests deleting that text),
    `insert_before` or `insert_after` for new text, `property_name` for a
-   title or a text property. Start each suggestion's thread with a short
+   title or a text property. Inside a list item or callout, add to its
+   text with `replace` on its last sentence (the old sentence, then the
+   addition), never `insert_after` it: `insert_after` on the closing
+   sentence of a numbered list item merges the next item into the
+   suggestion (2026-12-10). Start each suggestion's thread with a short
    `comment` saying why (and the source, when it comes from a check). A
    suggestion changes no accepted text, so it needs no OK in chat; the
    user accepts or rejects each in Notion. **Never resolve a suggestion**
@@ -132,8 +136,16 @@ of four kinds; when unsure which, it's the stricter one.
    and 5) saw and the ancestry still holds. If the page changed since,
    stop and rebuild the change (and its OK, where it needs one).
 9. **After writing:** fetch the page again and check that the change, and
-   nothing else, landed; for a suggestion, that it shows as pending
-   (`notion-get-comments` lists it as `kind="suggested_edit"`). Report any
+   nothing else, landed; for a suggestion, read its diff with
+   `notion-get-suggested-edit` right after creating it, check that it
+   changes only what you meant, and that it shows as pending
+   (`notion-get-comments` lists it as `kind="suggested_edit"`). A
+   malformed suggestion (it merges, moves or rebuilds other blocks) goes
+   in your report with its link, as malformed. Once one is rejected, fetch
+   the page and compare it with the fetch from before the suggestion:
+   rejecting one in a list can leave empty blocks behind (an empty
+   paragraph that restarts a numbered list at 1, an empty list); report
+   them, since removing a block isn't mechanical (rule 3). Report any
    warning the call returned (such as "content was automatically
    corrected") and what it changed. Update the vault mirror, if a note
    mirrors that page, only from accepted text: a pending suggestion isn't
