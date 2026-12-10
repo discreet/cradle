@@ -733,9 +733,7 @@ proposed again without a reason. How a decision evolved is in git
   separate chat approvals). On the user's own tree (ancestry, as before):
   **content** changes (new sections, rewording, the user's text or
   decisions, titles) go in as Notion suggested edits, which the user
-  accepts or rejects in Notion in one pass; agents never resolve them
-  (`notion-guard` refuses `notion-resolve-suggested-edit` everywhere) and
-  the hub tells the user which pages have suggestions waiting, with links.
+  accepts or rejects (decided from chat since 2026-12-10, below).
   **Mechanical** changes are made directly, without a per-change OK, and
   logged with their basis: properties mirroring a decision the user stated
   in chat (their words in the log), IDs and links, factual corrections
@@ -754,21 +752,46 @@ proposed again without a reason. How a decision evolved is in git
   direct edit. **Trial length:** 5 working days from 2026-12-09, reviewed
   on Wed 2026-12-16 (the user's words: "Got it. Let's try it for 5
   working days and revisit"). Rejected for now: main sessions creating suggestions
-  themselves (agents still write), agents accepting suggestions on the
-  user's word. Revisit when the user finds it still too cumbersome, or
-  too loose.
+  themselves (agents still write). Revisit when the user finds it still
+  too cumbersome, or too loose.
+- **Suggestions are decided from chat** (the user's call, 2026-12-10:
+  "I don't like this having to leave my terminal and go into Notion to
+  accept changes", then "Option A"; this brings part of the 16 Dec trial
+  review forward). The hub lists the suggestions waiting, numbered, each
+  with its page link and diff; the user answers in one line ("accept 1,
+  3", "reject 2") or still clicks in Notion. An agent then resolves
+  (`notion-resolve-suggested-edit`) only suggestions one of the user's
+  agents made, never someone else's or the user's own, each with the
+  user's decision relayed word for word with the number and diff shown,
+  after checking with `notion-get-suggested-edit` that it's still pending
+  and its diff unchanged, and reads the page back afterwards; each is
+  logged with the user's words (`notion-editing` rules 2 and 10, the
+  global instructions' "Notion"). `notion-guard` refuses a resolve unless
+  Claude Code's own records (a subagent transcript's
+  `notion-create-suggested-edit` result with that exact URL) show an
+  agent made it, and asks when its page isn't known to be the user's.
+  The user's OK isn't something a hook can read: no allow rule is added,
+  so each resolve goes through Claude Code's permission check (auto
+  mode's classifier weighs the quoted decision), as with agentdb deletes.
+  Rejected: a PostToolUse record of the suggestions agents create (a
+  second hook and file, and it would miss suggestions made before it;
+  the transcripts already hold them), an agent resolving only what it
+  made in the same session (the first use is suggestions an earlier run
+  made). Limits: a transcript Claude Code has cleaned up
+  (`cleanupPeriodDays`) no longer counts, so an old suggestion goes back
+  to Notion; the transcripts are local files an agent could write, so the
+  check shows provenance, not proof against a rogue agent.
 - **An agent's malformed suggestion is rejected by the user in Notion**
   (the user's words, 2026-12-10: "Approved the recommendation", after a
   suggestion inside a numbered list merged the next item):
-  `notion-editing` rule 2 makes that the expected path, and rule 9 has
-  the agent read each suggestion's diff right after creating it and
-  report a malformed one with its link. Empty blocks a reject leaves
-  behind (no text, absent from the agent's fetch from before its own
-  suggestion) are a mechanical fix under rule 3, logged; an
-  `allow_deleting_content` prompt still goes to the user. Rejected: an
-  agent rejecting its own suggestions in the same session (`notion-guard`
-  would need to track who created each one, and a reject can still leave
-  empty blocks).
+  `notion-editing` rule 2 makes the user's reject the expected path (in
+  chat since the decision above, or in Notion), and rule 9 has the agent
+  read each suggestion's diff right after creating it and report a
+  malformed one with its link. Empty blocks a reject leaves behind (no
+  text, absent from the agent's fetch from before its own suggestion)
+  are a mechanical fix under rule 3, logged; an `allow_deleting_content`
+  prompt still goes to the user. An agent never rejects one on its own
+  judgement.
 - **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
   rules 1–12 in the `notion-editing` skill (1–9 until the 2026-12-09
@@ -784,13 +807,15 @@ proposed again without a reason. How a decision evolved is in git
   don't. Roots are declared only in private-cradle's
   `claude/notion.md`; without private-cradle no page counts as the user's.
   `obsidian-journal` passes `--disallowedTools` for
-  `notion-update-page` and `notion-create-suggested-edit` under both names
+  `notion-update-page`, `notion-create-suggested-edit` and (the user's
+  "Yes", 2026-12-10) `notion-resolve-suggested-edit` under both names
   (`scripts/check` asserts it).
 - **`notion-guard` is a backstop, not the guard** (the user's call,
   2026-12-03): a `PreToolUse` hook on every Notion tool under both names,
   registered in `modify_settings.json` on machines with private-cradle.
-  Besides refusing main-session writes and every
-  `notion-resolve-suggested-edit`, it sends an agent's
+  Besides refusing main-session writes and any
+  `notion-resolve-suggested-edit` of a suggestion no agent made (above),
+  it sends an agent's
   `notion-create-suggested-edit` to the user's prompt when its page isn't
   a declared root or a vault mirror's `source`, and an agent's
   `notion-update-page` call to the user's

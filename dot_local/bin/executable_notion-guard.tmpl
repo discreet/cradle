@@ -13,8 +13,20 @@
 # Suggested edits (the user's trial, 2026-12-09): an agent's
 # notion-create-suggested-edit runs without a permission prompt, since it
 # changes no accepted text, so it asks only when its page isn't known to be
-# the user's (as below). notion-resolve-suggested-edit is refused for
-# agents too: the user accepts or rejects suggestions in Notion.
+# the user's (as below).
+#
+# Resolving one (the user's call, 2026-12-10: "Option A", so they can
+# accept or reject from the terminal): an agent's
+# notion-resolve-suggested-edit is refused unless the suggestion was made
+# by one of the user's agents, which this checks in Claude Code's own
+# records: a notion-create-suggested-edit result with that exact URL in a
+# subagent transcript (CLAUDE_CONFIG_DIR/projects/*/*/subagents/). A
+# suggestion someone else made, or the user made in Notion, is never
+# resolved by Claude. A suggestion on a page not known to be the user's
+# asks. Otherwise the hook gives no answer: there's no allow rule for the
+# tool, so Claude Code's permission check (auto mode's classifier) decides,
+# with the user's decision quoted word for word in the agent's task; the
+# notion-editing skill's rule 2 says what that quote must name.
 #
 # notion-update-page runs without a permission prompt, so in an agent this
 # sends it to the user's permission prompt ("ask") when:
@@ -35,6 +47,7 @@
 # doesn't parse means asking, never allowing. The hook checks which page and
 # how, not what the edit says: the `notion-editing` skill's rules still
 # decide whether a change is the user's to make.
+import glob
 import json
 import os
 import re
@@ -45,6 +58,7 @@ VAULT = {{ .workVault | toJson }}
 PRIVATE = {{ splitList ";" .workVaultPrivate | toJson }}
 EDITS = {"update_content", "insert_content", "update_properties"}
 READS = {"fetch", "search", "view-version", "connector-search", "read-session-event", "wait-session"}
+DISCUSSION = re.compile(r"discussion://([0-9a-f-]{32,36})/([0-9a-f-]{32,36})/([0-9a-f-]{32,36})")
 READ_PREFIXES = ("get-", "list-", "query-", "search-", "download-", "calendar-list-")
 
 
@@ -145,6 +159,43 @@ def known_pages():
     return pages
 
 
+def made_by_agent(url):
+    """True when a subagent transcript shows notion-create-suggested-edit returning url."""
+    top = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    needle = url.encode()
+    for path in glob.glob(os.path.join(top, "projects", "*", "*", "subagents", "*.jsonl")):
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError:
+            continue
+        if needle not in data:
+            continue
+        made = set()
+        for line in data.splitlines():
+            if needle not in line and b"create-suggested-edit" not in line:
+                continue
+            try:
+                content = (json.loads(line).get("message") or {}).get("content")
+            except (ValueError, AttributeError):
+                continue
+            for block in content if isinstance(content, list) else []:
+                if not isinstance(block, dict):
+                    continue
+                if block.get("type") == "tool_use" and str(block.get("name", "")).endswith("notion-create-suggested-edit"):
+                    made.add(block.get("id"))
+                elif block.get("type") == "tool_result" and block.get("tool_use_id") in made:
+                    text = block.get("content")
+                    if isinstance(text, list):
+                        text = "".join(b.get("text", "") for b in text if isinstance(b, dict))
+                    try:
+                        if json.loads(text).get("suggested_edit_url") == url:
+                            return True
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+    return False
+
+
 try:
     call = json.load(sys.stdin)
     tool_input = call.get("tool_input") or {}
@@ -170,8 +221,16 @@ if not ("--agent" in sys.argv[1:] or call.get("agent_id") or call.get("agent_typ
          "Hand this to a Notion agent (the one for that area, or the generic notion agent); "
          "the notion-editing skill says which changes need the user's approval quoted word for word.")
 if short(tool) == "resolve-suggested-edit":
-    deny("the user accepts or rejects suggested edits in Notion; agents never resolve them. "
-         "Tell the user which page has suggestions waiting, with its link.")
+    url = str(tool_input.get("suggested_edit_url") or "").strip()
+    match = DISCUSSION.fullmatch(url)
+    if tool_input.get("action") not in ("accept", "reject") or not match:
+        deny("a resolve needs one suggestion's exact discussion:// URL and accept or reject.")
+    if not made_by_agent(url):
+        deny("only a suggestion one of the user's agents made can be resolved here; "
+             "someone else's, or one made in Notion, is the user's to accept or reject in Notion.")
+    if page_id(match.group(1)) not in known_pages():
+        ask([f"the suggestion's page {page_id(match.group(1))} isn't a declared root or a mirrored page of the user's"])
+    sys.exit(0)
 if short(tool) not in ("update-page", "create-suggested-edit"):
     sys.exit(0)
 

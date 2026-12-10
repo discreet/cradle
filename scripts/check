@@ -1041,7 +1041,7 @@ EOF
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return "$bad"
 }
-notion_guard() { # main sessions can't write to Notion; an agent's page edits and suggestions ask for unknown pages, page edits for risky ones; nobody resolves a suggestion
+notion_guard() { # main sessions can't write to Notion; an agent's page edits and suggestions ask for unknown pages, page edits for risky ones; agents resolve only agents' own suggestions
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $home3/.local/bin/notion-guard ]] || { echo "not installed with private-cradle"; return 1; }
@@ -1089,10 +1089,26 @@ ask|{"page_id": "11111111111111111111111111111111", "command": "update_propertie
 ask|{"page_id": "11111111111111111111111111111111", "command": "update_properties", "properties": {"title": "New"}}
 ask|{"page_id": "11111111111111111111111111111111", "command": "apply_template", "template_id": "x"}
 EOF
+  # Claude Code's records of suggestions agents made: s1 (the root page) and s2 (an unknown page) in a
+  # subagent's transcript; s3 only in a main session's transcript; s4 only mentioned in a subagent's text.
+  local s1=discussion://11111111-1111-1111-1111-111111111111/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb
+  local s2=discussion://77777777-7777-7777-7777-777777777777/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/cccccccc-cccc-cccc-cccc-cccccccccccc
+  local s3=discussion://11111111-1111-1111-1111-111111111111/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/dddddddd-dddd-dddd-dddd-dddddddddddd
+  local s4=discussion://11111111-1111-1111-1111-111111111111/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee
+  made() { # tool_use id, url: a create-suggested-edit call and its result, as a transcript records them
+    jq -nc --arg id "$1" '{message: {content: [{type: "tool_use", id: $id, name: "mcp__plugin_Notion_notion__notion-create-suggested-edit", input: {}}]}}'
+    jq -nc --arg id "$1" --arg u "$2" '{message: {content: [{type: "tool_result", tool_use_id: $id,
+      content: [{type: "text", text: ({suggested_edit_url: $u, status: "pending"} | tojson)}]}]}}'
+  }
+  mkdir -p "$n/config/projects/p/s/subagents"
+  { made t1 "$s1"; made t2 "$s2"
+    jq -nc --arg u "$s4" '{message: {content: [{type: "text", text: ("waiting: " + $u)}]}}'
+  } >"$n/config/projects/p/s/subagents/agent-a1.jsonl"
+  made t3 "$s3" >"$n/config/projects/p/s.jsonl"
   # Who: reads pass anywhere; writes are refused in a main session; an agent's other writes get no answer.
   decide() {
     local r
-    r=$(printf '%s' "$2" | HOME=$n/home "$hook" ${1:+"$1"} | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)
+    r=$(printf '%s' "$2" | HOME=$n/home CLAUDE_CONFIG_DIR=$n/config "$hook" ${1:+"$1"} | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)
     echo "${r:-none}"
   }
   while IFS='|' read -r want args json; do
@@ -1120,6 +1136,22 @@ ask||{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "a
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "discussion://x", "action": "accept"}}
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "discussion://x", "action": "accept"}}
 deny|--agent|{"tool_name": "mcp__claude_ai_Notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "discussion://x", "action": "reject"}}
+EOF
+  # Resolving: only a suggestion an agent made (Claude Code's records), on the user's page, accept or reject.
+  while IFS='|' read -r want args json; do
+    json=${json//S1/$s1}; json=${json//S2/$s2}; json=${json//S3/$s3}; json=${json//S4/$s4}
+    out=$(decide "$args" "$json")
+    [[ $out == "$want" ]] || { echo "resolve: want $want, got $out: $args $json"; bad=1; }
+  done <<'EOF'
+none||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1", "action": "accept"}}
+none|--agent|{"tool_name": "mcp__claude_ai_Notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "S1", "action": "reject"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "S1", "action": "accept"}}
+ask||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S2", "action": "accept"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S3", "action": "accept"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S4", "action": "reject"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1", "action": "delete"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1/x", "action": "accept"}}
+deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"action": "accept"}}
 EOF
   # Bad input, no lists, or a missing script: each asks.
   asks() { jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
@@ -1701,8 +1733,8 @@ evening_run() { # the journal (only when there's work to journal), then the back
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }
-  # The settings may allow editing a Notion page and suggesting an edit; the run denies both under both names.
-  grep -qF -- '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit' "$log" ||
+  # The settings may allow editing a Notion page and suggesting an edit; the run denies both, and resolving one, under both names.
+  grep -qF -- '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit' "$log" ||
     { echo "evening run doesn't deny Notion edits"; return 1; }
   ! grep -qE 'create_|update_|delete_|respond_|send_|submit_' "$log" ||
     { echo "evening run may write:"; cat "$log"; return 1; }
@@ -1813,7 +1845,7 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
   local t
   for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
     "Read(~/.config/claude/skills/**)" \
-    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit'; do
+    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit'; do
     grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
   done
   ! grep -qE 'journal skill|create_|update_|delete_|respond_|send_|submit_' "$log" ||
@@ -2239,21 +2271,35 @@ notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a
       "read its diff with \`notion-get-suggested-edit\` right after creating it" \
       "goes in your report with its link, as malformed" \
       "rejecting one in a list can leave empty blocks behind" \
-      "Your own malformed suggestion is no exception: report it (rule 9) and the user rejects it in Notion" \
+      "suggestion is reported (rule 9) and rejected when the user says so" \
+      "To add a new paragraph after a block, likewise \`replace\` that block's last plain sentence" \
+      "Never anchor \`old_text\` on bold text" "inserting before the plain label is refused as invalid Markdown" \
+      "Option A" "Resolve (\`notion-resolve-suggested-edit\`) only:" \
+      "a suggestion one of the user's agents made, never one someone else or the user made" \
+      "with the user's decision for that suggestion relayed word for word" \
+      "still pending, and its diff unchanged since it was shown" \
+      "The hub lists them for the user numbered, each with its page link and diff" \
       "empty blocks left by your own rejected suggestion:** only blocks with no text" \
       "only ones absent from your fetch from before the suggestion" "logged as mechanical" \
       "that prompt is the user's" "(except rule 3's empty blocks)"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: notion-editing lacks \"$want\""; bad=1; }
     done
+    # With private-cradle, the global instructions tell the hub how suggestions are decided.
+    [[ $h == "$home3" ]] || continue
+    t=$(sed -n '/^# Notion$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ' | tr -s ' ')
+    for want in "list the suggestions waiting, numbered, each with its page link and diff" \
+      '("accept 1, 3", "reject 2")' "resolves only suggestions Claude's agents made"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global Notion section lacks \"$want\""; bad=1; }
+    done
   done
   return "$bad"
 }
-check "Claude: notion-editing says how to suggest inside a list item and to read each suggestion's diff" notion_suggestion_rule
+check "Claude: notion-editing says how to suggest inside a list item, read each diff, and resolve only agents' own suggestions on the user's word" notion_suggestion_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
 check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
-check "Claude: no Notion writes in main sessions; an agent's page edits and suggestions ask for unknown pages, edits for risky ones; no resolving suggestions; fails closed" notion_guard
+check "Claude: no Notion writes in main sessions; an agent's page edits and suggestions ask for unknown pages, edits for risky ones; agents resolve only agents' own suggestions; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings
 check "Obsidian: global instructions name both vaults and private folders" obsidian_instructions

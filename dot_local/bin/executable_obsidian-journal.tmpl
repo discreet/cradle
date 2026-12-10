@@ -231,9 +231,10 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   tools+=("Read(~/.config/claude/skills/**)")
   # Never a Notion write (the `notion-editing` skill):
   # the settings may allow notion-update-page and notion-create-suggested-edit,
-  # and a deny wins over that.
+  # and a deny wins over that; resolving a suggestion is denied outright too.
   deny=(mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page
-    mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit)
+    mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit
+    mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit)
   why=""
   # A headless run can't ask, so a compound command (cd, a loop, a pipe into
   # sort) is refused even when each part only reads.

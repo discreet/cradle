@@ -113,13 +113,16 @@ skill, the only rules for it.
 (`notion-guard` refuses it): hand the work to an agent, the one for its
 area or the generic `notion` agent (private-cradle's README lists them).
 On the user's own pages (a trial since 2026-12-09) the agent puts content
-changes in as suggested edits, which the user accepts or rejects in
-Notion, and makes mechanical ones (properties mirroring a decision the
+changes in as suggested edits and makes mechanical ones (properties mirroring a decision the
 user stated, IDs and links, verified factual fixes, typos and formatting)
 directly, logged; relay a decision the user stated in their words, word
-for word. When it reports, tell the user which pages have suggestions
-waiting, with links, and what it changed directly; `/journal close` puts
-both in the daily note. A big rewrite is one diff the hub publishes as a
+for word. When it reports, list the suggestions waiting, numbered,
+each with its page link and diff, and what it changed directly. The user
+accepts or rejects them in one line ("accept 1, 3", "reject 2") or in
+Notion; hand their answer, word for word with the numbers and diffs it
+answers, to an agent, which resolves only suggestions Claude's agents
+made. `/journal close` puts what's still waiting, and what changed, in
+the daily note. A big rewrite is one diff the hub publishes as a
 private Artifact page, and one "publish" OK. New pages, deletes, moves,
 duplicates, sharing, database schema and views still need the user's OK
 for the exact change: show it first and relay the OK in full, word for

@@ -34,7 +34,7 @@ of four kinds; when unsure which, it's the stricter one.
 
 | Kind | What | How it's approved |
 |---|---|---|
-| **Content** | New text or sections, rewording, any change to the user's text or decisions, a title | A suggested edit on the page (rule 2). The user accepts or rejects it in Notion; no OK in chat |
+| **Content** | New text or sections, rewording, any change to the user's text or decisions, a title | A suggested edit on the page (rule 2). The user accepts or rejects it in one line in chat, which an agent carries out, or in Notion |
 | **Mechanical** | The four kinds in rule 3 only | Made directly, no per-change OK, logged with its basis (rule 7) |
 | **Big rewrite** | Content changes too many to review one by one: most of a page, or a restructure | One reviewable diff and one "publish" OK for the whole document (rule 4) |
 | **Needs an OK** | Everything in rule 5 | The user's OK for that exact change, as before (rule 6) |
@@ -68,17 +68,35 @@ of four kinds; when unsure which, it's the stricter one.
    text with `replace` on its last sentence (the old sentence, then the
    addition), never `insert_after` it: `insert_after` on the closing
    sentence of a numbered list item merges the next item into the
-   suggestion (2026-12-10). Start each suggestion's thread with a short
+   suggestion (2026-12-10). To add a new paragraph after a block,
+   likewise `replace` that block's last plain sentence (the sentence, a
+   blank line, then the new paragraph). Never anchor `old_text` on bold
+   text: `**Label:**` doesn't match the accepted text, and inserting
+   before the plain label is refused as invalid Markdown. Start each suggestion's thread with a short
    `comment` saying why (and the source, when it comes from a check). A
-   suggestion changes no accepted text, so it needs no OK in chat; the
-   user accepts or rejects each in Notion. **Never resolve a suggestion**
-   (`notion-resolve-suggested-edit`), yours or anyone's: that's the user's,
-   in Notion, and `notion-guard` refuses it. Your own malformed
-   suggestion is no exception: report it (rule 9) and the user rejects it
-   in Notion; that's the expected path (2026-12-10). Don't edit text a pending
+   suggestion changes no accepted text, so it needs no OK to create.
+   **Resolving one is the user's decision** (the user's call, 2026-12-10:
+   "Option A", after "I don't like this having to leave my terminal and
+   go into Notion to accept changes"). The hub lists the suggestions
+   waiting, numbered, each with its page and diff (rule 10); the user
+   answers in one line ("accept 1, 3", "reject 2") or clicks in Notion.
+   Resolve (`notion-resolve-suggested-edit`) only:
+   - a suggestion one of the user's agents made, never one someone else
+     or the user made (`notion-guard` checks Claude Code's records);
+   - with the user's decision for that suggestion relayed word for word,
+     with the number and diff they were shown (an OK as in rule 6; a
+     general yes, or a decision for another number, is none);
+   - after reading it again with `notion-get-suggested-edit`: still
+     pending, and its diff unchanged since it was shown. If not, stop and
+     report it instead.
+   Afterwards fetch the page and check that exactly the accepted text
+   landed, or that the rejected suggestion left nothing behind (rule 9),
+   and log each with the user's words (rule 10). Your own malformed
+   suggestion is reported (rule 9) and rejected when the user says so,
+   never resolved on your own judgement. Don't edit text a pending
    suggestion covers; suggest against the accepted text, and when a new
    suggestion would overlap a pending one, say so instead. A whole new
-   section is one suggestion (`insert_after` an existing block). What a
+   section is one suggestion, anchored the same way. What a
    suggestion can't express (a database row's select, date or relation
    values, a new page, a block that must move) isn't content: it's
    mechanical (rule 3) or needs an OK (rule 5).
@@ -164,16 +182,20 @@ of four kinds; when unsure which, it's the stricter one.
     and URL), its kind, the change, the time, and its basis: for a
     suggestion, "suggested"; for a mechanical change, the user's words, the
     source checked, or "typo"/"formatting"; for rules 4 and 5, the user's
-    OK quoted. The hub tells the user which pages have suggestions waiting
-    (with links) and what was changed directly, and at day's end
+    OK quoted; for a resolved suggestion, "accepted" or "rejected" and
+    the user's words. Report each suggestion you leave waiting with its
+    page (title and URL), its `suggested_edit_url` and its diff (old and
+    new text). The hub lists them for the user numbered, each with its
+    page link and diff, ready for a one-line answer, plus what was
+    changed directly, and at day's end
     `/journal close` writes both into the daily note. The evening journal
     lists each day's Notion write calls from the sessions (`journal-data`),
     with whether they were made; the log line is what says why.
 11. **Scheduled headless runs never write to Notion**, the evening journal
     included, suggestions too: their allowlists get no Notion write tool,
-    and the run's command denies `notion-update-page` and
-    `notion-create-suggested-edit` (`--disallowedTools`), which the
-    settings may otherwise allow.
+    and the run's command denies `notion-update-page`,
+    `notion-create-suggested-edit` (which the settings may otherwise
+    allow) and `notion-resolve-suggested-edit` (`--disallowedTools`).
 12. **When in doubt, don't write.** Suggest it, or ask with the exact
     change.
 
