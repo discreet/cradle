@@ -575,9 +575,11 @@ proposed again without a reason. How a decision evolved is in git
   writes only. What the connector can't do (workflow states, templates,
   team labels, triage and cycles, issue links, since the connector's
   relation reads are stale or incomplete and a link should be verified,
-  and edits to an existing milestone, 2026-12-10, since the guard can't
+  edits to an existing milestone, 2026-12-10, since the guard can't
   place a milestone by its own id without asking Linear: `linear-admin`
-  asks, and changes it only inside the named project of a listed team)
+  asks, and changes it only inside the named project of a listed team,
+  and an issue's milestone, set or cleared and read back, since the
+  connector can't clear one)
   goes through `linear-admin`, the only
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the

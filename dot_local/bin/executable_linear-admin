@@ -21,6 +21,7 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin relations list --issue KEY-n
   linear-admin [--dry-run] relations add --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n[,KEY-n...]
   linear-admin [--dry-run] relations remove --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n
+  linear-admin [--dry-run] issues milestone --issue KEY-n (--set MILESTONE-UUID | --clear)
   linear-admin milestones list --project P-KEY-n
   linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
                                              [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
@@ -29,7 +30,10 @@ Milestones: an existing milestone of a project led by a listed team (KEY in
 P-KEY-n), updated after Linear confirms the milestone is in that project
 and none of the project's teams is the blocked one. The connector's
 save_milestone can only create one (linear-guard can't place a milestone by
-its own id, since it never asks Linear).
+its own id, since it never asks Linear). `issues milestone` moves an issue
+of a listed team into a milestone of its own project, or out of its
+milestone (it stays in the project), and reads the issue back to confirm:
+the connector can't clear one (null is refused, "" changes nothing).
 
 Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
@@ -505,6 +509,63 @@ def milestones(a):
            {"id": a.id, "input": inp})
 
 
+ISSUE_MS = ("query($id: String!) { issue(id: $id) { id identifier updatedAt team { id key } "
+            "project { id } projectMilestone { id name } } }")
+
+
+def issue_milestone(a):
+    """Move an issue of a listed team into a milestone of its own project, or
+    out of its milestone, then read it back."""
+    if not a.issue:
+        raise Refuse("--issue is required")
+    if bool(a.set) == bool(a.clear):
+        raise Refuse("give --set <milestone UUID> or --clear")
+    allowed, blocked = teams()
+    ident = a.issue.strip().upper()
+    prefix = ident.rsplit("-", 1)[0]
+    if prefix in blocked:
+        raise Refuse("issue %s is in team %s, which is read-only for Claude" % (ident, prefix))
+    if prefix not in allowed:
+        raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
+    node = gql(ISSUE_MS, {"id": ident}).get("issue")
+    if not node:
+        raise Refuse("no issue %s" % ident)
+    owner = ((node.get("team") or {}).get("id") or "").lower()
+    if owner in blocked.values() or owner not in allowed.values():
+        raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
+    current = (node.get("projectMilestone") or {}).get("id")
+    if a.set:
+        proj = (node.get("project") or {}).get("id")
+        if not proj:
+            raise Refuse("issue %s isn't in a project, so it can't be in a milestone" % ident)
+        m = gql("query($id: String!) { projectMilestone(id: $id) { id name project { id } } }",
+                {"id": a.set}).get("projectMilestone") or {}
+        if not m:
+            raise Refuse("no milestone %s" % a.set)
+        if ((m.get("project") or {}).get("id") or "") != proj:
+            raise Refuse("milestone %s isn't in issue %s's project" % (a.set, ident))
+        if current == a.set:
+            say("Already: %s is in milestone %r (nothing to change)" % (ident, m.get("name")))
+            return
+        what, want = "move %s into milestone %r" % (ident, m.get("name")), a.set
+    else:
+        if not current:
+            say("Already: %s is in no milestone (nothing to change)" % ident)
+            return
+        what, want = ("take %s out of milestone %r (it stays in its project)"
+                      % (ident, (node.get("projectMilestone") or {}).get("name"))), None
+    change(a, what, "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }",
+           {"id": node["id"], "input": {"projectMilestoneId": want}})
+    if a.dry_run:
+        return
+    after = gql(ISSUE_MS, {"id": ident}).get("issue") or {}
+    got = (after.get("projectMilestone") or {}).get("id")
+    if got != want:
+        raise Refuse("Linear confirmed the change but %s's milestone is now %s, not %s"
+                     % (ident, got or "none", want or "none"))
+    say("Checked: %s's milestone is %s (updated %s)" % (ident, want or "none", after.get("updatedAt")))
+
+
 def main():
     p = argparse.ArgumentParser(prog="linear-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -512,7 +573,8 @@ def main():
     sub = p.add_subparsers(dest="area", required=True)
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
-               "relations": ("list", "add", "remove"), "milestones": ("list", "update")}
+               "relations": ("list", "add", "remove"), "milestones": ("list", "update"),
+               "issues": ("milestone",)}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -534,6 +596,10 @@ def main():
         if area == "labels":
             s.add_argument("--parent")
             s.add_argument("--group", action="store_true")
+        if area == "issues":
+            s.add_argument("--issue")
+            s.add_argument("--set")
+            s.add_argument("--clear", action="store_true")
         if area == "milestones":
             s.add_argument("--project")
             s.add_argument("--description-file")
@@ -547,6 +613,11 @@ def main():
     try:
         if a.area == "relations":
             relations(a)
+            return 0
+        if a.area == "issues":
+            if a.team:
+                raise Refuse("issues take --issue, not --team")
+            issue_milestone(a)
             return 0
         if a.area == "milestones":
             if a.team:

@@ -806,11 +806,17 @@ import http.server, json, sys
 log = open(sys.argv[2], "a")
 TEAMS = {"AAA": "11111111-1111-1111-1111-111111111111", "ZZZ": "zzzz", "OLD": "99999999-9999-9999-9999-999999999999"}
 REL = []  # [id, type, from identifier, to identifier]
+# Issues' projects and milestones: AAA-1 in P-AAA-1's m-1, AAA-2 in P-AAA-1 with none,
+# AAA-5 in no project; AAA-6 ignores updates (a change that doesn't stick).
+PROJ = {"AAA-1": "p-1", "AAA-2": "p-1", "AAA-6": "p-1", "OLD-1": "p-1"}
+MS = {"AAA-1": "m-1", "AAA-6": "m-1"}
 def node(ident):
     key = ident.rsplit("-", 1)[0]
     if key not in TEAMS:
         return None
-    return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key},
+    return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key}, "updatedAt": "now",
+            "project": {"id": PROJ[ident]} if ident in PROJ else None,
+            "projectMilestone": {"id": MS[ident], "name": "Restructure"} if ident in MS else None,
             "relations": {"nodes": [{"id": r[0], "type": r[1], "relatedIssue": {"id": "id-" + r[3], "identifier": r[3]}}
                                     for r in REL if r[2] == ident]},
             "inverseRelations": {"nodes": [{"id": r[0], "type": r[1], "issue": {"id": "id-" + r[2], "identifier": r[2]}}
@@ -829,6 +835,14 @@ class H(http.server.BaseHTTPRequestHandler):
             i = v["input"]
             REL.append(["r%d" % len(REL), i["type"], i["issueId"][3:], i["relatedIssueId"][3:]])
             data = {"issueRelationCreate": {"success": True}}
+        elif "issueUpdate" in q:
+            ident = v["id"][3:]
+            if ident != "AAA-6":
+                if v["input"]["projectMilestoneId"]:
+                    MS[ident] = v["input"]["projectMilestoneId"]
+                else:
+                    MS.pop(ident, None)
+            data = {"issueUpdate": {"success": True}}
         elif "issueRelationDelete" in q:
             REL[:] = [r for r in REL if r[0] != v["id"]]
             data = {"issueRelationDelete": {"success": True}}
@@ -989,6 +1003,32 @@ EOF
   out=$(la milestones update --project P-AAA-2 --id m-1 --name X 2>&1)
   [[ $out == *"isn't in project P-AAA-2"* && $(grep -c 'projectMilestoneUpdate' "$l/requests") == 1 ]] ||
     { echo "a mismatched milestone: $out"; bad=1; }
+  # An issue's milestone: out of it (staying in the project) or into one of
+  # its own project's, read back after; a dry run sends nothing; another
+  # project's milestone, another or the blocked team, or a change that
+  # didn't stick is refused.
+  out=$(la --dry-run issues milestone --issue AAA-1 --clear)
+  if [[ $out != "Would: take AAA-1 out of milestone 'Restructure' (it stays in its project)"*'"projectMilestoneId": null'* ]] ||
+    grep -q issueUpdate "$l/requests"; then
+    echo "issue milestone dry run: $out"; bad=1
+  fi
+  out=$(la issues milestone --issue AAA-1 --clear) && [[ $out == *"Checked: AAA-1's milestone is none"* ]] ||
+    { echo "issue milestone clear: $out"; bad=1; }
+  out=$(la issues milestone --issue AAA-1 --clear)
+  [[ $out == "Already: AAA-1 is in no milestone"* && $(grep -c issueUpdate "$l/requests") == 1 ]] || { echo "clear twice: $out"; bad=1; }
+  out=$(la issues milestone --issue AAA-2 --set m-1) && [[ $out == *"Checked: AAA-2's milestone is m-1"* ]] ||
+    { echo "issue milestone set: $out"; bad=1; }
+  for args in "issues milestone --issue AAA-2 --set m-2" "issues milestone --issue AAA-5 --set m-1" \
+    "issues milestone --issue AAA-2 --set m-9" "issues milestone --issue ZZZ-1 --clear" "issues milestone --issue OLD-1 --clear" \
+    "issues milestone --issue AAA-2" "issues milestone --issue AAA-2 --set m-1 --clear" "issues milestone --issue AAA-6 --clear" \
+    "issues milestone --team AAA --issue AAA-2 --clear"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  out=$(la issues milestone --issue AAA-6 --clear 2>&1)
+  [[ $out == *"milestone is now m-1, not none"* ]] || { echo "an update that didn't stick: $out"; bad=1; }
+  [[ $(grep -c issueUpdate "$l/requests") == 4 ]] || { echo "issueUpdate sent $(grep -c issueUpdate "$l/requests") times, want 4"; bad=1; }
   # A permission error is reported as one, once, with nothing retried.
   out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
   [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||
