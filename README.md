@@ -501,7 +501,7 @@ the `superlogical` MCP server.
 |---|---|
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
-| `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
+| `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research, 1-1) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
 | `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, each with its last sync and the commits since, ignoring escape-only changes (`\$` against `$`); `--stat` lists the edited notes with counts instead of diffs, and naming notes shows only them, so a headless run never needs `git log` or a search of saved output (`--list`: every mirror note's path, `synced` and `source`, which the headless sync matches Notion's changed pages against), from the vault's git history (a note moved unchanged, in a commit of its own, keeps its last sync; the `vault-notes` skill says to move mirror notes that way), so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network (Claude's API, and github.com over HTTPS and SSH for the backups) before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
@@ -747,6 +747,15 @@ or MCP server:
   the next apply overwrites them. If the vault hasn't been opened in
   Obsidian yet, it waits, and the first apply after opening it writes them.
   Obsidian picks up the settings when it next opens the vault.
+- **Team notes:** once hires land, `Team/` (not a private folder) holds a
+  hub, `Team/Team.md`, and per direct report a running 1:1 note from
+  `Templates/1-1.md` (`type: one-on-one`: working agreements and goals at
+  the top, then one dated heading per meeting with their topics, yours,
+  your Notes, follow-ups and growth) and a performance baseline compiled
+  from the hiring loop, plus `Team/Team Composition.md`, the team as
+  hired against the roles. A private agent (`team`) keeps them from the
+  first hire; nothing is created before. They stay in the vault and its
+  git backup: no contact details, nothing in Notion or elsewhere.
 - **Plugins** (the work vault's set is managed here): the core Slash
   commands plugin (type `/` in a note for any command), and three community
   plugins: Tasks (`obsidian-tasks-plugin`, task queries with due dates),

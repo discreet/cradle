@@ -1243,6 +1243,16 @@ obsidian_apply() { # merges into existing settings, writes the templates; nothin
   for t in "$repo"/obsidian/Templates/*.md; do
     cmp "$t" "$vault/Templates/${t##*/}" || return 1
   done
+  # The running 1:1 note for a direct report (the team agent's): its type
+  # and properties, the user's Notes section, and no contact details.
+  local o=$vault/Templates/1-1.md p
+  [[ $(sed -n 2p "$o") == "type: one-on-one" ]] || { echo "1-1 template: no type"; return 1; }
+  for p in person role level start candidate; do
+    sed -n '2,/^---$/p' "$o" | grep -q "^$p:" || { echo "1-1 template: no $p property"; return 1; }
+  done
+  if ! grep -q '^#### Notes$' "$o" || grep -qiE '^(email|phone|address|linkedin):' "$o"; then
+    echo "1-1 template: no Notes section, or a contact field"; return 1
+  fi
   [[ -d $vault/Daily ]] || { echo "no Daily folder"; return 1; }
   [[ -z $(czh home-personal execute-template <"$repo/run_onchange_after_35-obsidian.sh.tmpl" | tr -d '[:space:]') ]] ||
     { echo "the script isn't empty without a vault"; return 1; }

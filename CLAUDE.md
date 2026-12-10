@@ -138,6 +138,7 @@ and every tag.
 | Rules for changing the user's calendar | the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`), its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
+| Team notes (1:1s, baselines, the team matrix) | The 1:1 template in `obsidian/Templates/1-1.md` (its test in `scripts/check`'s Obsidian settings check); everything else, the `team` agent and skill and the layouts, in private-cradle (Decisions, "The team, as hires land") |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
 
 ## Decisions
@@ -834,8 +835,24 @@ proposed again without a reason. How a decision evolved is in git
   note), deferred with a Tasks start date (`🛫 YYYY-MM-DD`), tagged
   `#waiting` when it's someone else's move (the one non-topic tag);
   `Home.md`'s "Now" and "Waiting on others" Tasks queries list them.
-  cradle's templates (`Daily`, `Repo Review`, `Project`, `Research`) carry
-  these properties; Bases and hub notes are the vault's own.
+  cradle's templates (`Daily`, `Repo Review`, `Project`, `Research`, `1-1`)
+  carry these properties; Bases and hub notes are the vault's own.
+- **The team, as hires land** (the user's approval, 2026-12-10: "The list
+  is approved"; their answers: `Team/` is not a private folder, it's fine
+  in the vault's git backup, "One note per person to start", a "New
+  agent", candidate comparisons stay with recruiting ("agreed"), and
+  agentdb holds "lessons only"): a `Team/` folder at the vault root,
+  outside `Recruiting/`, created by private-cradle's `team` agent when the
+  first hire lands (an offer accepted, or Hired in Ashby): a hub
+  `Team/Team.md`, per person a running 1:1 note from `Templates/1-1.md`
+  (`type: one-on-one`; direct reports only; its Notes are the user's) and
+  a performance baseline (`type: performance`), and the matrix of the
+  team as hired, `Team/Team Composition.md` (`type: team-matrix`).
+  Recruiting hands each hire to `team` before archiving the candidate
+  note, never writes `Team/`, and its `compare` mode reads the matrix
+  read-only. Team data stays in the vault (no contact details, no
+  protected characteristics); agentdb gets lessons only, never personal
+  data. The details are private-cradle's.
 - **Repo deep dives** (the user's rules, 2026-11-30 and 2026-12-03, in the
   `vault-notes` skill, which the global instructions point to; for the
   main session or a repo agent, from any project): in `Engineering/Repos/<repo>/`, as
