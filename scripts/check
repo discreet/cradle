@@ -644,6 +644,14 @@ EOF
 2|tee f.sh <<EOF >/dev/null\nx: `terraform apply`\nEOF
 2|python3 - <<EOF\nprint("$(aws s3 rm s3://x --profile acct-b/Admin)")\nEOF
 2|cat > f.sh <<EOF\nit\qs $(aws s3 rm s3://x\nEOF
+0|s=\qmise x\q && git commit -q -F - <<\qEOF\q\nwhere TF=$(mise which terraform); $TF apply passed.\nEOF
+0|git tag -a v1 -m "notes on mise x and aws" && cat > notes.md <<\qEOF\q\naws s3 rm s3://x --profile acct-b/Admin\nEOF
+0|git commit -m "$(cat <<\qEOF\q\nfix: uses terraform apply\nEOF\n)"
+2|mise x -- bash <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
+2|echo "mise x" && bash <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
+2|"bash" <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
+2|X="$(bash <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF\n)"
+2|sh -c \qcat | sh\q <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
 EOF
   # terraform test passes only when every test file mocks every provider the module uses
   # (local-only ones aside), no .tf file has a provisioner, and a run block's module is local

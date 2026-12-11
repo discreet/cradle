@@ -283,8 +283,14 @@ proposed again without a reason. How a decision evolved is in git
   ...)` in its body passed): a data heredoc under an unquoted delimiter (`<<EOF`) has the
   commands the shell runs inside it checked, as in `gh-read-only`; one
   that doesn't close keeps the whole body checked. A quoted delimiter
-  (`<<'EOF'`) stays pure data. An AWS MCP server, if added, runs with the
-  read-only profile.
+  (`<<'EOF'`) stays pure data. **Quoted text on a heredoc's first line
+  doesn't make its body commands** (the user's "Fix the setup
+  friction", 2026-12-11, after `s='mise x' && git commit -F - <<'EOF'`
+  had its message checked as commands and refused): only the line's
+  words outside a quoted string with a space in it count as the program
+  that could run the body; a one-word quoted program (`"bash"`) and a
+  double-quoted `$(...)` still count. An AWS MCP server, if added, runs
+  with the read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
   become git's credential helper; the git identity rules stay in charge.

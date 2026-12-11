@@ -544,13 +544,31 @@ def substitutions(text):
     return found
 
 
+def program_text(cur):
+    """cur with quoted text that can't name a program dropped: a quoted string with a
+    space in it ('mise x', "notes on aws") is an argument, while a one-word one ("bash")
+    may be the program, and a double-quoted $(...) or backtick runs commands. So the
+    words of `s='mise x' && git commit -F - <<'EOF'` don't make its body commands."""
+    def single(m):
+        return " " if re.search(r"\s", m.group(0)) else m.group(0)[1:-1]
+
+    def double(m):
+        text = m.group(0)[1:-1]
+        if "$(" in text or "`" in text:
+            return " " + text + " "
+        return " " if re.search(r"\s", text) else text
+    cur = re.sub(r'"(?:\\.|[^"\\])*"', double, cur)
+    return re.sub(r"'[^']*'", single, cur)
+
+
 def strip_data_heredocs(line):
     """The line without the bodies of here-documents that feed only data.
 
     A body is text for its command (python3, cat, tee...), not commands, so
     its quotes and any AWS tool it mentions aren't checked. It stays when the
     line it starts on also names an AWS tool or a program that could run it
-    (bash, sh, xargs... or `cat <<EOF | bash`), or when its end isn't found.
+    (bash, sh, xargs... or `cat <<EOF | bash`), outside quoted text with a
+    space in it (program_text), or when its end isn't found.
     Under an unquoted delimiter its $(...) and backticks, which the shell runs,
     take its place on lines of their own; one that doesn't close keeps it all.
     """
@@ -589,7 +607,8 @@ def strip_data_heredocs(line):
             k += 1
         if not ops:
             continue
-        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
+        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", program_text(cur))
+                 if w}
         keep = bool(words & (GUARDED | RUNNERS))
         for dash, quote, delim in ops:
             j = i
