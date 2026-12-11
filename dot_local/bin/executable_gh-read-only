@@ -220,6 +220,23 @@ def substitutions(text):
     return found
 
 
+def program_text(cur):
+    """cur with quoted text that can't name a program dropped, as in aws-read-only: a
+    quoted string with a space in it ('uses gh', "bash notes") is an argument, a one-word
+    one ("bash") may be the program, and a double-quoted $(...) or backtick runs
+    commands. So `s='run bash' && cat > f <<'EOF'` still writes its body as data."""
+    def single(m):
+        return " " if re.search(r"\s", m.group(0)) else m.group(0)[1:-1]
+
+    def double(m):
+        text = m.group(0)[1:-1]
+        if "$(" in text or "`" in text:
+            return " " + text + " "
+        return " " if re.search(r"\s", text) else text
+    cur = re.sub(r'"(?:\\.|[^"\\])*"', double, cur)
+    return re.sub(r"'[^']*'", single, cur)
+
+
 def strip_data_heredocs(line):
     """The line without the bodies of here-documents that are only data (above).
 
@@ -257,7 +274,8 @@ def strip_data_heredocs(line):
             k += 1
         if not ops:
             continue
-        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", cur) if w}
+        words = {os.path.basename(w) for w in re.split(r"[\s;&|()<>`$\"']+", program_text(cur))
+                 if w}
         pythons = {w for w in words if PYTHONS.match(w)}
         runs = words & (RUNNERS | INTERPRETERS) - pythons
         written = bool(words & WRITERS) and not runs and not pythons

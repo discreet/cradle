@@ -289,8 +289,10 @@ proposed again without a reason. How a decision evolved is in git
   had its message checked as commands and refused): only the line's
   words outside a quoted string with a space in it count as the program
   that could run the body; a one-word quoted program (`"bash"`) and a
-  double-quoted `$(...)` still count. An AWS MCP server, if added, runs
-  with the read-only profile.
+  double-quoted `$(...)` still count. `gh-read-only` reads a heredoc's
+  first line the same way (the user's "Apply the two fixes",
+  2026-12-11). An AWS MCP server, if added, runs with the read-only
+  profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
   become git's credential helper; the git identity rules stay in charge.

@@ -409,6 +409,12 @@ EOF
 2|sub|python3 - <<\qEOF\q\nimport os\nos.system(\qgh pr merge 1\q)  # it\qs\nEOF
 2|sub|python3 - <<\qEOF\q\ngh = "it\qs a name"\nEOF
 2|sub|python3 - <<\qEOF\q\nthis isn\qt python: gh pr merge 1\nEOF
+0|sub|s=\qrun bash later\q && cat > notes.md <<\qEOF\q\ngh pr merge 1 is the user\qs\nEOF
+0|sub|echo "notes for sh users" > n.md; tee -a n.md <<\qEOF\q >/dev/null\ngh pr close 1, quoted\nEOF
+2|sub|echo "x y" && bash <<\qEOF\q\ngh pr merge 1\nEOF
+2|sub|"bash" <<\qEOF\q\ngh pr merge 1\nEOF
+2|sub|cat > f.md <<\qEOF\q | "sh"\ngh pr merge 1\nEOF
+2|sub|X="$(bash <<\qEOF\q\ngh pr merge 1\nEOF\n)"
 2|sub|python3 - <<EOF\nprint("$(gh pr merge 1)")\nEOF
 2|sub|node - <<\qEOF\q\nrequire(\qchild_process\q).execSync("gh pr merge 1")  // it\qs\nEOF
 EOF
