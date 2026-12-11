@@ -72,7 +72,7 @@ that need it. After each change, put anything worth keeping in one place:
 |---|---|
 | Decisions, rules, how to change things | This file and README.md: the only memory every machine gets, through git. Public, so nothing private |
 | Private values that differ per machine (hosts, orgs, paths) | A chezmoi question (`.chezmoi.toml.tmpl`), used through templates |
-| Anything about cradle that can't be public: private notes every machine needs (which hosts or orgs are in use, quirks of the user's accounts), work skills, agents and settings | private-cradle (`~/.config/private-cradle`, the `privateCradleRepo` repo), cloned and backed up by `vault-sync`; notes in its README |
+| Anything about cradle that can't be public: private notes every machine needs (which hosts or orgs are in use, quirks of the user's accounts), work skills, agents and settings | private-cradle (`~/.config/private-cradle`, the `privateCradleRepo` repo), cloned and backed up by `vault-sync`; notes in its README. Rule changes are staged in a worktree until the user's OK (Decisions, "private-cradle changes are staged") |
 | Lessons: what worked or failed and what to do next time | agentdb. Work here learns from both databases: before real work, `reflexion_retrieve` then `agentdb_get` (for the lesson's text) on `agentdb` (personal, this folder's) and `agentdb-work` (work sessions' lessons, connected here on machines with a work identity); `cradle-maintainer` has them as `agentdb-personal` and `agentdb-work`. Store in the personal one, and bring nothing private from a work lesson into the repo: restate it in generic words |
 | Facts about one machine only, or work in progress on it | Claude Code's own project memory, which stays on that machine |
 
@@ -875,6 +875,22 @@ proposed again without a reason. How a decision evolved is in git
   pointing into it. The evening run may read all of it, read only
   (`Read(~/.config/private-cradle/**)`, the user's call, 2026-11-27), but
   nothing read there ever goes into this repo, its commits or tags.
+- **private-cradle changes are staged** (the user's call, 2026-12-10,
+  after a change went live and was pushed before the user saw it): its
+  live checkout is linked into Claude's config and `vault-sync` commits
+  and pushes whatever is in it, so a rule edited there skips the summary
+  before apply. Rule changes (skills, agents, the journal steps, its
+  README, guard lists, settings, templates) are made in a git worktree on
+  a branch, `~/.config/private-cradle-changes/<slug>` on
+  `change/<slug>`, reported with their diff, and only after the user's OK
+  rebased onto `main`, fast-forwarded into the live checkout and pushed;
+  then the worktree and branch are removed (the `cradle-maintainer`
+  agent's "Hand-off around `chezmoi apply`"). `vault-sync` pushes only
+  the live checkout's `main`, so a staged branch stays on the machine.
+  Data skills keep there as they run (examples, baselines) is still
+  written in place. Rejected: stopping `vault-sync` from committing
+  private-cradle (it would leave those data writes and other machines'
+  changes unsynced).
 - **Full Disk Access for the evening jobs** (2026-11-23): the journal
   (evening and morning), `vault-sync` and `daily-archive` agents run as `/opt/homebrew/bin/bash
   <script>` (launchd's `#!/usr/bin/env bash` is Apple's), and that bash's

@@ -110,6 +110,26 @@ you. So work in two rounds:
 If the caller says to finish without an apply (for example, a machine where
 cradle is never applied), commit without the on-machine check and say so.
 
+**private-cradle changes wait for the same OK** (CLAUDE.md's Decisions,
+"private-cradle changes are staged"). Its live checkout is linked into
+Claude's config and backed up by `vault-sync`, so a rule edited there is
+live and pushed at once. Never edit a rule in `~/.config/private-cradle`
+itself:
+
+- **Prepare:** `git -C ~/.config/private-cradle worktree add
+  ~/.config/private-cradle-changes/<slug> -b change/<slug>`, edit and
+  commit there, run `scripts/check`, and report the diff with the
+  worktree's path. Don't run `vault-sync`; nothing is live yet.
+- **Finish,** on the user's OK relayed by the caller: in the worktree,
+  `git rebase main`; then `git -C ~/.config/private-cradle merge
+  --ff-only change/<slug>`, `git -C ~/.config/private-cradle push origin
+  main`, and `git worktree remove` and `git branch -d` for it. Report the
+  commit. Declined: remove the worktree and delete the branch with
+  `-D`, and say so.
+
+Data the skills write there as they run (the to-do examples, the finops
+baselines) isn't a rule change and isn't staged.
+
 ## Report format
 
 Lead with the outcome in one line, then:
@@ -184,7 +204,7 @@ when it's handed to you:
    nothing yet; the user decides each row.
 4. When messaged back with their choices: make the promotions (this repo
    through "Making a change", stopping before `chezmoi apply` as always;
-   private-cradle by editing it and running `vault-sync`), remove the agreed
+   private-cradle staged as "Hand-off around `chezmoi apply`" says), remove the agreed
    lessons with `agentdb_delete` and the agreed procedures with
    `skill_delete` (or `skill_update` for a merge) on their server, then run
    `~/.local/bin/agentdb-recall --reviewed` to restart the 60 days. If the
