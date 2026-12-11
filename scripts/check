@@ -2532,20 +2532,25 @@ notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a
       "The hub lists them for the user numbered, each with its page link and diff" \
       "empty blocks left by your own rejected suggestion:** only blocks with no text" \
       "only ones absent from your fetch from before the suggestion" "logged as mechanical" \
-      "that prompt is the user's" "(except rule 3's empty blocks)"; do
+      "that prompt is the user's" "(except rule 3's empty blocks)" \
+      "**Approved in chat: content the user approved word for word is made directly**" \
+      "a replacement for a rejected suggestion and a new edit alike" \
+      "Anything whose text the user hasn't seen word for word" "is still a suggestion" \
+      "\`[direct, approved in chat]\` and the user's OK quoted"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: notion-editing lacks \"$want\""; bad=1; }
     done
     # With private-cradle, the global instructions tell the hub how suggestions are decided.
     [[ $h == "$home3" ]] || continue
     t=$(sed -n '/^# Notion$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ' | tr -s ' ')
     for want in "list the suggestions waiting, numbered, each with its page link and diff" \
-      '("accept 1, 3", "reject 2")' "resolves only suggestions Claude's agents made"; do
+      '("accept 1, 3", "reject 2")' "resolves only suggestions Claude's agents made" \
+      "Content whose exact text the user approved in chat" "never as a second suggestion to accept"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global Notion section lacks \"$want\""; bad=1; }
     done
   done
   return "$bad"
 }
-check "Claude: notion-editing says how to suggest inside a list item, read each diff, and resolve only agents' own suggestions on the user's word" notion_suggestion_rule
+check "Claude: notion-editing says how to suggest inside a list item, read each diff, resolve only agents' own suggestions on the user's word, and write text approved in chat directly" notion_suggestion_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard

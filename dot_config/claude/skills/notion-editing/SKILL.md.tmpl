@@ -34,7 +34,7 @@ of four kinds; when unsure which, it's the stricter one.
 
 | Kind | What | How it's approved |
 |---|---|---|
-| **Content** | New text or sections, rewording, any change to the user's text or decisions, a title | A suggested edit on the page (rule 2). The user accepts or rejects it in one line in chat, which an agent carries out, or in Notion |
+| **Content** | New text or sections, rewording, any change to the user's text or decisions, a title | A suggested edit on the page (rule 2). The user accepts or rejects it in one line in chat, which an agent carries out, or in Notion. Text the user already approved word for word in chat is made directly instead (rule 2, "Approved in chat") |
 | **Mechanical** | The four kinds in rule 3 only | Made directly, no per-change OK, logged with its basis (rule 7) |
 | **Big rewrite** | Content changes too many to review one by one: most of a page, or a restructure | One reviewable diff and one "publish" OK for the whole document (rule 4) |
 | **Needs an OK** | Everything in rule 5 | The user's OK for that exact change, as before (rule 6) |
@@ -105,6 +105,23 @@ of four kinds; when unsure which, it's the stricter one.
    suggestion can't express (a database row's select, date or relation
    values, a new page, a block that must move) isn't content: it's
    mechanical (rule 3) or needs an OK (rule 5).
+   **Approved in chat: content the user approved word for word is made
+   directly** (the user's "Fix the setup friction", 2026-12-11, after an
+   approved replacement for a rejected suggestion had to go in as a new
+   suggestion and be accepted a second time). When the user was shown in
+   chat the exact change (the page, the old text and the new text, word
+   for word) and approved it there, an OK as in rule 6, write it with
+   `update_content`, the old and new text exactly as shown, instead of a
+   suggestion: a replacement for a rejected suggestion and a new edit
+   alike. A subagent needs that OK quoted verbatim by its caller with the
+   exact text it approved. Log it as `[direct, approved in chat]` with
+   the OK quoted (rule 10). Anything whose text the user hasn't seen
+   word for word (a summary, a "something like", wording changed after
+   the OK) is still a suggestion; a big rewrite is still rule 4, and
+   removing a block, child page or database, a title change and the
+   rest of rule 5 keep their own OK. If the page changed since the user
+   saw the old text (rule 8), or a pending suggestion covers it, stop
+   and report it instead.
 3. **Mechanical changes are made directly** with `update_content` or
    `update_properties`, no per-change OK, and only these:
    - **properties that mirror a decision the user stated** in this session
@@ -146,7 +163,8 @@ of four kinds; when unsure which, it's the stricter one.
    its views; a comment that isn't a suggestion's own thread. A page is
    deleted or trashed only when the user asked to delete that specific
    page.
-6. **What counts as the user's OK** (rules 4 and 5). A message the user
+6. **What counts as the user's OK** (rule 2's "Approved in chat", rules 4
+   and 5). A message the user
    typed in this session that names the page and the exact change, or
    their reply to a numbered list of exact changes they were shown (page,
    old and new text, or a new page's parent, title, properties and body),
@@ -186,8 +204,9 @@ of four kinds; when unsure which, it's the stricter one.
 10. **Log every write** in the session's report or reply: the page (title
     and URL), its kind, the change, the time, and its basis: for a
     suggestion, "suggested"; for a mechanical change, the user's words, the
-    source checked, or "typo"/"formatting"; for rules 4 and 5, the user's
-    OK quoted; for a resolved suggestion, "accepted" or "rejected" and
+    source checked, or "typo"/"formatting"; for content approved in chat,
+    `[direct, approved in chat]` and the user's OK quoted; for rules 4 and
+    5, the user's OK quoted; for a resolved suggestion, "accepted" or "rejected" and
     the user's words. Report each suggestion you leave waiting with its
     page (title and URL), its `suggested_edit_url` and its diff (old and
     new text). The hub lists them for the user numbered, each with its

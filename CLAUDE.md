@@ -883,6 +883,20 @@ proposed again without a reason. How a decision evolved is in git
   (`cleanupPeriodDays`) no longer counts, so an old suggestion goes back
   to Notion; the transcripts are local files an agent could write, so the
   check shows provenance, not proof against a rogue agent.
+- **Content approved word for word in chat is made directly** (the
+  user's "Fix the setup friction", 2026-12-11, after the user approved
+  the exact replacement for a rejected suggestion in chat, the agent had
+  to put it in as a new suggestion, and the user accepted the same text
+  a second time): when the user was shown a content change's exact text
+  (page, old and new text, word for word) in chat and approved it there,
+  with the OK relayed word for word with that text, the agent writes it
+  directly with `update_content` and logs it as `[direct, approved in
+  chat]` with the OK quoted (`notion-editing` rule 2, "Approved in
+  chat"). It covers a replacement for a rejected suggestion and a new
+  edit. Anything whose text the user hasn't seen word for word is still
+  a suggestion; a big rewrite keeps its one diff and one "publish"; the
+  "exact OK" kinds are unchanged. No hook change: `notion-guard` already
+  lets an agent's `update_content` under the root through.
 - **An agent's malformed suggestion is rejected by the user in Notion**
   (the user's words, 2026-12-10: "Approved the recommendation", after a
   suggestion inside a numbered list merged the next item):
