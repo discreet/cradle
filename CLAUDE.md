@@ -699,7 +699,12 @@ proposed again without a reason. How a decision evolved is in git
   `journal.md`); voice, "They should be enthusiastic and positive. They
   should sound genuine and highlight the company." Drafts use only facts
   the post or request gives; job posts only a job description's public
-  sections. The skill and its sources are private-cradle's. Rejected:
+  sections. Job posts are also "less buzzwordy" (the user's ask,
+  2026-12-11: plain wording, no stock phrases) and never say how many
+  people are being hired: a role's number of open postings isn't its
+  headcount (the user's words, 2026-12-11: "Drop the two, there are two
+  open roles, but the headcount isn't two"). The skill and its sources
+  are private-cradle's. Rejected:
   Claude posting or reacting through a browser or an API, a separate
   agent (the hub drafts; no new tools needed). The user's answers on
   review (2026-12-10: "1. Yes 2. Leave them out 3. Add it"): the timing
