@@ -268,7 +268,14 @@ proposed again without a reason. How a decision evolved is in git
   ... -- gh` the same way (the user's "Do it", 2026-12-11): checked as
   if run directly, writes to listed owners' repos and the token still
   refused. A mise config's `[env]` setting a profile is out of the
-  guard's reach, as with mise's shims. Rejected: resolving which
+  guard's reach, as with mise's shims. **In a worktree, a repo's pinned
+  tool is reached with `mise x -- <tool>`, not shims** (the user's "Go
+  with your recommendation for keeping it", 2026-12-11): Claude's Bash
+  keeps the PATH its session started with, so plain `terraform` there
+  is the global version. Rejected: mise's shims first on Claude's PATH,
+  since every plain `aws` or `terraform` would then take the `[env]` of
+  the folder it runs in, so a repo's mise config could set AWS
+  variables the guard doesn't see. Rejected: resolving which
   terraform mise would run (the version doesn't change what reaches AWS;
   the subcommand and profile do). **An unquoted heredoc's `$(...)` and
   backticks are checked** (the user's "Yes to the AWS guard",
