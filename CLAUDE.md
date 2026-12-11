@@ -82,15 +82,35 @@ be missing on the next machine. When one turns up there, move it here.
 
 ## Commits and releases
 
-- **Commits follow [Conventional Commits](https://www.conventionalcommits.org):**
-  `type(scope): what changed`, imperative, at most 72 characters, a blank
-  line before any body. Types: `feat` (adds or changes what the setup does),
-  `fix`, `perf`, `refactor`, `docs`, `style`, `test`, `build`, `ci`, `chore`,
-  `revert`. The scope is the area: `tmux`, `nvim`, `git`, `ssh`, `bash`,
-  `mise`, `brew`, `claude`, `macos`, `bootstrap`, `check`... A breaking change
-  gets `!` after the type and a `BREAKING CHANGE:` footer saying what to do.
-  `.githooks/commit-msg` rejects anything else; never bypass it with
-  `--no-verify`.
+- **Conventional Commits, with a 50-character summary line in the
+  imperative and the body wrapped at 72** (the user's rules, 2026-12-10,
+  word for word: "Always follow proper commit standards.",
+  "Conventional commit standards should cover everything, including the
+  subject line length", "Subject lines capped at 50 characters, Body
+  lines wrapped at 72 characters. That's from conventional commit" and
+  "Include the imperative mood as well"), in this repo, private-cradle
+  and every other repo.
+  [Conventional Commits](https://www.conventionalcommits.org) sets the
+  format: `type(scope): summary`, a blank line, the body, then footers
+  (the attribution line the session gives is a footer). The two limits
+  are the usual Git convention, not part of that spec: the summary line,
+  `type(scope): ` included, is at most 50 characters, and every body and
+  footer line is at most 72 (a line with no spaces, such as a long URL,
+  may run over). The summary's description is in the imperative mood
+  ("add", "fix", "remove", not "added" or "adds"). Count the summary
+  line before committing (`printf %s '<summary>' | wc -c`). Types:
+  `feat` (adds or changes what the setup does), `fix`, `perf`,
+  `refactor`, `docs`, `style`, `test`, `build`, `ci`, `chore`, `revert`.
+  The scope is the area: `tmux`, `nvim`, `git`, `ssh`, `bash`, `mise`,
+  `brew`, `claude`, `macos`, `bootstrap`, `check`... A breaking change
+  gets `!` after the type and a `BREAKING CHANGE:` footer saying what to
+  do. `.githooks/commit-msg` enforces the format, both limits, and the
+  imperative for a list of common verbs (their -s, -ed and -ing forms;
+  other verbs are kept by hand). `scripts/check` tests the hook and runs
+  it over every commit after `738e570`, the last one made under the old
+  72-character summary limit (signed history isn't rewritten). Never
+  bypass it with `--no-verify`. private-cradle has no hook: the same rule
+  by hand, except `vault-sync`'s own "Vault backup" commits.
 - **Every commit and tag is signed** (SSH, `commit.gpgsign`/`tag.gpgsign`);
   never turn signing off.
 - **Releases are annotated, signed SemVer tags only:** `vMAJOR.MINOR.PATCH`,

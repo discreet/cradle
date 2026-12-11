@@ -13,10 +13,26 @@ backup commits such as `vault-sync`'s.
 
 ## Names and messages
 
-Follow the repo's contributing guide when it has one (`CONTRIBUTING.md` at
-its root, under `.github/` or `docs/`, or one its README or CLAUDE.md points
-to). Without one, use [Conventional Commits](https://www.conventionalcommits.org):
-branch `<type>/<short-kebab-description>`, message `<type>(<scope>): <subject>`.
+Every commit follows **Conventional Commits, with a 50-character summary
+line in the imperative and the body wrapped at 72** (the user's rules,
+2026-12-10, word for word: "Always follow proper commit standards.",
+"Conventional commit standards should cover everything, including the
+subject line length", "Subject lines capped at 50 characters, Body lines
+wrapped at 72 characters. That's from conventional commit" and "Include
+the imperative mood as well"; cradle's CLAUDE.md, "Commits and releases", has the
+details).
+[Conventional Commits](https://www.conventionalcommits.org) sets the
+format: `<type>(<scope>): <summary>`, a blank line, the body, then
+footers (the sign-off and attribution lines below are footers). The
+limits are the usual Git convention, not part of that spec: the summary
+line, `<type>(<scope>): ` included, is at most 50 characters, and every
+body and footer line at most 72 (a line with no spaces, such as a long
+URL, may run over). The summary's description is in the imperative mood
+("add", "fix", "remove", not "added" or "adds"). Where the repo's
+contributing guide (`CONTRIBUTING.md` at its root, under `.github/` or `docs/`, or one its README or CLAUDE.md
+points to) or its own commit lint is stricter, follow that. Branches are
+`<type>/<short-kebab-description>`.
+
 Check the repo's history for its scopes and for which type a kind of change
 gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
 `chore`).

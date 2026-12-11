@@ -1957,13 +1957,38 @@ hooks_enabled() {
   [[ $(git -C "$repo" config core.hooksPath) == .githooks ]] ||
     { echo "the commit-msg hook is off; run: git config core.hooksPath .githooks"; return 1; }
 }
-commit_messages() { # every commit passes the commit-msg hook
+# Commits up to this one were made under the old 72-character limit and
+# aren't rechecked (signed history isn't rewritten); the 50/72 rule starts
+# after it (2026-12-10).
+rule_50_72_after=738e570
+commit_messages() { # every commit since the 50/72 rule passes the commit-msg hook
   local sha out bad=0
   while read -r sha; do
     git -C "$repo" log -1 --format=%B "$sha" >"$tmp/msg"
     out=$("$repo/.githooks/commit-msg" "$tmp/msg" 2>&1) || { echo "${sha:0:7} $out"; bad=1; }
-  done < <(git -C "$repo" rev-list HEAD)
+  done < <(git -C "$repo" rev-list "$rule_50_72_after..HEAD")
   return "$bad"
+}
+commit_msg_hook() { # the hook takes a good message and refuses each kind of bad one
+  local hook=$repo/.githooks/commit-msg m=$tmp/hook-msg long url
+  long=$(printf 'word %.0s' {1..15}) url=https://example.com/$(printf 'a%.0s' {1..80})
+  try() { printf '%b\n' "$2" >"$m"; if "$hook" "$m" >/dev/null 2>&1; then [[ $1 == ok ]]; else [[ $1 == no ]]; fi ||
+    { echo "expected $1: $2"; return 1; }; }
+  try ok "feat(claude): add a check\n\nWhy it was needed.\n\nCo-Authored-By: A <a@example.com>" &&
+    try ok "fix!: drop a flag\n\nBREAKING CHANGE: use the new one" &&
+    try ok "docs: link the spec\n\n$url" &&
+    try ok "Merge branch 'x'" &&
+    try ok "feat(claude): $(printf 'a%.0s' {1..36})" &&
+    try no "feat(claude): $(printf 'a%.0s' {1..37})" &&
+    try no "Added a check" &&
+    try no "feat: added a check" &&
+    try no "fix(nvim): Fixes the keymap" &&
+    try no "docs: updating the readme" &&
+    try no "chore: dropped a tool" &&
+    try no "fix: made it work" &&
+    try ok "fix: process the queue" &&
+    try no "fix: a thing\nno blank line" &&
+    try no "fix: a thing\n\n$long"
 }
 signed_commits() { # looks for the signature itself; verifying needs allowed_signers
   local sha bad=0
@@ -2218,8 +2243,9 @@ else
 fi
 
 check "commit-msg hook is enabled" hooks_enabled
+check "commit-msg hook takes Conventional Commits (50/72, imperative) and refuses the rest" commit_msg_hook
 if git -C "$repo" rev-parse -q --verify HEAD >/dev/null; then
-  check "commit messages follow Conventional Commits" commit_messages
+  check "commit messages since the 50/72 rule follow it" commit_messages
   check "commits are signed" signed_commits
 else
   skip "commit history (no commits yet)"

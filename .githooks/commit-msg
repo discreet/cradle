@@ -1,13 +1,35 @@
 #!/usr/bin/env bash
-# Rejects commit messages that don't follow Conventional Commits
-# (https://www.conventionalcommits.org): `type(scope)!: subject`, a subject of
-# at most 72 characters, and a blank line before any body. Enabled per clone
-# by `git config core.hooksPath .githooks` (bootstrap.sh does it).
+# Rejects commit messages that break the rule every repo follows (CLAUDE.md,
+# "Commits and releases"): Conventional Commits, with a 50-character summary
+# line and the body wrapped at 72. Checked here: `type(scope)!: summary` with
+# one of the types below, the summary line at most 50 characters (type and
+# scope included), a blank line before any body, and every body and footer
+# line at most 72 characters, except a line with no spaces (a long URL).
+# The summary's description is in the imperative mood: its first word may
+# not be a past, third-person or -ing form (or an irregular one) of a
+# common verb in `verbs` below; other verbs are left to the
+# writer.
+# Enabled per clone by `git config core.hooksPath .githooks` (bootstrap.sh
+# does it).
 set -euo pipefail
 
 msg=$(grep -v '^#' "$1")
 subject=$(head -n1 <<<"$msg")
 types='feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert'
+verbs='add allow bump change clean create delete disable document drop
+  enable fix implement improve introduce merge move refactor remove rename
+  replace restore revert start stop support update upgrade use'
+irregular='made makes kept keeps wrote writes sets ran runs'
+
+not_imperative() { # not_imperative <word>: a non-imperative form of a listed verb
+  local w v
+  w=$(tr '[:upper:]' '[:lower:]' <<<"$1")
+  for v in $irregular; do [[ $w == "$v" ]] && return 0; done
+  for v in $verbs; do
+    case $w in "${v}s" | "${v}es" | "${v}ed" | "${v}d" | "${v}ped" | "${v}ping" | "${v}ing" | "${v%e}ing") return 0 ;; esac
+  done
+  return 1
+}
 
 # git's own messages for merges, reverts and autosquash pass through.
 [[ $subject =~ ^(Merge |Revert \"|fixup! |squash! |amend! ) ]] && exit 0
@@ -15,10 +37,14 @@ types='feat|fix|perf|refactor|docs|style|test|build|ci|chore|revert'
 problem=""
 if ! [[ $subject =~ ^($types)(\([a-z0-9._/-]+\))?!?:\ [^[:space:]] ]]; then
   problem="the subject must look like 'type(scope): what changed', with type one of: ${types//|/, }"
-elif ((${#subject} > 72)); then
-  problem="the subject is ${#subject} characters; keep it to 72"
+elif not_imperative "$(sed -E 's/^[^:]*: *([^[:space:]]+).*/\1/' <<<"$subject")"; then
+  problem="write the summary in the imperative mood ('add', not 'added' or 'adds')"
+elif ((${#subject} > 50)); then
+  problem="the summary line is ${#subject} characters; keep it to 50"
 elif [[ $(sed -n 2p <<<"$msg") =~ [^[:space:]] ]]; then
-  problem="leave a blank line between the subject and the body"
+  problem="leave a blank line between the summary line and the body"
+elif long=$(tail -n +3 <<<"$msg" | awk 'length > 72 && / / { print NR + 2; exit }') && [[ -n $long ]]; then
+  problem="line $long is over 72 characters; wrap the body at 72"
 fi
 
 if [[ -n $problem ]]; then

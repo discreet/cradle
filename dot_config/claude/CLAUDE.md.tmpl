@@ -137,6 +137,16 @@ Before creating a branch, committing, pushing or opening a pull request in
 any repo except cradle, use the `contribute` skill: the user's rules for
 names, sign-off and one preview before committing.
 
+Every commit, in every repo, follows Conventional Commits, with a
+50-character summary line in the imperative mood ("add", not "added")
+and the body wrapped at 72 (the user's rules, word for word: "Always
+follow proper commit standards.", "Conventional commit standards should
+cover everything, including the subject line length", "Subject lines
+capped at 50 characters, Body lines wrapped at 72 characters. That's
+from conventional commit" and "Include the imperative mood as well").
+cradle's CLAUDE.md ("Commits and releases") and the `contribute` skill
+give the details.
+
 # Tests
 
 Tests are part of every code change, in every session and agent, in any

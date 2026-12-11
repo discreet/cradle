@@ -83,6 +83,11 @@ from memory or from what is installed: the machine may not have had
   touched by name, and run `scripts/check && git commit && git push` as
   one chain. If `git status` shows changes you didn't make, another
   session may be working here: stop and report them.
+- **Conventional Commits, with a 50-character summary line in the
+  imperative ("add", not "added") and the body wrapped at 72** (the
+  user's rules; CLAUDE.md's "Commits and releases"), in cradle and in
+  private-cradle's staged commits alike. Count the summary line,
+  `type(scope): ` included, before committing.
 - **Test safely** as CLAUDE.md's "Testing safely" says: a throwaway home,
   `env -u TMUX` with its own `-L` and `TMUX_TMPDIR`, never `launchctl
   bootstrap`, `defaults write` or `hidutil --set` on the real machine.
