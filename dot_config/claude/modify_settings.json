@@ -154,11 +154,13 @@
   With private-cradle, where editing a Notion page runs without a prompt
   (above): every Notion call, under the plugin's name or the connector's,
   goes through notion-guard. It refuses writes in main sessions (agents
-  make them), sends an agent's notion-update-page to the user's prompt
-  when the page isn't known to be theirs or the edit rewrites, deletes,
-  renames or changes the icon, does the same for a suggested edit on a page
-  it can't place, and refuses resolving a suggestion in every session. If
-  the script is missing or fails, every call asks.
+  make them), allows an agent's writes on pages its own fetches show under
+  the user's root (no allow rules here for those tools), sends an agent's
+  notion-update-page to the user's prompt when the page isn't known to be
+  theirs or the edit rewrites, deletes, renames or changes the icon, does
+  the same for a suggested edit on a page it can't place, and resolves only
+  suggestions agents made. If the script is missing or fails, every call
+  asks.
 */ -}}
 {{- if .privateCradleRepo -}}
 {{-   $notion := printf `h=%s; in=$(cat); if [ -x "$h" ]; then out=$(printf '%%s' "$in" | "$h") && { printf '%%s' "$out"; exit 0; }; fi; printf '%%s' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"notion-guard is missing or failed, so this Notion call needs your OK; chezmoi apply restores it"}}'` (joinPath .chezmoi.homeDir ".local/bin/notion-guard") -}}

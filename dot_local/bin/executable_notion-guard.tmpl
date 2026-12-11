@@ -47,6 +47,29 @@
 # doesn't parse means asking, never allowing. The hook checks which page and
 # how, not what the edit says: the `notion-editing` skill's rules still
 # decide whether a change is the user's to make.
+#
+# Under the user's root (the user's call, 2026-12-10: their OK in chat,
+# relayed word for word, is the one approval; a second prompt for it goes):
+# a page counts as the user's also when the agent's own transcript shows
+# it under a declared root: a chain of notion-fetch results, from the root
+# down, each listing the next as a child (`<page url=…>`, `<database
+# url=…>` and its `data-source-url`, a database's `<data-source url=…>` and
+# `<view url=…>`), or a page or database the agent created under one
+# (notion-create-pages, notion-create-database). Notion's own
+# `<ancestor-path>` is often empty, so the agent walks down from the root
+# anyway (private-cradle's notion.md). Only the agent's transcript counts
+# (CLAUDE_CONFIG_DIR's projects/…/<session>/subagents/agent-<id>.jsonl, or
+# the session's own for --agent), only tool results, and only edges from
+# objects already reached. For an agent, these calls are then allowed
+# without a prompt when every page they name is the user's:
+# notion-create-pages, notion-create-comment, notion-duplicate-page,
+# notion-create-database, notion-create-view, notion-update-view, and
+# notion-update-data-source unless it trashes the data source or drops a
+# column; a resolve the rules above let through; and the edits and
+# suggestions above. notion-move-pages and notion-delete-pages, and an
+# update-page that rewrites, may delete, or changes the title or icon,
+# still ask or get no answer as before. A page not shown to be the user's
+# gets the answer it got before this rule.
 import glob
 import json
 import os
@@ -136,6 +159,20 @@ def sources(top, skips):
     return found
 
 
+def declared_roots():
+    roots = set()
+    try:
+        with open(LISTS, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return roots
+    for line in lines:
+        kind, _, value = line.split("#", 1)[0].strip().partition(" ")
+        if kind == "root" and page_id(value):
+            roots.add(page_id(value))
+    return roots
+
+
 def known_pages():
     roots, mirrors, skips = set(), [], []
     try:
@@ -157,6 +194,110 @@ def known_pages():
         for top in mirrors:
             pages |= sources(top, skips)
     return pages
+
+
+CHILD_TAG = re.compile(r'<(page|database|data-source|view)\s([^>]*)>')
+TAG_URL = re.compile(r'\b(url|data-source-url)="([^"]+)"')
+
+
+def result_text(block):
+    text = block.get("content")
+    if isinstance(text, list):
+        text = "".join(b.get("text", "") for b in text if isinstance(b, dict))
+    return text if isinstance(text, str) else ""
+
+
+def own_transcript(call):
+    """The calling agent's own transcript, or None."""
+    path = str(call.get("transcript_path") or "")
+    if not path.endswith(".jsonl"):
+        return None
+    agent = str(call.get("agent_id") or "")
+    if agent:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", agent):
+            return None
+        path = os.path.join(path[:-len(".jsonl")], "subagents", "agent-" + agent + ".jsonl")
+    return path if os.path.isfile(path) else None
+
+
+def ids_in(value):
+    """Every page or collection ID in a string."""
+    value = value.lower()
+    found = [u.replace("-", "") for u in UUID.findall(value)]
+    return found + HEX.findall(UUID.sub("", value))
+
+
+def edges(path):
+    """(parent, child) pairs the agent's own Notion tool results show."""
+    calls, pairs = {}, set()
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+    except (OSError, UnicodeDecodeError):
+        return pairs
+    for line in lines:
+        try:
+            content = (json.loads(line).get("message") or {}).get("content")
+        except (ValueError, AttributeError):
+            continue
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "tool_use":
+                calls[block.get("id")] = (short(block.get("name", "")), block.get("input") or {})
+            elif block.get("type") == "tool_result" and block.get("tool_use_id") in calls and not block.get("is_error"):
+                name, given = calls[block.get("tool_use_id")]
+                text = result_text(block)
+                if name == "fetch":
+                    try:
+                        data = json.loads(text)
+                        top, body = page_id(data.get("url")), str(data.get("text") or "")
+                    except (ValueError, TypeError, AttributeError):
+                        continue
+                    body = re.sub(r"<ancestor-path>.*?</ancestor-path>", "", body, flags=re.S)
+                    for _, attrs in CHILD_TAG.findall(body):
+                        for _, url in TAG_URL.findall(attrs):
+                            child = page_id(url)
+                            if top and child and child != top:
+                                pairs.add((top, child))
+                elif name in ("create-pages", "create-database") and isinstance(given, dict):
+                    parent = given.get("parent") if isinstance(given.get("parent"), dict) else {}
+                    top = page_id(parent.get("page_id") or parent.get("data_source_id") or parent.get("database_id"))
+                    for child in ids_in(text):
+                        if top and child != top:
+                            pairs.add((top, child))
+    return pairs
+
+
+def under_root(targets, call):
+    """True when every target is a known page or shown under a root in the agent's transcript."""
+    targets = [page_id(x) for x in targets]
+    if not targets or None in targets:
+        return False
+    known = known_pages()
+    if all(x in known for x in targets):
+        return True
+    path = own_transcript(call)
+    if not path:
+        return False
+    reach, pairs = set(declared_roots()), edges(path)
+    grew = True
+    while grew:
+        grew = False
+        for parent, child in pairs:
+            if parent in reach and child not in reach:
+                reach.add(child)
+                grew = True
+    return all(x in known or x in reach for x in targets)
+
+
+def allow(reason):
+    print(json.dumps({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "allow",
+        "permissionDecisionReason": "notion-guard: " + reason,
+    }}))
+    sys.exit(0)
 
 
 def made_by_agent(url):
@@ -228,17 +369,42 @@ if short(tool) == "resolve-suggested-edit":
     if not made_by_agent(url):
         deny("only a suggestion one of the user's agents made can be resolved here; "
              "someone else's, or one made in Notion, is the user's to accept or reject in Notion.")
-    if page_id(match.group(1)) not in known_pages():
+    if not under_root([match.group(1)], call):
         ask([f"the suggestion's page {page_id(match.group(1))} isn't a declared root or a mirrored page of the user's"])
+    allow("a suggestion the user's agent made, on the user's page")
+
+name = short(tool)
+if name in ("create-pages", "create-database"):
+    parent = tool_input.get("parent") if isinstance(tool_input.get("parent"), dict) else {}
+    if under_root([parent.get("page_id") or parent.get("data_source_id") or parent.get("database_id")], call):
+        allow("its parent is under the user's root")
     sys.exit(0)
-if short(tool) not in ("update-page", "create-suggested-edit"):
+if name in ("create-comment", "duplicate-page"):
+    if under_root([tool_input.get("page_id")], call):
+        allow("its page is under the user's root")
+    sys.exit(0)
+if name == "create-view":
+    container = tool_input.get("database_id") or tool_input.get("parent_page_id")
+    if container and under_root([container, tool_input.get("data_source_id")], call):
+        allow("its database and data source are under the user's root")
+    sys.exit(0)
+if name == "update-view":
+    if under_root([tool_input.get("view_id")], call):
+        allow("its view is under the user's root")
+    sys.exit(0)
+if name == "update-data-source":
+    risky = tool_input.get("in_trash") is True or re.search(r"\bDROP\s+COLUMN\b", str(tool_input.get("statements") or ""), re.I)
+    if not risky and under_root([tool_input.get("data_source_id")], call):
+        allow("its data source is under the user's root")
+    sys.exit(0)
+if name not in ("update-page", "create-suggested-edit"):
     sys.exit(0)
 
 reasons = []
 pid = page_id(tool_input.get("page_id"))
 if not pid:
     reasons.append("no page ID to check")
-elif pid not in known_pages():
+elif not under_root([pid], call):
     reasons.append(f"page {pid} isn't a declared root or a mirrored page of the user's")
 if short(tool) == "create-suggested-edit":
     if reasons:

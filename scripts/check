@@ -1097,7 +1097,7 @@ EOF
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return "$bad"
 }
-notion_guard() { # main sessions can't write to Notion; an agent's page edits and suggestions ask for unknown pages, page edits for risky ones; agents resolve only agents' own suggestions
+notion_guard() { # main sessions can't write to Notion; an agent's writes under the user's root (its own fetches show the chain) pass without a prompt; page edits and suggestions ask for unknown pages, page edits for risky ones; agents resolve only agents' own suggestions
   local n=$tmp/notion-guard hook=$tmp/notion-guard/notion-guard guard bad=0 want json out
   [[ ! -e $home/.local/bin/notion-guard ]] || { echo "installed without private-cradle"; bad=1; }
   [[ -x $home3/.local/bin/notion-guard ]] || { echo "not installed with private-cradle"; return 1; }
@@ -1199,8 +1199,8 @@ EOF
     out=$(decide "$args" "$json")
     [[ $out == "$want" ]] || { echo "resolve: want $want, got $out: $args $json"; bad=1; }
   done <<'EOF'
-none||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1", "action": "accept"}}
-none|--agent|{"tool_name": "mcp__claude_ai_Notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "S1", "action": "reject"}}
+allow||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1", "action": "accept"}}
+allow|--agent|{"tool_name": "mcp__claude_ai_Notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "S1", "action": "reject"}}
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "tool_input": {"suggested_edit_url": "S1", "action": "accept"}}
 ask||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S2", "action": "accept"}}
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S3", "action": "accept"}}
@@ -1208,6 +1208,64 @@ deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", 
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1", "action": "delete"}}
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"suggested_edit_url": "S1/x", "action": "accept"}}
 deny||{"tool_name": "mcp__plugin_Notion_notion__notion-resolve-suggested-edit", "agent_id": "a1", "tool_input": {"action": "accept"}}
+EOF
+  # Under the root: the agent's own fetches walk root 1111 -> page 8888 -> page 9999 (and database dddd with
+  # data source eeee and view ffff); a fetch of unreached page 7777 lists 6666, which doesn't count; an
+  # errored fetch doesn't count; page aaa…bbbb is one the agent created under 9999. Another agent (a3)
+  # fetched nothing; a main session is refused as always.
+  local P=https://app.notion.com/p/ T=$n/config/projects/p/u made_id
+  id() { printf "%032d" 0 | tr 0 "$1"; }
+  fetched() { # tool_use id, page id, body, [error]
+    jq -nc --arg id "$1" '{message: {content: [{type: "tool_use", id: $id, name: "mcp__plugin_Notion_notion__notion-fetch", input: {}}]}}'
+    jq -nc --arg id "$1" --arg u "$P$2" --arg b "$3" --argjson e "${4:-false}" '{message: {content: [{type: "tool_result",
+      tool_use_id: $id, is_error: $e, content: [{type: "text", text: ({url: $u, text: ("<ancestor-path></ancestor-path><content>" + $b + "</content>")} | tojson)}]}]}}'
+  }
+  made_id=$(id a | sed 's/aaaa$/bbbb/')
+  mkdir -p "$T/subagents"
+  { fetched f1 "$(id 1)" "<page url=\"$P$(id 8)\">Ways</page>"
+    fetched f2 "$(id 8)" "<page url=\"$P$(id 9)\">Guide</page><database url=\"$P$(id d)\" data-source-url=\"collection://$(id e)\" inline=\"true\">"
+    fetched f3 "$(id d)" "<data-source url=\"collection://$(id e)\"><view url=\"view://$(id f)\">"
+    fetched f4 "$(id 7)" "<page url=\"$P$(id 6)\">Not mine</page>"
+    fetched f5 "$(id 9)" "<page url=\"$P$(id 5)\">Errored</page>" true
+    jq -nc --arg p "$(id 9)" '{message: {content: [{type: "tool_use", id: "c1", name: "mcp__plugin_Notion_notion__notion-create-pages", input: {parent: {page_id: $p}, pages: []}}]}}'
+    jq -nc --arg u "$P$made_id" '{message: {content: [{type: "tool_result", tool_use_id: "c1", content: [{type: "text", text: ({pages: [{url: $u}]} | tojson)}]}]}}'
+  } >"$T/subagents/agent-a2.jsonl"
+  : >"$T.jsonl"
+  while IFS='|' read -r want who json; do
+    json=${json//ID8/$(id 8)}; json=${json//ID9/$(id 9)}; json=${json//ID6/$(id 6)}; json=${json//ID5/$(id 5)}
+    json=${json//IDD/$(id d)}; json=${json//IDE/$(id e)}; json=${json//IDF/$(id f)}; json=${json//IDM/$made_id}
+    case $who in
+      main) json="{\"transcript_path\": \"$T.jsonl\", ${json#\{}" ;;
+      *) json="{\"agent_id\": \"$who\", \"transcript_path\": \"$T.jsonl\", ${json#\{}" ;;
+    esac
+    out=$(decide "" "$json")
+    [[ $out == "$want" ]] || { echo "under root: want $want, got $out: $who $json"; bad=1; }
+  done <<'EOF'
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID9", "command": "update_content"}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-suggested-edit", "tool_input": {"page_id": "ID8", "old_text": "a", "new_text": "b"}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "IDM", "command": "insert_content"}}
+ask|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID9", "command": "replace_content"}}
+ask|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID6", "command": "update_content"}}
+ask|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID5", "command": "update_content"}}
+ask|a3|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID9", "command": "update_content"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"parent": {"page_id": "ID9"}, "pages": [{}]}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"parent": {"data_source_id": "IDE"}, "pages": [{}]}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"parent": {"page_id": "ID6"}, "pages": [{}]}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"pages": [{}]}}
+none|a3|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"parent": {"page_id": "ID9"}, "pages": [{}]}}
+deny|main|{"tool_name": "mcp__plugin_Notion_notion__notion-create-pages", "tool_input": {"parent": {"page_id": "ID9"}, "pages": [{}]}}
+deny|main|{"tool_name": "mcp__plugin_Notion_notion__notion-update-page", "tool_input": {"page_id": "ID9", "command": "update_content"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-comment", "tool_input": {"page_id": "ID9", "markdown": "x"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-duplicate-page", "tool_input": {"page_id": "ID8"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-database", "tool_input": {"parent": {"page_id": "ID8"}, "title": "x"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-view", "tool_input": {"database_id": "IDD", "data_source_id": "collection://IDE", "name": "x", "type": "table"}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-create-view", "tool_input": {"database_id": "IDD", "data_source_id": "ID6", "name": "x", "type": "table"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-view", "tool_input": {"view_id": "view://IDF", "name": "x"}}
+allow|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-data-source", "tool_input": {"data_source_id": "IDE", "statements": "ADD COLUMN \"X\" DATE"}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-data-source", "tool_input": {"data_source_id": "IDE", "statements": "DROP COLUMN \"X\""}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-update-data-source", "tool_input": {"data_source_id": "IDE", "in_trash": true}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-move-pages", "tool_input": {"page_or_database_ids": ["ID9"], "new_parent": {"page_id": "ID8"}}}
+none|a2|{"tool_name": "mcp__plugin_Notion_notion__notion-delete-pages", "tool_input": {"page_ids": ["ID9"]}}
 EOF
   # Bad input, no lists, or a missing script: each asks.
   asks() { jq -e '.hookSpecificOutput.permissionDecision == "ask"' >/dev/null 2>&1; }
@@ -1672,7 +1730,7 @@ vault_sync() { # clone, first backup, rebase onto another machine, conflicts, em
   rm -rf "$pvault" && mkdir -p "$pvault"
   { run && [[ $(cat "$pvault/note.md") == two ]]; } || { echo "empty folder not filled"; return 1; }
 }
-mirror_edits() { # mirror notes edited since their last sync, even once committed; a sync's own write isn't an edit
+mirror_edits() { # mirror notes edited since their last sync, even once committed; a sync's own write isn't an edit (a same-day pass under a date-only synced included)
   local m=$tmp/mirror out
   run() { GIT_CONFIG_GLOBAL=$tmp/mirror.gitconfig GIT_CONFIG_NOSYSTEM=1 "$@"; }
   printf '[user]\n  name = Me\n  email = me@example.com\n[commit]\n  gpgsign = false\n' >"$tmp/mirror.gitconfig"
@@ -1743,6 +1801,27 @@ mirror_edits() { # mirror notes edited since their last sync, even once committe
   echo "user line" >>"$m/P/d.md" && run git -C "$m" add -A && run git -C "$m" commit -q -m backup3
   out=$(run "$home/.local/bin/mirror-edits" "$m" "P/d.md") || return 1
   [[ $out == *"+user line"* && $out == *"last synced 2026-"* ]] || { echo "edit after the second pass lost:"; echo "$out"; return 1; }
+  # A date-only synced (from before passes wrote the time) and a second pass
+  # the same day that left it as it was: the old base made that pass look
+  # like the user's edit. The base is now the note's last commit by the end
+  # of that day, so the pass isn't counted; an edit on a later day is.
+  dated() { GIT_COMMITTER_DATE="$1" GIT_AUTHOR_DATE="$1" run git -C "$m" commit -q -m "$2"; }
+  printf -- '---\nsynced: 2026-01-07\n---\nfirst pass\n' >"$m/P/e.md"
+  run git -C "$m" add -A && dated '2026-01-07T10:00:00' pass1-e
+  printf -- '---\nsynced: 2026-01-07\n---\nsecond pass\n' >"$m/P/e.md"
+  run git -C "$m" add -A && dated '2026-01-07T16:00:00' pass2-e
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/e.md") || return 1
+  [[ -z $out ]] || { echo "a same-day pass under a date-only synced counted as an edit:"; echo "$out"; return 1; }
+  echo "user line" >>"$m/P/e.md" && run git -C "$m" add -A && dated '2026-01-08T09:00:00' backup-e
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/e.md") || return 1
+  [[ $out == *"+user line"* && $out != *"+second pass"* ]] || { echo "a later day's edit under a date-only synced:"; echo "$out"; return 1; }
+  # A date-only synced written on one day but first committed the next: the
+  # end of that day comes before the sync's commit, so the base stays put.
+  printf -- '---\nsynced: 2026-01-09\n---\nfrom notion\n' >"$m/P/f.md"
+  run git -C "$m" add -A && dated '2026-01-10T08:00:00' sync-f
+  echo "user line" >>"$m/P/f.md" && run git -C "$m" add -A && dated '2026-01-10T09:00:00' backup-f
+  out=$(run "$home/.local/bin/mirror-edits" "$m" "P/f.md") || return 1
+  [[ $out == *"+user line"* ]] || { echo "an edit after a late-committed date-only sync lost:"; echo "$out"; return 1; }
   ! run "$home/.local/bin/mirror-edits" "$tmp/no-such-vault" 2>/dev/null || { echo "a missing vault didn't fail"; return 1; }
   rm -rf "$m"
 }
@@ -2383,7 +2462,7 @@ check "Claude: agents' gh refuses writes to listed owners, no session prints the
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
 check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
-check "Claude: no Notion writes in main sessions; an agent's page edits and suggestions ask for unknown pages, edits for risky ones; agents resolve only agents' own suggestions; fails closed" notion_guard
+check "Claude: no Notion writes in main sessions; an agent's writes under the user's root pass, page edits and suggestions ask for unknown pages, edits for risky ones; agents resolve only agents' own suggestions; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings
 check "Obsidian: global instructions name both vaults and private folders" obsidian_instructions

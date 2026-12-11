@@ -757,8 +757,10 @@ proposed again without a reason. How a decision evolved is in git
   change, and 2026-12-09 for suggestions, below): `modify_settings.json`
   allows `mcp__plugin_Notion_notion__notion-update-page` and
   `mcp__plugin_Notion_notion__notion-create-suggested-edit`, only those
-  tools, on machines with private-cradle. Creating, moving and deleting
-  still prompt; don't widen it further.
+  tools, on machines with private-cradle. Don't add allow rules for other
+  Notion tools: under the user's root `notion-guard` lets an agent's
+  writes through itself (2026-12-10, below), and moving and deleting
+  still prompt.
 - **Main sessions only read Notion; agents write it** (the user's rule,
   2026-12-04): every write goes to an agent, the one for its area or
   private-cradle's generic `notion` agent, with the exact change and the
@@ -818,9 +820,9 @@ proposed again without a reason. How a decision evolved is in git
   Claude Code's own records (a subagent transcript's
   `notion-create-suggested-edit` result with that exact URL) show an
   agent made it, and asks when its page isn't known to be the user's.
-  The user's OK isn't something a hook can read: no allow rule is added,
-  so each resolve goes through Claude Code's permission check (auto
-  mode's classifier weighs the quoted decision), as with agentdb deletes.
+  The user's OK isn't something a hook can read, so the hook checks where
+  instead: since 2026-12-10 a resolve on a page under the user's root is
+  allowed without a prompt (below); elsewhere it asks.
   Rejected: a PostToolUse record of the suggestions agents create (a
   second hook and file, and it would miss suggestions made before it;
   the transcripts already hold them), an agent resolving only what it
@@ -874,11 +876,39 @@ proposed again without a reason. How a decision evolved is in git
   A missing list, bad input or missing script asks. Lists in
   private-cradle's `claude/notion-guard` (`root`, `mirror`, and `skip`:
   folders whose notes' `source` isn't the user's page, such as archived
-  job descriptions); private vault folders are never read. Limits: no ancestry check (a mirrored page
-  moved out still passes), and a row's title property under another name
-  isn't seen. The journal lists every Notion write call (`journal-data`'s
-  `# Notion writes`: sessions and subagents, work only, made or not made
-  and why), in private-cradle's Notion section.
+  job descriptions); private vault folders are never read. Limits: a
+  mirrored page moved out still passes, and a row's title property under
+  another name isn't seen. The journal lists every Notion write call
+  (`journal-data`'s `# Notion writes`: sessions and subagents, work only,
+  made or not made and why), in private-cradle's Notion section.
+- **Under the user's root, the chat OK is the one approval** (the user's
+  call, 2026-12-10, after asking "Why am I always prompted to approve
+  changes to notion after I already approve the changes", then "Hand the
+  notion change to the setup agent"). The second prompt came from
+  `notion-guard` asking for every page that wasn't a declared root or a
+  mirror note's `source` (pages such as the onboarding plan or a guide
+  under a team page had neither), and from Notion tools with no allow
+  rule (creating pages, comments, views, schema). Now a page also counts
+  as the user's when the agent's own transcript shows it under a declared
+  root: a chain of its `notion-fetch` results from the root down, each
+  listing the next as a child (`<page>`, `<database>`, `<data-source>`,
+  `<view>`), or a page it created under one. Notion's `<ancestor-path>`
+  is often empty, so agents walk down from the root (private-cradle's
+  `notion.md`). Under the root the hook allows, for agents only, page
+  edits and suggestions (as before), creating pages and databases,
+  comments, duplicates, views, data-source changes that don't trash it
+  or drop a column, and resolving an agent's suggestion. Still a prompt:
+  moves, deletes, `replace_content`, `allow_deleting_content`, title and
+  icon changes, and anything not shown under the root. Main sessions are
+  still refused. The written rules are unchanged: content changes are
+  suggestions, and new pages, deletes and the other "exact OK" kinds need
+  the user's words quoted. Rejected: allow rules for every Notion tool
+  in the settings (they'd also cover pages outside the root), a `mirror`
+  line per tree (it misses pages nobody mirrors), Notion's own
+  `<ancestor-path>` (often empty). Limits: only the agent's own transcript
+  counts, a page moved out of the tree in the same run still passes, and
+  transcripts are local files an agent could write; the written rules
+  and the journal's list of Notion writes are the check on that.
 
 ### private-cradle and machine jobs
 
@@ -1045,9 +1075,18 @@ proposed again without a reason. How a decision evolved is in git
   for the recruiting folder's reorganization). `synced` is a date and time
   (`YYYY-MM-DDTHH:MM`, the `vault-notes` skill; the least-magic fix the user asked for,
   2026-12-07), so every mirror pass changes it and a second pass on the
-  same day isn't taken for the user's edit. Rejected: marking sync commits
-  in `vault-sync` (a commit also carries other notes' edits) and comparing
-  against the Notion side (needs Notion in the script).
+  same day isn't taken for the user's edit. A date-only `synced` (48
+  notes from before then) didn't change on a second pass, which still
+  looked like an edit (setup friction, 2026-12-10, the user's "Yes fix the
+  friction"): for one, `mirror-edits` moves the base on to the note's
+  last commit by the end of that day, and the syncs compare a listed note
+  with its fetched page before calling it a conflict (a match means an
+  earlier pass wrote it; private-cradle's journal steps and `projects`
+  skill). The cost: a user's edit made on the same day as a pre-2026-12-07
+  sync isn't listed. Rejected: marking sync commits in `vault-sync` (a
+  commit also carries other notes' edits), comparing against the Notion
+  side inside the script (needs Notion in the script), and rewriting the
+  old notes' `synced` (a vault write that would hide edits it can't see).
 - **The journal** (`journal` skill, a LaunchAgent at 18:00) writes the day's
   work sessions and commits into `## Terminal` (personal ones left out), and
   Meetings (Calendar plus attached notes) and Slack (`mcp__claude_ai_Slack__*`

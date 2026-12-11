@@ -12,8 +12,12 @@
 # syncs compare with the backslashes removed). Not counted at all: a note
 # whose `synced:` changed since the last commit or that isn't committed yet
 # (a sync wrote it since). Each pass writes the time in `synced:` (the
-# vault-notes skill), so its writes start a new base; an older date-only
-# value made a second pass on the same day look like an edit. A
+# vault-notes skill), so its writes start a new base. A date-only value
+# (from before passes wrote the time) didn't change on a second pass that
+# day, so for one the base moves on to the note's last commit made by the
+# end of that day: a same-day pass isn't counted as an edit (the
+# user's edits on that day aren't either; a sync compares a listed note
+# with its Notion page before calling it a conflict). A
 # note moved to another folder as it was (an exact rename) keeps its last
 # sync and the edits since. With --stat, the header and history lines and
 # "+added -removed" instead of the diff: run it first, then the diff of the
@@ -73,6 +77,12 @@ git ls-files -z -- "${@:-*.md}" | while IFS= read -r -d '' f; do
     prev=$(git log -1 --format=%H -G'^synced:' "$base^" -- "$from" 2>/dev/null) && [[ -n $prev ]]; do
     base=$prev old=$from
   done
+  day=$(sed -nE 's/^synced:[[:space:]]*"?([0-9]{4}-[0-9]{2}-[0-9]{2})"?[[:space:]]*$/\1/p' <<<"$now")
+  if [[ -n $day && $old == "$f" ]] &&
+    last=$(git log -1 --format=%H --until="$day 23:59:59" -- "$f") && [[ -n $last ]] &&
+    git merge-base --is-ancestor "$base" "$last"; then
+    base=$last
+  fi
   if ! out=$(diff -u --label "$f (last synced)" --label "$f" \
     <(git show "$base:$old" | plain) <(plain <"$f")); then
     since=$(git log -3 --format='%cs %s' "$base.." -- "$f" | paste -sd ';' - | sed 's/;/; /g')
