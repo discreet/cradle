@@ -48,10 +48,16 @@
 #   assumego: never (they hand a shell credentials).
 # - anywhere in the line: setting AWS key, token, config-file or role
 #   variables, mentioning ~/.aws/credentials, or writing ~/.aws/config.
-# These tools behind another program (sudo, xargs, mise exec, a variable)
-# are refused, since their arguments can't be checked; `env`, `bash -c
-# '...'` and `find ... -exec` are followed. find runs nothing else, so a
-# path or pattern naming terraform (find terraform -name '*.tf') is fine.
+# These tools behind another program (sudo, xargs, uvx) are refused, since
+# their arguments can't be checked; `env`, `bash -c '...'`, `find ... -exec`
+# and `mise exec|x [tool@version...] -- <command>` (with -C/--cd) are
+# followed, the command checked as if run directly. A variable holding one
+# of them (TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF
+# plan) is checked as that tool when its value was set on the line; on a
+# line naming an AWS tool, a program in a variable the guard can't see
+# (TF=$(mise which terraform); $TF plan) is refused. find runs nothing
+# else, so a path or pattern naming terraform (find terraform -name
+# '*.tf') is fine.
 # Static IaC scanners and linters (SCANNERS: checkov, trivy...) read files
 # and run nothing, so through a runner (uvx checkov, mise exec -- tflint)
 # their own arguments (--framework terraform, a terraform/ folder) aren't
@@ -68,8 +74,8 @@
 #
 # It guards against using a write role by mistake or habit, not against
 # hiding the tools on purpose, and it reads the command, not the program:
-# a profile named inside a script, an SDK call or a kubeconfig's exec
-# entry is out of its reach.
+# a profile named inside a script, an SDK call, a kubeconfig's exec
+# entry or a mise config's [env] is out of its reach.
 import configparser
 import itertools
 import json
@@ -662,8 +668,6 @@ def check_command(cmd, env, depth):
     while i < len(cmd) and (cmd[i] in KEYWORDS or ASSIGNMENT.match(cmd[i])):
         if ASSIGNMENT.match(cmd[i]):
             name, value = cmd[i].split("=", 1)
-            if os.path.basename(value) in GUARDED:
-                raise Deny("an AWS tool assigned to a variable can't be checked; run it directly")
             local[name] = value if expand(value, env) is None else expand(value, env)
             check_line(value, env, depth + 1)
         i += 1
@@ -674,6 +678,13 @@ def check_command(cmd, env, depth):
     for t in rest:
         if "$(" in t or "`" in t:
             check_line(t.replace("$(", " ; ( "), env, depth + 1)
+    if VAR.search(word):  # a program held in a variable: $TF plan
+        value = path_word(word, local)
+        if value is None:  # only reached on a line that names an AWS tool
+            raise Deny("%s runs a program the guard can't see ($(...), a loop variable, "
+                       "unset) on a line that names an AWS tool. Set it to the path "
+                       "literally (TF=/path/to/terraform) or run the tool directly" % word)
+        word = value
     name = os.path.basename(word)
     if name == "export":
         for a in rest:
@@ -726,6 +737,18 @@ def check_command(cmd, env, depth):
     elif name in ("assume", "assumego"):
         raise Deny("assume hands a shell credentials; Claude sessions name a read-only "
                    "profile instead (aws --profile <profile>, AWS_PROFILE=<profile>)")
+    elif name == "mise" and "--" in rest and next(
+            (a for a in rest if not a.startswith("-")), "") in ("exec", "x"):
+        # mise exec|x [tool@version...] -- <command>: the command is checked as if run
+        # directly, in the folder -C/--cd names (where terraform test finds its module).
+        before, run = rest[:rest.index("--")], rest[rest.index("--") + 1:]
+        for t in before:
+            if " " in t or "\n" in t or "\t" in t:  # mise x -c '<command>'
+                check_line(t, local, depth + 1)
+        folder = flag_value(before, "-C") or flag_value(before, "--cd")
+        if folder is not None:
+            check_command(["cd", folder], local, depth + 1)
+        check_command(run, local, depth + 1)
     elif name in RUNNERS and not (name in SUBCOMMAND_RUNNERS and next(
             (a for a in rest if not a.startswith("-")), "") not in SUBCOMMAND_RUNNERS[name]):
         scanner = runner_program(rest)  # a scanner's own arguments are data

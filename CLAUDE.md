@@ -138,7 +138,7 @@ and every tag.
 | To add or change | Put it in |
 |---|---|
 | A command-line tool, language server or formatter | `dot_config/mise/config.toml`. Prefer the registry name (`mise registry <name>`), then `github:`/`npm:`/`go:` backends. Use `latest` unless the user wants a pin. Add its bash completion to `run_onchange_after_25-completions.sh.tmpl` if it has one |
-| A tool, or a version, that only one repo needs | Not here: that repo's own `mise.toml` when it keeps one, otherwise a personal `mise.local.toml` at its root, which `dot_config/git/ignore` keeps out of every repo (run `mise trust` there once). Note in it which CI or config file each pin matches |
+| A tool, or a version, that only one repo needs | Not here: that repo's own `mise.toml` when it keeps one, otherwise a personal `mise.local.toml` at its root, which `dot_config/git/ignore` keeps out of every repo (run `mise trust` there once). Note in it which CI or config file each pin matches. A git worktree kept outside the repo (`<code>/<repo>-<topic>/<worktree>`) doesn't see that file, since mise looks only in the folder and its parents: link it into the worktrees' parent folder once (`ln -s ../<repo>/mise.local.toml <code>/<repo>-<topic>/` and `mise trust` that link), which every worktree there then finds |
 | A GUI app | a `cask` in `Brewfile.tmpl` (a template: a terminal's app goes under its `.terminal` branch) |
 | A Homebrew formula | Nowhere, if mise can install it. Only `bash`, `bash-completion@2` and `mise` are formulae |
 | Shell settings, aliases, env | a file in `dot_config/bash/rc.d/` (loaded in name order) |
@@ -253,8 +253,21 @@ proposed again without a reason. How a decision evolved is in git
   any `terraform`, `tofu` or `aws` elsewhere on the line, after `;`,
   `&&`, `|` or in `$(...)`, and a line that doesn't parse, are checked as
   before. Not on the list: infracost and terraform-compliance (they run
-  terraform). **An unquoted heredoc's `$(...)` and backticks are
-  checked** (the user's "Yes to the AWS guard", 2026-12-10, after a
+  terraform). **`mise x -- terraform` and a tool in a variable are
+  checked, not refused** (the user's "Fix the setup frictions", 2026-12-11, after a
+  repo agent's `mise x -- terraform version` and `TF=<mise install
+  path>/terraform; $TF validate` were refused, so the repo's pinned
+  terraform couldn't be used): `mise exec|x ... -- <command>` is checked
+  as if the command ran directly (in the folder `-C`/`--cd` names), and
+  `$NAME` as a command word is checked as the tool its value names when
+  it was set on the line; on a line naming an AWS tool, a program in a
+  variable the guard can't see (`$(...)`, a loop variable, unset) is
+  refused, which closes a gap where `TF=$(mise which terraform); $TF
+  apply` passed unchecked. A mise config's `[env]` setting a profile is
+  out of the guard's reach, as with mise's shims. Rejected: resolving
+  which terraform mise would run (the version doesn't change what
+  reaches AWS; the subcommand and profile do). **An unquoted heredoc's
+  `$(...)` and backticks are checked** (the user's "Yes to the AWS guard", 2026-12-10, after a
   review found `cat > f <<EOF` with `$(aws s3 rm ...)` in its body
   passed): a data heredoc under an unquoted delimiter (`<<EOF`) has the
   commands the shell runs inside it checked, as in `gh-read-only`; one

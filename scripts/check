@@ -561,10 +561,26 @@ EOF
 2|echo "[profile x]" >> ~/.aws/config
 2|sed -i '' s/Audit/Admin/ ~/.aws/config
 2|sudo aws s3 ls
-2|mise exec -- aws s3 ls
+2|mise exec -- aws s3 ls --profile acct-b/Admin
+0|mise exec -- aws s3 ls
+0|mise x -- terraform version | head -1
+0|mise exec terraform@1.15.8 -- terraform plan
+0|mise x -C infra -- terraform validate
+2|mise x -- terraform apply -auto-approve
+2|mise x terraform@1.15.8 -- tofu destroy
+2|mise x -- bash -c 'terraform apply'
+2|mise x -- granted sso populate https://example.invalid/start
+2|mise x -c 'terraform apply' -- true
+0|mise ls terraform
 2|bash -c 'aws s3 ls --profile acct-b/Admin'
 2|echo "$(aws s3 ls --profile acct-b/Admin)"
-2|A=aws; $A s3 ls
+2|A=aws; $A s3 ls --profile acct-b/Admin
+0|A=aws; $A sts get-caller-identity
+0|cd infra && TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF fmt -recursive -check && for r in a b; do $TF -chdir=$r init -backend=false >/dev/null && $TF -chdir=$r validate; done
+2|TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF apply
+2|export TF=/opt/terraform; "$TF" destroy
+2|TF=$(mise which terraform); $TF plan
+2|$TOOL apply --profile x terraform
 2|aws s3 ls 'unterminated
 0|checkov --directory terraform-aws/ --framework terraform
 0|for i in 1 2; do uvx --python 3.12 checkov==3.4.14 --directory terraform-aws/ --framework terraform -o json > c-$i.json 2>/dev/null; done
@@ -583,7 +599,6 @@ EOF
 2|trivy config terraform $(aws s3 rm s3://x --profile acct-b/Admin)
 2|uvx --from terraform checkov -d x
 2|uvx somepkg checkov --framework terraform
-2|mise x terraform@1.15.8 -- terraform test
 2|uvx checkov -d terraform 'unterminated
 EOF
   # A here-document's body is data for a program that doesn't run it (python3, cat...),
@@ -660,6 +675,8 @@ EOF
   done <<'EOF'
 0|cd @/mocked && terraform test
 0|terraform -chdir=@/mocked test -verbose
+0|mise x -C @/mocked -- terraform test
+0|cd @/mocked && mise exec terraform@1.15.8 -- terraform test
 0|cd @/mocked && tofu test -filter=tests/main.tftest.hcl
 0|cd @/localonly && terraform test
 0|cd @/spec && terraform test
@@ -680,6 +697,7 @@ EOF
 2|cd @/runmod && terraform test
 2|cd @/remotemod && terraform test
 2|cd @/unmocked && terraform test
+2|mise x --cd @/unmocked -- terraform test
 2|cd @/alias && terraform test
 2|cd @/partial && terraform test
 2|cd @/downloaded && terraform test
