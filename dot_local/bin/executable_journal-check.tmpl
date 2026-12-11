@@ -18,9 +18,11 @@
 #   private-cradle's morning steps for today, once;
 # - on a weekday, adds today's meetings to today's daily note (as headings to
 #   take notes under), if they aren't there yet;
-# - once a week, when the last 7 days' notes list setup friction (the
-#   journal's **Setup friction:** lines), has Claude offer the weekly setup
-#   review through cradle-maintainer; this one asks first.
+# - on Monday, puts a "Setup review" block in the day plan, listing the
+#   past week's days whose notes have setup friction (the journal's
+#   **Setup friction:** lines), or saying there's none (the block is then
+#   Open); in a week whose Monday had no session, the week's first check
+#   offers the review through cradle-maintainer instead, which asks first.
 # Each day is checked once, so later prompts return after two file tests. The
 # evening run itself is left alone, and while a scheduled run writes the
 # daily note nothing is offered (the next prompt checks again).
@@ -36,7 +38,8 @@ agenda=""
 ((weekday <= 5)) && [[ ! -e $state/agenda-checked-$today ]] && agenda=1
 noaccess=""
 [[ -e $state/no-access && ! -e $state/no-access-told-$today ]] && noaccess=1
-# The weekly setup review: offered once a week, at the week's first check.
+# The weekly setup review: a fixed block in Monday's day plan, or offered at
+# the week's first check when Monday had none (no session that day).
 # An earlier day's evening run that never finished and isn't still going
 # (killed, or the Mac shut down) counts as failed.
 pending=$(cat "$state/evening-pending" 2>/dev/null || true)
@@ -47,6 +50,7 @@ if [[ -n $pending && $pending < $today ]]; then
   fi
 fi
 week=$(date +%G-W%V) review=""
+rweekday=${JOURNAL_CHECK_WEEKDAY:-$weekday} # the day the review logic sees (scripts/check sets it)
 [[ -e $state/setup-review-$week ]] || review=1
 [[ -n $agenda || -n $noaccess || -n $review || -e $state/failed || -e $state/morning-failed || ! -e $state/checked-$day ]] || exit 0
 
@@ -109,18 +113,27 @@ if [[ ! -e $state/checked-$day ]]; then
   fi
 fi
 
-# Setup friction the journal noted in the last 7 days' Terminal sections:
-# offer the review (the user decides; declined, it comes back next week).
+# Setup friction the journal noted since last Monday's review (the past 7
+# days on a Monday, back to the previous Monday later in the week). Monday's
+# first check puts a fixed "Setup review" block in the day plan (the user's
+# call, 2026-12-11); a week whose Monday had no check gets the offer instead
+# (the user decides; declined, it comes back next week).
 offer=""
 if [[ -n $review ]]; then
   touch "$state/setup-review-$week"
   days=()
-  for i in 1 2 3 4 5 6 7; do
+  for ((i = 1; i <= rweekday + 6; i++)); do
     d=$(date -v-${i}d +%F)
     if has "$(note "$d")" Terminal '[*][*]Setup friction:[*][*]'; then days+=("$d"); fi
   done
-  if ((${#days[@]})); then
-    offer="Setup review: the daily notes for ${days[*]} list setup friction (the **Setup friction:** lines in their Terminal sections). In your reply, offer the user in one line to review them now through the cradle-maintainer agent (its \"Setup review\" section); if they decline, it's offered again next week."
+  if ((rweekday == 1)); then
+    if ((${#days[@]})); then
+      tasks+=("put a \"Setup review\" block in today's day plan (the journal skill's agenda mode, step 3; 09:45-10:15 unless the user moves it): the daily notes for ${days[*]} list setup friction, which the block reviews through the cradle-maintainer agent (its \"Setup review\" section)")
+    else
+      tasks+=("put a \"Setup review\" block in today's day plan (the journal skill's agenda mode, step 3): no setup friction was noted in the past week, so the block says so and is Open")
+    fi
+  elif ((${#days[@]})); then
+    offer="Setup review: Monday's setup review block didn't happen this week, and the daily notes for ${days[*]} list setup friction (the **Setup friction:** lines in their Terminal sections). In your reply, offer the user in one line to review them now through the cradle-maintainer agent (its \"Setup review\" section); if they decline, Monday's block covers them."
   fi
 fi
 

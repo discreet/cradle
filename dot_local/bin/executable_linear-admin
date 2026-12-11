@@ -19,7 +19,7 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] labels create --team KEY --name N [--color #hex] [--parent ID] [--group]
   linear-admin [--dry-run] labels update --team KEY --id ID [--name N] [--color #hex]
   linear-admin relations list --issue KEY-n
-  linear-admin [--dry-run] relations add --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n[,KEY-n...]
+  linear-admin [--dry-run] relations add --issue KEY-n [--blocked-by|--blocks|--related|--duplicate-of KEY-n[,KEY-n...]]...
   linear-admin [--dry-run] relations remove --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n
   linear-admin [--dry-run] issues milestone --issue KEY-n (--set MILESTONE-UUID | --clear)
   linear-admin milestones list --project P-KEY-n
@@ -412,16 +412,24 @@ def relations(a):
     if a.action == "list":
         show({"issue": me["identifier"], "links": [{"type": k, "issue": o} for k, o, _ in sorted(links(me))]})
         return
-    chosen = [(attr, flag) for attr, flag in RELATION_FLAGS if getattr(a, attr)]
-    if len(chosen) != 1:
-        raise Refuse("give exactly one of --blocked-by, --blocks, --related, --duplicate-of")
-    attr, kind = chosen[0]
-    targets = [t.strip().upper() for t in getattr(a, attr).split(",") if t.strip()]
-    if a.action == "remove" and len(targets) != 1:
+    # add takes several link types in one run, each repeatable and comma-separated
+    # (--blocked-by A-1,A-2 --related A-3); remove takes one link.
+    wanted = []
+    for attr, kind in RELATION_FLAGS:
+        for value in getattr(a, attr) or []:
+            for t in value.split(","):
+                if t.strip() and (kind, t.strip().upper()) not in wanted:
+                    wanted.append((kind, t.strip().upper()))
+    if not wanted:
+        raise Refuse("give --blocked-by, --blocks, --related or --duplicate-of")
+    if a.action == "remove" and len(wanted) != 1:
         raise Refuse("remove one link at a time")
-    others = [issue(t) for t in targets]  # every one must be a listed team's issue
+    found = {}
+    for _, t in wanted:  # every one must be a listed team's issue, before any change
+        found.setdefault(t, issue(t))
     have = links(me)
-    for other in others:
+    for kind, t in wanted:
+        other = found[t]
         o = other["identifier"]
         what = "%s %s %s" % (me["identifier"], kind.replace("-", " "), o)
         existing = [rid for k, oid, rid in have if k == kind and oid == o]
@@ -607,7 +615,7 @@ def main():
         if area == "relations":
             s.add_argument("--issue")
             for _, flag in RELATION_FLAGS:
-                s.add_argument("--" + flag)
+                s.add_argument("--" + flag, action="append")
     a = p.parse_args()
     a.dry_run = a.dry_run or a.dry_run_inner
     try:

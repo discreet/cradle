@@ -291,8 +291,12 @@ proposed again without a reason. How a decision evolved is in git
   that could run the body; a one-word quoted program (`"bash"`) and a
   double-quoted `$(...)` still count. `gh-read-only` reads a heredoc's
   first line the same way (the user's "Apply the two fixes",
-  2026-12-11). An AWS MCP server, if added, runs with the read-only
-  profile.
+  2026-12-11), and counts a heredoc read as a commit or tag message
+  (`git commit -F -`, `--file=-`, `git tag -F -`) as data (the user's
+  "Also fix the previously mentioned setup friction", 2026-12-11, after
+  a message with an apostrophe was refused as unparseable);
+  `aws-read-only` already did, git not being a program that runs it.
+  An AWS MCP server, if added, runs with the read-only profile.
 - **GitHub CLIs** (2026-11-20), from mise: `gh` (PRs) and Graphite's `gt`
   (stacked PRs). gh signs in with SSH as the git protocol, so it doesn't
   become git's credential helper; the git identity rules stay in charge.
@@ -548,13 +552,21 @@ proposed again without a reason. How a decision evolved is in git
   the journal's state, which each report rewrites; the user's call,
   2026-12-05); the journal writes them as
   `**Setup friction:**` under Terminal, leaving out blocks that worked as
-  intended. Once a week `journal-check` offers a setup review when the
-  last 7 days' notes have such lines; `cradle-maintainer`'s "Setup
-  review" groups them by cause with `agentdb-recall --stats` and proposes
-  expected-behavior fixes, each made by the agent that owns it after the
-  user's OK. Rejected: a separate tracker or improvement note (the daily
-  note and the journal are the user's places), fixing the setup in
-  passing, a fixed review day.
+  intended. **The setup review is a fixed block every Monday morning**
+  (the user's words, 2026-12-11: "Put a fixed block every monday
+  morning", reversing the earlier rejection of a fixed review day):
+  Monday's first `journal-check` has `/journal agenda` put a "Setup
+  review" block in the day plan, 09:45–10:15 by default (30 minutes,
+  the user's default length; they can move it), listing the past
+  week's days with such lines, or saying there are none, when the block
+  is Open; in it `cradle-maintainer`'s "Setup review" groups them by
+  cause with `agentdb-recall --stats` and proposes expected-behavior
+  fixes, each made by the agent that owns it after the user's OK. The
+  weekly offer stays only as the fallback for a week whose Monday had
+  no session: the week's first check offers the review (asked, not
+  done), covering the days back to the previous Monday. Rejected: a
+  separate tracker or improvement note (the daily note and the journal
+  are the user's places), fixing the setup in passing.
 - **Only your own changes are committed** (the user's call, 2026-12-09:
   "fix it", after a docs commit made with `git commit -a` swept another
   session's half-finished guard change into `main` and pushed it, while
@@ -663,7 +675,10 @@ proposed again without a reason. How a decision evolved is in git
   archives; a Notion initiative's Linear project is created only after the
   user's OK. Issue links go through `linear-admin relations`, after the
   other moves, then are checked with `relations list` (the hub hands the
-  task, not the method: the agent's file says how). A team the list marks `blocked` gets no writes at all (one
+  task, not the method: the agent's file says how); one `relations add`
+  takes several link types, each repeatable (the user's "Also fix the
+  previously mentioned setup friction", 2026-12-11, after mixed links
+  took one run per type), and `remove` stays one link per run. A team the list marks `blocked` gets no writes at all (one
   the user owns but hasn't reviewed). Workspace-level labels and
   templates are never changed; no tickets or to-dos for colleagues unless
   asked. `linear-guard`, a `PreToolUse` hook on Linear's MCP tools and on

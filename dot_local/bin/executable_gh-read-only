@@ -26,8 +26,9 @@
 # names (`mise upgrade gh` runs nothing). A $(...) inside double quotes is
 # checked as a command of its own, so quotes inside it ("x: $(grep 'a "b"'
 # f)") don't break the line. A here-document written to a file (cat > f
-# <<EOF, tee) is data, as in linear-guard: its body isn't checked, so a
-# README or a workflow that quotes `gh api` passes; with an unquoted
+# <<EOF, tee) or read as a commit or tag message (git commit -F -, --file=-)
+# is data, as in linear-guard: its body isn't checked, so a README, a
+# workflow or a commit message that quotes `gh api` passes; with an unquoted
 # delimiter its $(...) and backticks still are, since the shell runs them.
 # Fed to a shell, gh or an interpreter it's checked, except a Python body
 # (python3 - <<EOF) that parses, names gh only inside strings or comments,
@@ -88,6 +89,9 @@ SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
 # A here-document is data when its line writes it with cat or tee and names
 # nothing that could run it (as in linear-guard).
 WRITERS = {"cat", "tee"}
+# git commit or git tag reading its message from the here-document (-F -, --file=-).
+MESSAGE = re.compile(r"(^|[;&|(]\s*|\s)git(\s+-\S+(\s+[^-\s]\S*)?)*\s+(commit|tag)(\s[^;&|]*)?"
+                     r"(\s-[a-zA-Z]*F\s*-|\s--file(=|\s+)-)(\s|$)")
 INTERPRETERS = {"python", "python3", "node", "deno", "bun", "ruby", "perl", "php",
                 "osascript", "swift", "source", ".", "gh"}
 PYTHONS = re.compile(r"^python3?(\.\d+)?$")
@@ -278,7 +282,8 @@ def strip_data_heredocs(line):
                  if w}
         pythons = {w for w in words if PYTHONS.match(w)}
         runs = words & (RUNNERS | INTERPRETERS) - pythons
-        written = bool(words & WRITERS) and not runs and not pythons
+        written = (bool(words & WRITERS) or bool(MESSAGE.search(program_text(cur)))) \
+            and not runs and not pythons
         python = bool(pythons) and not runs and not words & WRITERS
         for dash, quote, delim in ops:
             j = i

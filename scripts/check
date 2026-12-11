@@ -410,6 +410,12 @@ EOF
 2|sub|python3 - <<\qEOF\q\ngh = "it\qs a name"\nEOF
 2|sub|python3 - <<\qEOF\q\nthis isn\qt python: gh pr merge 1\nEOF
 0|sub|s=\qrun bash later\q && cat > notes.md <<\qEOF\q\ngh pr merge 1 is the user\qs\nEOF
+0|sub|git commit -q -F - <<\qEOF\q\nfix: don\qt run gh pr merge 1 in agents\nEOF
+0|sub|git -C repo commit --file=- <<\qEOF\q\nit\qs gh api -X DELETE repos/Example-Org/repo, quoted\nEOF
+0|main|git tag -a v1 -F - <<\qEOF\q\ngh auth token isn\qt printed\nEOF
+2|sub|git commit -F - <<\qEOF\q | bash\ngh pr merge 1\nEOF
+2|sub|git commit -m x <<\qEOF\q\ngh pr merge 1\nEOF
+2|sub|git commit -F - <<EOF\nx: $(gh pr merge 1)\nEOF
 0|sub|echo "notes for sh users" > n.md; tee -a n.md <<\qEOF\q >/dev/null\ngh pr close 1, quoted\nEOF
 2|sub|echo "x y" && bash <<\qEOF\q\ngh pr merge 1\nEOF
 2|sub|"bash" <<\qEOF\q\ngh pr merge 1\nEOF
@@ -651,6 +657,8 @@ EOF
 2|python3 - <<EOF\nprint("$(aws s3 rm s3://x --profile acct-b/Admin)")\nEOF
 2|cat > f.sh <<EOF\nit\qs $(aws s3 rm s3://x\nEOF
 0|s=\qmise x\q && git commit -q -F - <<\qEOF\q\nwhere TF=$(mise which terraform); $TF apply passed.\nEOF
+0|git commit -q -F - <<\qEOF\q\nit\qs aws s3 rm s3://x --profile acct-b/Admin, quoted\nEOF
+2|git commit -F - <<\qEOF\q | sh\naws s3 ls --profile acct-b/Admin\nEOF
 0|git tag -a v1 -m "notes on mise x and aws" && cat > notes.md <<\qEOF\q\naws s3 rm s3://x --profile acct-b/Admin\nEOF
 0|git commit -m "$(cat <<\qEOF\q\nfix: uses terraform apply\nEOF\n)"
 2|mise x -- bash <<\qEOF\q\naws s3 ls --profile acct-b/Admin\nEOF
@@ -1074,9 +1082,26 @@ EOF
   if ! jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}]' <<<"$out" >/dev/null || ! grep -q issueRelationDelete "$l/requests"; then
     echo "relations remove: $out"; bad=1
   fi
+  # Several link types in one add, each repeatable and comma-separated; a dry run of
+  # them sends nothing; any target outside a listed team refuses the whole run first.
+  out=$(la --dry-run relations add --issue AAA-4 --blocks AAA-7 --related AAA-8)
+  if [[ $out != *"Would: link AAA-4 blocks AAA-7"*"Would: link AAA-4 related AAA-8"* ]] ||
+    [[ $(grep -c issueRelationCreate "$l/requests") != 2 ]]; then
+    echo "mixed relations dry run: $out"; bad=1
+  fi
+  out=$(la relations add --issue AAA-4 --blocked-by AAA-1 --blocked-by AAA-2 --related AAA-5,AAA-6 --related AAA-5) ||
+    { echo "mixed relations add failed"; bad=1; }
+  [[ $(grep -c issueRelationCreate "$l/requests") == 6 ]] || { echo "mixed relations add: $out"; bad=1; }
+  out=$(la relations list --issue AAA-4)
+  jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}, {"type": "blocked-by", "issue": "AAA-2"},
+    {"type": "related", "issue": "AAA-5"}, {"type": "related", "issue": "AAA-6"}]' <<<"$out" >/dev/null ||
+    { echo "mixed relations list: $out"; bad=1; }
+  la relations add --issue AAA-4 --blocks AAA-7 --related ZZZ-1 >/dev/null 2>&1; st=$?
+  [[ $st == 2 && $(grep -c issueRelationCreate "$l/requests") == 6 ]] ||
+    { echo "a mixed add with another team's issue wasn't refused before any change (exit $st)"; bad=1; }
   for args in "relations add --issue AAA-3 --blocks ZZZ-1" "relations add --issue AAA-3 --related OLD-1" \
     "relations list --issue OLD-1" "relations add --issue ZZZ-1 --blocks AAA-1" "relations remove --issue AAA-3 --related AAA-2" \
-    "relations add --issue AAA-3 --blocks AAA-1 --related AAA-2"; do
+    "relations remove --issue AAA-4 --blocked-by AAA-1 --related AAA-5" "relations add --issue AAA-3"; do
     # shellcheck disable=SC2086 # the words are the arguments
     la $args >/dev/null 2>&1; st=$?
     [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
@@ -1452,6 +1477,7 @@ obsidian_apply() { # merges into existing settings, writes the templates; nothin
 }
 journal_check() { # catches up the last weekday's missing summaries and adds today's agenda, once each
   local hook=$home/.local/bin/journal-check st=$tmp/journal-state day today note old out weekday=""
+  export JOURNAL_CHECK_WEEKDAY=3 # the setup review's tests below set Monday; the rest don't depend on the day
   today=$(date +%F)
   (($(date +%u) <= 5)) && weekday=1
   day=$(date -v-1d +%F)
@@ -1556,20 +1582,35 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   [[ -z $(run /somewhere) ]] || { echo "morning failure told twice"; return 1; }
   printf '2026-01-05\tthe Claude run failed\n' >"$st/cradle/journal/morning-failed"
   [[ -z $(run /somewhere) && ! -e $st/cradle/journal/morning-failed ]] || { echo "an old morning failure was raised"; return 1; }
-  # Setup friction in the last week's notes: the review is offered (asked,
-  # not done), once a week; none, no offer.
-  rm -rf "$st"; mkdir -p "$st/cradle/journal"
-  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
-  printf '## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n- **Setup friction:**\n  - a read was refused\n## Slack\n- Nothing.\n' >"$old"
-  says "Setup review" "$day" "offer the user" "cradle-maintainer" -- "without asking" || return 1
-  mkdir -p "$st/cradle/journal"
-  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
-  run /somewhere >/dev/null
+  # Setup friction in the past week's notes. On a Monday the first check puts a
+  # "Setup review" block in the day plan, without asking (Open when there's none);
+  # later in a week whose Monday had no check, the review is offered (asked, not
+  # done), once a week; no friction, no offer.
+  local fri='## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n- **Setup friction:**\n  - a read was refused\n## Slack\n- Nothing.\n'
+  local calm='## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n## Slack\n- Nothing.\n'
+  fresh() { rm -rf "$st"; mkdir -p "$st/cradle/journal"
+    touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"; }
+  # shellcheck disable=SC2059 # the fixtures are printf formats
+  printf "$fri" >"$old"
+  fresh; export JOURNAL_CHECK_WEEKDAY=1
+  says "Setup review\" block in today's day plan" "$day" "09:45-10:15" "cradle-maintainer" "without asking" -- "offer the user" || return 1
+  fresh; run /somewhere >/dev/null
+  [[ -z $(run /somewhere) ]] || { echo "Monday's setup review block given twice"; return 1; }
+  # shellcheck disable=SC2059
+  printf "$calm" >"$old"
+  fresh
+  says "Setup review\" block" "no setup friction was noted" "Open" -- "offer the user" || return 1
+  # shellcheck disable=SC2059
+  printf "$fri" >"$old"
+  fresh; export JOURNAL_CHECK_WEEKDAY=3
+  says "Setup review" "Monday's setup review block didn't happen" "$day" "offer the user" "cradle-maintainer" -- "without asking" || return 1
+  fresh; run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "setup review offered twice in a week"; return 1; }
-  rm -rf "$st"; mkdir -p "$st/cradle/journal"
-  touch "$st/cradle/journal/agenda-checked-$today" "$st/cradle/journal/checked-$day"
-  printf '## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n## Slack\n- Nothing.\n' >"$old"
+  # shellcheck disable=SC2059
+  printf "$calm" >"$old"
+  fresh
   [[ -z $(run /somewhere) ]] || { echo "setup review offered without friction"; return 1; }
+  unset JOURNAL_CHECK_WEEKDAY
   rm -rf "$st"
 }
 journal_data() { # today's work sessions and commits only, without the evening run's own

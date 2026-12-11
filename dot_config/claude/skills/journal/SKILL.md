@@ -60,19 +60,28 @@ or remove their text. It looks like this:
    (find or create the note as below). It goes on the calendar only if
    the user asks (global instructions, "Calendar").
    The hub keeps the user to it through the day (global instructions).
-3. **Day:** today. Skip steps 4 and 5 if Google Calendar tools
+3. **Monday's setup review:** on a Monday, add a `Setup review` block to
+   today's plan, unless it has one: 09:45–10:15 by default (30 minutes),
+   or the next free 30 minutes after it; with no plan yet, start one
+   (the `**Plan for <Ddd> YYYY-MM-DD**` line and a Time | Block table) at
+   the top of today's `## Notes`. `journal-check` names the past week's
+   days with `**Setup friction:**` lines; with none, the block reads
+   `Setup review: no setup friction last week (Open)`. When the block
+   comes, hand the review to `cradle-maintainer` ("Setup review": grouped
+   by cause, fixes proposed for the user's OK). The user can move it.
+4. **Day:** today. Skip steps 5 and 6 if Google Calendar tools
    (`mcp__claude_ai_Google_Calendar__*`) aren't available, and say so.
-4. List today's events (see "Which events" below).
-5. Find or create today's note (below), then add a heading for every event
+5. List today's events (see "Which events" below).
+6. Find or create today's note (below), then add a heading for every event
    that has none, in time order, matching existing headings as above. Keep
    everything already in the section, and end it with `%% agenda %%` unless
    it already ends with `%% journal %%`. Running it again later in the day
    adds only new events.
-6. **Yesterday's open items:** if the last weekday's note has a
+7. **Yesterday's open items:** if the last weekday's note has a
    `## Open items` section (from `/journal close`), list its unchecked
    items to the user in one line each, so the fresh session starts from
    them. Don't copy them: each lives in that note until it's done.
-7. **AWS sign-in:** where Claude has AWS access (`AWS_PROFILE` is set in
+8. **AWS sign-in:** where Claude has AWS access (`AWS_PROFILE` is set in
    the session), run `aws sts get-caller-identity --output text` once, on
    that default profile (read-only; one Identity Center sign-in covers
    every profile), and say in one line whether it worked. When it fails
@@ -80,7 +89,7 @@ or remove their text. It looks like this:
    profile in a terminal before handing out work that needs live AWS (a
    repo agent's deep dive would otherwise run on the code alone); never
    sign in yourself. Any other error: quote its first line.
-8. **Work steps:** if `~/.config/private-cradle/claude/agenda.md` exists
+9. **Work steps:** if `~/.config/private-cradle/claude/agenda.md` exists
    (in private-cradle, the private side of cradle), follow it for today.
    Sections it adds are its own, and its rules hold here too.
 
