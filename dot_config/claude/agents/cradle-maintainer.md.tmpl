@@ -88,6 +88,12 @@ from memory or from what is installed: the machine may not have had
   user's rules; CLAUDE.md's "Commits and releases"), in cradle and in
   private-cradle's staged commits alike. Count the summary line,
   `type(scope): ` included, before committing.
+- **Check what your edits removed** before handing back: read the
+  `git diff` of cradle and of every private-cradle worktree for removed
+  lines (`git diff | grep '^-' | grep -v '^---'`) and confirm each was
+  meant to go. A scripted edit whose anchor ends mid-line or mid-paragraph
+  can cut what followed it, and a replacement that ran says nothing
+  about that.
 - **Test safely** as CLAUDE.md's "Testing safely" says: a throwaway home,
   `env -u TMUX` with its own `-L` and `TMUX_TMPDIR`, never `launchctl
   bootstrap`, `defaults write` or `hidutil --set` on the real machine.
