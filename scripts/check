@@ -323,7 +323,7 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
   # ...but no session prints gh's token.
   # shellcheck disable=SC2016 # the hook reads these commands; nothing expands here
   for cmd in 'gh auth token' 'cd /tmp && gh auth status --show-token' 'gh auth status -h github.com -t' \
-    'echo "$(gh auth token)"' 'bash -c "gh auth token"'; do
+    'echo "$(gh auth token)"' 'bash -c "gh auth token"' 'mise x -- gh auth token'; do
     run home work "$cmd" main; st=$?
     [[ $st == 2 ]] || { echo "main session printed the token (exit $st): $cmd"; bad=1; }
   done
@@ -344,6 +344,17 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
 0|work|gh pr view 12 2>&1 | head -1
 0|work|gh pr checks 3 --repo Example-Org/repo >/dev/null 2>&1
 2|work|mise exec -- gh pr merge 1
+0|work|mise x -- gh pr view 12 --comments
+0|work|mise exec gh@2.106.0 -- gh pr list --json number
+0|work|mise x -- gh pr comment 1 -R someone/repo --body hi
+0|work|mise x -C ../mine -- gh release create v1
+0|mine|mise x --cd=../mine -- gh pr merge 1
+2|work|mise x -- gh pr comment 1 --body hi
+2|mine|mise x --cd ../work -- gh pr merge 1
+2|mine|mise x -- gh auth token
+2|work|mise x -- bash -c 'gh pr close 1'
+2|work|mise x -c 'gh pr merge 1' -- true
+2|work|mise exec gh pr merge 1
 2|work|gh pr comment 1 --body hi 2>/dev/null
 0|mine|gh pr merge 1
 0|mine|gh api -X POST repos/someone/repo/issues -f title=t
@@ -580,7 +591,11 @@ EOF
 2|TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF apply
 2|export TF=/opt/terraform; "$TF" destroy
 2|TF=$(mise which terraform); $TF plan
-2|$TOOL apply --profile x terraform
+0|$TOOL apply --profile x terraform
+0|S=/tmp/x; $S/scan.py terraform; P=$(command -v python3); $P -V; terraform version
+2|TF=`mise which terraform`; $TF apply
+2|TF="$(mise which terraform)" && "$TF" plan
+2|for t in terraform tofu; do $t plan; done
 2|aws s3 ls 'unterminated
 0|checkov --directory terraform-aws/ --framework terraform
 0|for i in 1 2; do uvx --python 3.12 checkov==3.4.14 --directory terraform-aws/ --framework terraform -o json > c-$i.json 2>/dev/null; done

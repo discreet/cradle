@@ -53,9 +53,9 @@
 # and `mise exec|x [tool@version...] -- <command>` (with -C/--cd) are
 # followed, the command checked as if run directly. A variable holding one
 # of them (TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF
-# plan) is checked as that tool when its value was set on the line; on a
-# line naming an AWS tool, a program in a variable the guard can't see
-# (TF=$(mise which terraform); $TF plan) is refused. find runs nothing
+# plan) is checked as that tool when its value was set on the line; one
+# set from a $(...) or a loop that names an AWS tool (TF=$(mise which
+# terraform); $TF plan, for t in terraform tofu) is refused. find runs nothing
 # else, so a path or pattern naming terraform (find terraform -name
 # '*.tf') is fine.
 # Static IaC scanners and linters (SCANNERS: checkov, trivy...) read files
@@ -461,6 +461,9 @@ def test_is_offline(top, test_dir="tests"):
 
 
 UNKNOWN = "\0"  # PWD after a cd the guard couldn't follow
+UNSEEN = "\0unseen"  # env key: variables set from $(...) or a loop that names an AWS tool
+# TF=$(mise which terraform), TF=`...`, for t in terraform tofu
+UNSEEN_SET = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)=[\"']?(\$\(|`)|\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\b")
 TEST_RUNNER = "tf-test-mocked"
 
 
@@ -621,6 +624,16 @@ def check_line(line, env, depth=0):
     line = strip_data_heredocs(line)
     if not WORD.search(re.sub(r"[\"'\\\\]", "", line)):
         return
+    for m in UNSEEN_SET.finditer(line):  # what a variable is set from, before it's split
+        if m.group(3):
+            source = re.split(r"[;\n]", line[m.end():], maxsplit=1)[0]
+        elif m.group(2) == "`":
+            source = line[m.end():].split("`", 1)[0]
+        else:
+            end = closing_paren(line, m.end())
+            source = line[m.end():end if end is not None else len(line)]
+        if WORD.search(re.sub(r"[\"'\\]", "", source)):
+            env[UNSEEN] = env.get(UNSEEN, "") + " " + (m.group(1) or m.group(3))
     line, bodies = lift_substitutions(line)
     for body in bodies:
         check_line(body, env, depth + 1)
@@ -679,12 +692,14 @@ def check_command(cmd, env, depth):
         if "$(" in t or "`" in t:
             check_line(t.replace("$(", " ; ( "), env, depth + 1)
     if VAR.search(word):  # a program held in a variable: $TF plan
+        unseen = set(local.get(UNSEEN, "").split())
+        if any((m.group(1) or m.group(2)) in unseen for m in VAR.finditer(word)):
+            raise Deny("%s holds an AWS tool from $(...) or a loop, which the guard can't "
+                       "see. Set it to the path literally (TF=/path/to/terraform) or run "
+                       "the tool directly" % word)
         value = path_word(word, local)
-        if value is None:  # only reached on a line that names an AWS tool
-            raise Deny("%s runs a program the guard can't see ($(...), a loop variable, "
-                       "unset) on a line that names an AWS tool. Set it to the path "
-                       "literally (TF=/path/to/terraform) or run the tool directly" % word)
-        word = value
+        if value is not None:
+            word = value
     name = os.path.basename(word)
     if name == "export":
         for a in rest:

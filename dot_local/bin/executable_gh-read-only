@@ -19,17 +19,19 @@
 # the line). A write is blocked when that owner is read-only, when the
 # target can't be told, or when the list is missing. Printing the token is
 # always blocked. So is gh reached through another program (bash -c, xargs,
-# env, a variable; mise, uv, op and direnv only through exec or run, so
-# `mise upgrade gh` passes) or a command line that doesn't parse, since its
-# arguments can't be checked. A $(...) inside double quotes is checked as a
-# command of its own, so quotes inside it ("x: $(grep 'a "b"' f)") don't
-# break the line. A here-document written to a file (cat > f <<EOF, tee)
-# is data, as in linear-guard: its body isn't checked, so a README or a
-# workflow that quotes `gh api` passes; with an unquoted delimiter its
-# $(...) and backticks still are, since the shell runs them. Fed to a
-# shell, gh or an interpreter it's checked, except a Python body (python3
-# - <<EOF) that parses, names gh only inside strings or comments, and
-# names nothing that starts a program (subprocess, os.system, exec...).
+# env, a variable; uv, op and direnv only through run or exec, so `uv tool
+# list` passes) or a command line that doesn't parse, since its arguments
+# can't be checked. `mise exec|x [tool@version...] -- <command>` is followed
+# instead: the command is checked as if run directly, in the folder -C/--cd
+# names (`mise upgrade gh` runs nothing). A $(...) inside double quotes is
+# checked as a command of its own, so quotes inside it ("x: $(grep 'a "b"'
+# f)") don't break the line. A here-document written to a file (cat > f
+# <<EOF, tee) is data, as in linear-guard: its body isn't checked, so a
+# README or a workflow that quotes `gh api` passes; with an unquoted
+# delimiter its $(...) and backticks still are, since the shell runs them.
+# Fed to a shell, gh or an interpreter it's checked, except a Python body
+# (python3 - <<EOF) that parses, names gh only inside strings or comments,
+# and names nothing that starts a program (subprocess, os.system, exec...).
 # Blocking is exit 2 with a reason Claude sees; anything without gh passes.
 #
 # It guards against writing by mistake or habit, not against hiding gh on
@@ -531,6 +533,20 @@ def check_command(cmd, cwd, depth):
         return os.path.normpath(os.path.join(cwd, os.path.expanduser(dest)))
     if is_gh(word):
         check_gh(rest, cwd, env_repo)
+    elif os.path.basename(word) == "mise" and "--" in rest and next(
+            (a for a in rest if not a.startswith("-")), "") in ("exec", "x"):
+        # mise exec|x [tool@version...] -- <command>: checked as if run directly.
+        before, run = rest[:rest.index("--")], rest[rest.index("--") + 1:]
+        for t in before:
+            if " " in t or "\n" in t or "\t" in t:  # mise x -c '<command>'
+                check_line(t, cwd, depth + 1)
+        dest = next((before[j + 1] for j, a in enumerate(before[:-1]) if a in ("-C", "--cd")),
+                    next((a.split("=", 1)[1] for a in before if a.startswith("--cd=")), None))
+        if dest is not None:
+            cwd_run = check_command(["cd", dest], cwd, depth + 1)
+        else:
+            cwd_run = cwd
+        check_command(run, cwd_run, depth + 1)
     elif os.path.basename(word) in RUNNERS and not (
             os.path.basename(word) in SUBCOMMAND_RUNNERS and next(
                 (a for a in rest if not a.startswith("-")), "")

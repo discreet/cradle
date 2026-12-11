@@ -254,22 +254,26 @@ proposed again without a reason. How a decision evolved is in git
   `&&`, `|` or in `$(...)`, and a line that doesn't parse, are checked as
   before. Not on the list: infracost and terraform-compliance (they run
   terraform). **`mise x -- terraform` and a tool in a variable are
-  checked, not refused** (the user's "Fix the setup frictions", 2026-12-11, after a
-  repo agent's `mise x -- terraform version` and `TF=<mise install
-  path>/terraform; $TF validate` were refused, so the repo's pinned
-  terraform couldn't be used): `mise exec|x ... -- <command>` is checked
-  as if the command ran directly (in the folder `-C`/`--cd` names), and
-  `$NAME` as a command word is checked as the tool its value names when
-  it was set on the line; on a line naming an AWS tool, a program in a
-  variable the guard can't see (`$(...)`, a loop variable, unset) is
-  refused, which closes a gap where `TF=$(mise which terraform); $TF
-  apply` passed unchecked. A mise config's `[env]` setting a profile is
-  out of the guard's reach, as with mise's shims. Rejected: resolving
-  which terraform mise would run (the version doesn't change what
-  reaches AWS; the subcommand and profile do). **An unquoted heredoc's
-  `$(...)` and backticks are checked** (the user's "Yes to the AWS guard", 2026-12-10, after a
-  review found `cat > f <<EOF` with `$(aws s3 rm ...)` in its body
-  passed): a data heredoc under an unquoted delimiter (`<<EOF`) has the
+  checked, not refused** (the user's "Fix the setup frictions",
+  2026-12-11, after a repo agent's `mise x -- terraform version` and
+  `TF=<mise install path>/terraform; $TF validate` were refused, so the
+  repo's pinned terraform couldn't be used): `mise exec|x ... --
+  <command>` is checked as if the command ran directly (in the folder
+  `-C`/`--cd` names), and `$NAME` as a command word is checked as the
+  tool its value names when it was set on the line; one set from a
+  `$(...)` or a loop that names an AWS tool is refused, which closes a
+  gap where `TF=$(mise which terraform); $TF apply` passed unchecked
+  (other unknown variables pass as before: refusing every unknown one
+  caught text in a checked heredoc). `gh-read-only` follows `mise exec|x
+  ... -- gh` the same way (the user's "Do it", 2026-12-11): checked as
+  if run directly, writes to listed owners' repos and the token still
+  refused. A mise config's `[env]` setting a profile is out of the
+  guard's reach, as with mise's shims. Rejected: resolving which
+  terraform mise would run (the version doesn't change what reaches AWS;
+  the subcommand and profile do). **An unquoted heredoc's `$(...)` and
+  backticks are checked** (the user's "Yes to the AWS guard",
+  2026-12-10, after a review found `cat > f <<EOF` with `$(aws s3 rm
+  ...)` in its body passed): a data heredoc under an unquoted delimiter (`<<EOF`) has the
   commands the shell runs inside it checked, as in `gh-read-only`; one
   that doesn't close keeps the whole body checked. A quoted delimiter
   (`<<'EOF'`) stays pure data. An AWS MCP server, if added, runs with the
