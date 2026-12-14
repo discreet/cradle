@@ -505,7 +505,8 @@ proposed again without a reason. How a decision evolved is in git
     --log-read`, a `PostToolUse` hook on `agentdb_get`, 2026-12-14: before
     it, the agents' own reads, most of them, went uncounted);
     `agentdb-recall --stats` gives the review each lesson's hook shows,
-    sessions that read it, and helped and not-relevant counts.
+    sessions and agents that read it (each subagent counted on its own,
+    by its `agent_id`), and helped and not-relevant counts.
     **A run that taught nothing new stores only its feedback** (the
     user's OK, 2026-12-14, after a week of about 30 lessons a day, many
     near-copies): the critique is `Nothing new.` plus the `Lessons used:`

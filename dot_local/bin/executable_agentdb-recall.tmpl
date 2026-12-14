@@ -22,7 +22,8 @@
 #   db:id) for the review.
 # - reads: `agentdb-recall --log-read`, a PostToolUse hook on agentdb_get,
 #   logs each lesson a session or its agents read in full (shown.log: date,
-#   db:id, "read", session), so lessons agents find for themselves count too.
+#   db:id, "read", session or session/agent), so lessons agents find for
+#   themselves count too.
 # - review: every 60 days, once a day until it's done, reminds the user
 #   (and has Claude offer) to review the lessons with cradle-maintainer.
 #   `agentdb-recall --reviewed` records a finished review; the first run
@@ -87,11 +88,13 @@ fi
 if [[ ${1:-} == --log-read ]]; then
   # PostToolUse on agentdb_get: the database is the server's (agentdb-work,
   # agentdb-personal), or for plain agentdb the one agentdb-mcp picks there.
-  # A lesson that isn't there (null) isn't logged.
+  # A lesson that isn't there (null) isn't logged. A subagent's read is
+  # logged as session/agent_id (its hook input carries the parent's
+  # session_id and its own agent_id), so each agent counts as a reader.
   input=$(cat)
   # One line: tool, id, session, found, then the folder (the rest, spaces and all).
   read -r tool id session found cwd < <(jq -r '[.tool_name // "-", (.tool_input.id // "-" | tostring),
-    .session_id // "-", ((.tool_response | if type == "array" then map(.text? // "") | join("")
+    ((.session_id // "-") + (if .agent_id then "/" + .agent_id else "" end)), ((.tool_response | if type == "array" then map(.text? // "") | join("")
       elif type == "string" then . else tojson end) | gsub("^\\s+|\\s+$"; "") | . != "" and . != "null"),
     .cwd // ""] | map(tostring) | join(" ")' <<<"$input" 2>/dev/null)
   [[ $id =~ ^[0-9]+$ && $found == true ]] || exit 0

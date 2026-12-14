@@ -2351,14 +2351,17 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
     { echo "showed a feedback-only entry: $out"; return 1; }
   # Lessons read in full (agentdb_get, PostToolUse): counted once per session;
   # a missing lesson (null) isn't; plain agentdb's database is the folder's.
-  read_get() { # read_get <home> <tool> <id> <session> <folder> <result>
-    jq -n --arg t "$2" --arg i "$3" --arg s "$4" --arg c "$5" --arg r "$6" \
-      '{tool_name: $t, tool_input: {id: ($i | tonumber)}, session_id: $s, cwd: $c, tool_response: [{type: "text", text: $r}]}' |
+  read_get() { # read_get <home> <tool> <id> <session> <folder> <result> [agent id]
+    jq -n --arg t "$2" --arg i "$3" --arg s "$4" --arg c "$5" --arg r "$6" --arg a "${7:-}" \
+      '{tool_name: $t, tool_input: {id: ($i | tonumber)}, session_id: $s, cwd: $c, tool_response: [{type: "text", text: $r}]}
+        + (if $a == "" then {} else {agent_id: $a} end)' |
       HOME=$h XDG_STATE_HOME=$st PATH=$bin:$PATH "$1/.local/bin/agentdb-recall" --log-read; }
   mkdir -p "$tmp/work/lessons" "$h/my notes"
   if ! { read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r1 "$h/notes" '{"id": 8}' &&
     read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r1 "$h/notes" '{"id": 8}' &&
     read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r2 "$h/notes" '{"id": 8}' &&
+    read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r2 "$h/notes" '{"id": 8}' a1 &&
+    read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r2 "$h/notes" '{"id": 8}' a1 &&
     read_get "$home2" mcp__agentdb-personal__agentdb_get 9 r1 "$h/notes" ' null ' &&
     read_get "$home" mcp__agentdb__agentdb_get 7 r3 "$tmp/work/lessons" '{"id": 7}' &&
     read_get "$home" mcp__agentdb__agentdb_get 10 r3 "$h/my notes" '{"id": 10}' &&
@@ -2367,11 +2370,12 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   fi
   local log=$st/cradle/agentdb/shown.log
   if ! grep -qx "$(date +%F) work:7 read r3" "$log" || ! grep -qx "$(date +%F) personal:10 read r3" "$log" ||
-    ! grep -qx "$(date +%F) work:4 read r3" "$log" || grep -q ' personal:9 read' "$log"; then
+    ! grep -qx "$(date +%F) work:4 read r3" "$log" || grep -q ' personal:9 read' "$log" ||
+    ! grep -qx "$(date +%F) personal:8 read r2/a1" "$log"; then
     echo "reads logged: $(<"$log")"; return 1
   fi
   out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats) || return 1
-  if ! grep -qE $'^10\t[0-9]+\t1\t3\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t2\t0\t1\t' <<<"$out" ||
+  if ! grep -qE $'^10\t[0-9]+\t1\t3\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t3\t0\t1\t' <<<"$out" ||
     ! grep -qE $'^7\t[1-9][0-9]*\t0\t0\t0\t' <<<"$out"; then
     echo "--stats: $out"
     return 1
