@@ -500,9 +500,18 @@ proposed again without a reason. How a decision evolved is in git
     the hook reads from the databases themselves, so no tool calls or
     schema change. Raised from 0.3/0.45 on 2026-12-05 after replaying a
     day's 35 prompts (off-topic lessons scored 0.39-0.51, useful ones
-    0.50-0.61). Each lesson shown is logged in `shown.log`, and
-    `agentdb-recall --stats` gives the review each lesson's shown, helped
-    and not-relevant counts. Rejected: agentdb's feedback and pattern
+    0.50-0.61). Each lesson the hook shows is logged in `shown.log`, and
+    so is each one a session or its agents read in full (`agentdb-recall
+    --log-read`, a `PostToolUse` hook on `agentdb_get`, 2026-12-14: before
+    it, the agents' own reads, most of them, went uncounted);
+    `agentdb-recall --stats` gives the review each lesson's hook shows,
+    sessions that read it, and helped and not-relevant counts.
+    **A run that taught nothing new stores only its feedback** (the
+    user's OK, 2026-12-14, after a week of about 30 lessons a day, many
+    near-copies): the critique is `Nothing new.` plus the `Lessons used:`
+    line, which still ranks lessons, and the hook never shows such an
+    entry. `journal-data` lists a real lesson stored before any search in
+    the same session or agent run under Setup friction. Rejected: agentdb's feedback and pattern
     tools (they don't change `reflexion retrieve`'s ranking). Storing
     stays Claude's job, and `mcp__agentdb__reflexion_store` is allowed
     in `modify_settings.json` on every machine, so auto mode doesn't

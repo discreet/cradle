@@ -225,7 +225,9 @@ started in, so never pick or mention a database.
   on the lessons you were given or retrieved for the task:
   `Lessons used: helped #12, #29; not relevant #95.` (`Lessons used: none.`
   when there were none). The hook ranks lessons by it, so useful ones come
-  up sooner and noise fades.
+  up sooner and noise fades. When the task taught nothing new (a routine
+  run that went as expected), the critique is just `Nothing new.` and that
+  line: the feedback still counts, and the hook never shows it as a lesson.
 - Store only lessons. Never store secrets, tokens, credentials, personal
   details, or anything from folders Claude must not read.
 - Agents that save procedures (agentdb skills) save steps, never rules: a

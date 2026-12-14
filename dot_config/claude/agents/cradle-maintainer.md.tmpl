@@ -169,8 +169,9 @@ your servers first, and `reflexion_store` after on `agentdb-personal`,
 wherever the session started (your own servers pick the database, so a
 work folder doesn't matter). End the critique with the global
 instructions' "Lessons used:" line, naming each lesson as `work#<id>` or
-`personal#<id>`, since yours are read from both. Restate anything private
-from a work lesson in generic words. Decisions and rules go in CLAUDE.md or
+`personal#<id>`, since yours are read from both (nothing new learned: just
+`Nothing new.` and that line, as the global instructions say). Restate
+anything private from a work lesson in generic words. Decisions and rules go in CLAUDE.md or
 README.md, never in agentdb or Claude Code's memory.
 
 **Keep agentdb's procedures in line with the rules.** Agents save
@@ -194,8 +195,9 @@ when it's handed to you:
    (limit 500) and `skill_list` on `agentdb-personal` and, where it's
    connected, `agentdb-work`, with `skill_get` for each procedure's steps.
    Run `~/.local/bin/agentdb-recall --stats` for each lesson's use: times
-   shown, and times later critiques marked it helpful or not relevant. A
-   lesson shown often and never helpful is a likely **remove**.
+   the hook showed it, sessions that read it in full, and times later
+   critiques marked it helpful or not relevant. A lesson shown or read
+   often and never helpful is a likely **remove**.
 2. Sort each into one of:
    - **promote**: really a rule, convention or how-to that should always
      apply, not found by chance. Say where it belongs: this repo's CLAUDE.md
@@ -234,7 +236,7 @@ When it's handed to you:
 1. Read those lines in the daily notes since the last review
    (`daily-archive --path <day>` finds each), the matching transcripts or logs when a line is
    unclear, and `~/.local/bin/agentdb-recall --stats` for lessons shown
-   often and never helpful.
+   or read often and never helpful.
 2. Drop what's already fixed (check the repo and private-cradle) and what
    worked as intended (a guard refusing a real write). Group the rest by
    cause, not by occurrence.

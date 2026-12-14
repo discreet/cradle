@@ -93,6 +93,9 @@
 {{- /* Every machine: the first prompt of a session brings up past agentdb lessons, and the 60-day lesson review is offered. */ -}}
 {{- $recall := dict "type" "command" "command" (joinPath .chezmoi.homeDir ".local/bin/agentdb-recall") "timeout" 30 -}}
 {{- $_ := set $hooks "UserPromptSubmit" (append (get $hooks "UserPromptSubmit" | default list) (dict "hooks" (list $recall))) -}}
+{{- /* Every machine: each lesson read in full (agentdb_get, by a session or its agents) is logged for the lesson stats. */ -}}
+{{- $read := dict "type" "command" "command" (printf "%s --log-read" (joinPath .chezmoi.homeDir ".local/bin/agentdb-recall")) "timeout" 10 -}}
+{{- $_ := set $hooks "PostToolUse" (append (get $hooks "PostToolUse" | default list) (dict "matcher" "mcp__agentdb(-work|-personal)?__agentdb_get" "hooks" (list $read))) -}}
 {{- /*
   Rex machines: Rex's own hook, as `rex skill setup` writes it, so Rex can
   tell which session Claude runs in. rex is on PATH only in Rex's terminals.

@@ -196,7 +196,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   ! grep -qe 'journal. skill' -e 'Daily notes' "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions the journal"; bad=1; }
   jq -e --arg p "$pvault" --arg h "$h" '.permissions.additionalDirectories == [$p]
     and (.permissions.deny == [])
-    and ([.hooks[][].hooks[].command | select(contains("/.local/bin/linkedin-guard") | not)] == ["\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
+    and ([.hooks[][].hooks[].command | select(contains("/.local/bin/linkedin-guard") | not)] == ["\($h)/.local/bin/agentdb-recall --log-read", "\($h)/.local/bin/claude-agents", "\($h)/.local/bin/agentdb-recall"])
     and .permissions.allow == ["Bash(vault-sync)", "mcp__agentdb__reflexion_store"]' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings: wrong vault access or hooks"; bad=1; }
   return "$bad"
@@ -210,6 +210,8 @@ no_obsidian() {
   ! grep -q Obsidian "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions Obsidian"; bad=1; }
   jq -e --arg h "$h" '.permissions.additionalDirectories == null
     and ([.hooks.UserPromptSubmit[].hooks[].command] == ["\($h)/.local/bin/agentdb-recall"])
+    and ([.hooks.PostToolUse[] | select(.hooks[0].command == "\($h)/.local/bin/agentdb-recall --log-read") | .matcher]
+      == ["mcp__agentdb(-work|-personal)?__agentdb_get"])
     and ([.. | .command? // empty | select(test("journal-check"))] == [])' \
     "$h/.config/claude/settings.json" >/dev/null || { echo "settings add a vault or journal hooks"; bad=1; }
   # With private-cradle, editing a Notion page and suggesting an edit are allowed (only those Notion tools).
@@ -1667,6 +1669,20 @@ journal_data() { # today's work sessions and commits only, without the evening r
     echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h2\",\"is_error\":true,\"content\":\"ECONNRESET: socket closed\"}]}}"
     printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\\nEnd with Setup friction: <what happened> → <suggested fix>, one per problem.\\nThe rule: \`Setup friction: <what happened> → <the fix you'd suggest>\`.\\nSetup friction: the hook refused <file> paths with spaces → quote them\"}]}}"
   } >"$j/claude/projects/p/g.jsonl"
+  # Lessons stored before any search, by agent run: a recruiting agent that
+  # didn't search is flagged; one that searched first, a routine run's
+  # "Nothing new." entry and a session the hook gave lessons to aren't.
+  local sa=$j/claude/projects/p/a/subagents
+  st_use() { echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"s$1\",\"name\":\"mcp__agentdb__reflexion_store\",\"input\":{\"critique\":\"$2\"}}]}}"; }
+  rt_use() { echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"r$1\",\"name\":\"mcp__agentdb__reflexion_retrieve\",\"input\":{}}]}}"; }
+  st_use 1 "Cache first. Lessons used: none." >"$sa/agent-nosearch.jsonl"
+  echo '{"agentType":"recruiting"}' >"$sa/agent-nosearch.meta.json"
+  { rt_use 2; st_use 2 "Cache first. Lessons used: none."; } >"$sa/agent-searched.jsonl"
+  echo '{"agentType":"projects"}' >"$sa/agent-searched.meta.json"
+  st_use 3 "Nothing new. Lessons used: none." >"$sa/agent-routine.jsonl"
+  echo '{"agentType":"linear"}' >"$sa/agent-routine.meta.json"
+  { echo "{\"type\":\"attachment\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"attachment\":{\"type\":\"hook_additional_context\",\"content\":[\"Lessons from past sessions (agentdb), found by this prompt\"]}}"
+    st_use 4 "Tag first. Lessons used: helped #7."; } >"$j/claude/projects/p/k.jsonl"
   git -C "$j/home/code/mine" init -q
   git -C "$j/home/code/mine" -c user.email=personal@example.com -c user.name=Me -c commit.gpgsign=false \
     commit -q --allow-empty -m "feat: personal commit"
@@ -1709,6 +1725,8 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -qF -- '- blocked by a hook: Bash Blocked: tool 2 is wrong. (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the guard read 2 as a subcommand → drop redirections (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the hook refused <file> paths with spaces → quote them (~/code/app)' <<<"$out" ||
+    [[ $(grep -c 'stored a lesson without searching first' <<<"$out") != 1 ]] ||
+    ! grep -qF -- '- stored a lesson without searching first: recruiting agent (~/code/app)' <<<"$out" ||
     sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q '<what happened>' ||
     grep -q ECONNRESET <<<"$out" ||
     grep -qe 'from yesterday' -e 'noise' -e 'evening run' -e 'personal' -e 'Vault backup' \
@@ -2298,7 +2316,7 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   # A fake agentdb search: 7 matches well, 8 is below every cutoff; with
   # $MORE, also 9 (well) and 10 (enough for a first prompt, not a later one).
   # shellcheck disable=SC2016 # expanded by the fake, not here
-  printf '#!/bin/sh\nprintf "#1: Episode 8\\n  Similarity: 0.1\\n#2: Episode 7\\n  Similarity: 0.6\\n"\n[ -z "$MORE" ] || printf "#3: Episode 10\\n  Similarity: 0.35\\n#4: Episode 9\\n  Similarity: 0.5\\n"\n' >"$bin/agentdb" && chmod +x "$bin/agentdb"
+  printf '#!/bin/sh\nprintf "#1: Episode 8\\n  Similarity: 0.1\\n#2: Episode 7\\n  Similarity: 0.6\\n"\n[ -z "$MORE" ] || printf "#3: Episode 10\\n  Similarity: 0.35\\n#4: Episode 9\\n  Similarity: 0.5\\n"\n[ -z "$QUIET" ] || printf "#5: Episode 13\\n  Similarity: 0.9\\n"\n' >"$bin/agentdb" && chmod +x "$bin/agentdb"
   # A fake procedure search: with $SKILL, procedure 3 matches well and 4 too weakly.
   # shellcheck disable=SC2016 # expanded by the fake, not here
   printf '#!/bin/sh\n[ -z "$SKILL" ] || printf "0.7 3\\n0.4 4\\n"\n' >"$home2/.local/bin/agentdb-skill-match"
@@ -2325,9 +2343,36 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   out=$(MORE=1 run s7 "what about the widget and the gadget now") || return 1
   jq -e '.hookSpecificOutput.additionalContext | contains("[personal #10]")' <<<"$out" >/dev/null ||
     { echo "a lesson marked helpful didn't rank up: $out"; return 1; }
+  # A routine run's feedback-only entry ("Nothing new.") is never shown, however close, but its feedback counts.
+  sqlite3 "$h/.local/share/agentdb/personal.db" "insert into episodes values
+    (13, 'Routine run', 'Nothing new. Lessons used: helped #10.', 0.9, 1)"
+  out=$(QUIET=1 run s8 "a routine widget check for today") || return 1
+  jq -e '.hookSpecificOutput.additionalContext | contains("[personal #7]") and (contains("#13]") | not)' <<<"$out" >/dev/null ||
+    { echo "showed a feedback-only entry: $out"; return 1; }
+  # Lessons read in full (agentdb_get, PostToolUse): counted once per session;
+  # a missing lesson (null) isn't; plain agentdb's database is the folder's.
+  read_get() { # read_get <home> <tool> <id> <session> <folder> <result>
+    jq -n --arg t "$2" --arg i "$3" --arg s "$4" --arg c "$5" --arg r "$6" \
+      '{tool_name: $t, tool_input: {id: ($i | tonumber)}, session_id: $s, cwd: $c, tool_response: [{type: "text", text: $r}]}' |
+      HOME=$h XDG_STATE_HOME=$st PATH=$bin:$PATH "$1/.local/bin/agentdb-recall" --log-read; }
+  mkdir -p "$tmp/work/lessons" "$h/my notes"
+  if ! { read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r1 "$h/notes" '{"id": 8}' &&
+    read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r1 "$h/notes" '{"id": 8}' &&
+    read_get "$home2" mcp__agentdb-personal__agentdb_get 8 r2 "$h/notes" '{"id": 8}' &&
+    read_get "$home2" mcp__agentdb-personal__agentdb_get 9 r1 "$h/notes" ' null ' &&
+    read_get "$home" mcp__agentdb__agentdb_get 7 r3 "$tmp/work/lessons" '{"id": 7}' &&
+    read_get "$home" mcp__agentdb__agentdb_get 10 r3 "$h/my notes" '{"id": 10}' &&
+    read_get "$home" mcp__agentdb-work__agentdb_get 4 r3 "$h/notes" '{"id": 4}'; }; then
+    echo "--log-read failed"; return 1
+  fi
+  local log=$st/cradle/agentdb/shown.log
+  if ! grep -qx "$(date +%F) work:7 read r3" "$log" || ! grep -qx "$(date +%F) personal:10 read r3" "$log" ||
+    ! grep -qx "$(date +%F) work:4 read r3" "$log" || grep -q ' personal:9 read' "$log"; then
+    echo "reads logged: $(<"$log")"; return 1
+  fi
   out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats) || return 1
-  if ! grep -qE $'^10\t[0-9]+\t2\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t0\t1\t' <<<"$out" ||
-    ! grep -qE $'^7\t[0-9]+\t0\t0\t' <<<"$out"; then
+  if ! grep -qE $'^10\t[0-9]+\t1\t3\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t2\t0\t1\t' <<<"$out" ||
+    ! grep -qE $'^7\t[1-9][0-9]*\t0\t0\t0\t' <<<"$out"; then
     echo "--stats: $out"
     return 1
   fi

@@ -96,7 +96,8 @@ fi
 # refused for permission, blocked by a hook, or needing an approval nobody
 # could give (each kind, tool and message once, with a count; network drops
 # aren't friction); every "Setup friction:" line Claude or an agent wrote;
-# and the journal log's failure lines that day. Also the previous day's
+# lessons stored without a search first; and the journal log's failure
+# lines that day. Also the previous day's
 # headless runs: the evening run calls this early on, so what went wrong in
 # it afterwards lands here the next day, minus what that day's report
 # already listed (friction-<day> in the journal's state folder holds the
@@ -155,6 +156,29 @@ while IFS= read -r f; do
   done <<<"$lines"
 done < <(find "$projects" -name '*.jsonl' -newermt "$prev 00:00:00" 2>/dev/null)
 mkdir -p "$skip" && printf '%s\n' "${today_lines[@]}" >"$skip/friction-$day" 2>/dev/null || true
+# A lesson stored that day before any search for lessons (reflexion_retrieve,
+# or the hook's "Lessons from past sessions") in the same session or agent
+# run, so it may repeat one already there. A routine run's feedback-only
+# entry ("Nothing new.") doesn't count.
+while IFS= read -r f; do
+  [[ -r $f ]] || continue
+  cwd=$(jq -rRs --arg s "$start" --arg e "$end" '
+    def tools: [.message.content? | arrays | .[] | select(.type? == "tool_use")];
+    [split("\n")[] | fromjson? | objects] | to_entries as $all |
+    ([$all[] | select((.value.type? == "assistant" and any(.value | tools[]; .name | test("__reflexion_retrieve$")))
+      or (.value.type? == "attachment" and (.value.attachment.content? | tostring | contains("Lessons from past sessions (agentdb)"))))
+      | .key] | min // infinite) as $searched |
+    ([$all[] | select(.value.type? == "assistant" and .value.timestamp? >= $s and .value.timestamp < $e and
+      any(.value | tools[]; (.name | test("__reflexion_store$")) and ((.input.critique? // "") | startswith("Nothing new.") | not)))
+      | .key] | min) as $stored |
+    if $stored != null and $stored < $searched then $all[$stored].value.cwd // empty else empty end' "$f") ||
+    { echo "journal-data: jq failed on $f" >&2; exit 1; }
+  [[ -n $cwd && $cwd != "$skip" ]] || continue
+  "$is_work" "$cwd" || { (($? == 2)) && exit 2; continue; }
+  who=session
+  [[ -r ${f%.jsonl}.meta.json ]] && who="$(jq -r '.agentType // "an"' "${f%.jsonl}.meta.json" 2>/dev/null) agent"
+  friction+=("stored a lesson without searching first: $who (${cwd/#$HOME/\~})")
+done < <(find "$projects" -name '*.jsonl' -newermt "$day 00:00:00" 2>/dev/null)
 # The journal log's failure lines from that day's runs.
 log=$HOME/Library/Logs/obsidian-journal.log
 if [[ -r $log ]]; then
