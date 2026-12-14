@@ -393,9 +393,14 @@ proposed again without a reason. How a decision evolved is in git
   contributing guide, else Conventional Commits for branches and messages;
   the user's `Signed-off-by` before other trailers; signing is git's config,
   checked after; one preview (branch, diff, message = the PR's title and
-  body) and one answer on how far to go; a PR only when asked. Code agents
-  don't commit, so the main session applies it. Not for this repo or
-  `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
+  body) and one answer on how far to go; a PR only when asked. **Only the
+  reviewers the user names** (the user's rule, 2026-12-14: "Only add
+  reviewers I specify. If I don't specify, then you may add reviewers
+  based on CODEOWNERS"): GitHub requests a changed path's code owners on
+  its own, so the preview says who it would add and they're removed right
+  after opening (`gh pr edit --remove-reviewer`), the final list read
+  back. Code agents don't commit, so the main session applies it. Not
+  for this repo or `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
   two-line change). **A pushed branch is one commit with one message**
   (the user's rule, 2026-12-09: "Each of the branches the agent made have
   multiple commits. These commits ideally should be squashed to a single

@@ -1,6 +1,6 @@
 ---
 name: contribute
-description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, and when to commit, push or open a pull request. Use before creating a branch, committing, pushing or opening a pull request in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
+description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, when to commit, push or open a pull request, and which reviewers to request. Use before creating a branch, committing, pushing or opening a pull request in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
 ---
 
 # Contributing to a repo
@@ -99,3 +99,29 @@ anything, show only what changed and ask again.
 
 After pushing or opening the pull request, give its link and the commit's
 short hash.
+
+## Reviewers
+
+"Only add reviewers I specify. If I don't specify, then you may add
+reviewers based on CODEOWNERS" (the user's rule, 2026-12-14, after a pull
+request opened with one named reviewer showed five: GitHub requested
+every code owner of the changed paths on its own).
+
+1. **Request exactly the reviewers the user names** (`gh pr create
+   --reviewer <a>,<b>`, a team as `<org>/<team>`), no one else.
+2. **Before opening,** check whether GitHub will add more: a
+   `CODEOWNERS` file (`.github/`, the root or `docs/`, on the base
+   branch) with rules matching the changed paths. GitHub requests those
+   code owners on every pull request that isn't a draft (a draft, when
+   it's marked ready for review), whatever the branch settings say; a
+   ruleset or branch protection that requires code owner review only
+   makes their approval required too. Say so in the
+   preview: who would be added, and that you'll remove them, which ends
+   their request but not a required code owner approval, and can't take
+   back the notification GitHub already sent.
+3. **Right after opening,** read the requests (`gh pr view <n> --json
+   reviewRequests`), remove everyone the user didn't name (`gh pr edit <n>
+   --remove-reviewer <login>,<org>/<team>`), read them again, and report
+   the final list.
+4. **No reviewers named:** requesting the code owners from `CODEOWNERS`
+   is fine; GitHub does it anyway, so just report who was requested.
