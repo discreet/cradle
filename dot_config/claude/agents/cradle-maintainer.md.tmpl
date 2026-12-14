@@ -217,7 +217,12 @@ when it's handed to you:
    nothing yet; the user decides each row.
 4. When messaged back with their choices: make the promotions (this repo
    through "Making a change", stopping before `chezmoi apply` as always;
-   private-cradle staged as "Hand-off around `chezmoi apply`" says), remove the agreed
+   private-cradle staged as "Hand-off around `chezmoi apply`" says), merge
+   the agreed near-copies with `~/.local/bin/agentdb-lesson merge` (it
+   rewrites the kept critique, re-embeds it and deletes the folded ones;
+   `edit` rewrites one; never `agentdb_update`, which changes only the
+   task, or a raw sqlite3 write, which leaves the embedding stale; read
+   each lesson with `agentdb_get` first), remove the agreed
    lessons with `agentdb_delete` and the agreed procedures with
    `skill_delete` (or `skill_update` for a merge) on their server, then run
    `~/.local/bin/agentdb-recall --reviewed` to restart the 60 days. If the

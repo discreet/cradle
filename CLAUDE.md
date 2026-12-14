@@ -73,7 +73,7 @@ that need it. After each change, put anything worth keeping in one place:
 | Decisions, rules, how to change things | This file and README.md: the only memory every machine gets, through git. Public, so nothing private |
 | Private values that differ per machine (hosts, orgs, paths) | A chezmoi question (`.chezmoi.toml.tmpl`), used through templates |
 | Anything about cradle that can't be public: private notes every machine needs (which hosts or orgs are in use, quirks of the user's accounts), work skills, agents and settings | private-cradle (`~/.config/private-cradle`, the `privateCradleRepo` repo), cloned and backed up by `vault-sync`; notes in its README. Rule changes are staged in a worktree until the user's OK (Decisions, "private-cradle changes are staged") |
-| Lessons: what worked or failed and what to do next time | agentdb. Work here learns from both databases: before real work, `reflexion_retrieve` then `agentdb_get` (for the lesson's text) on `agentdb` (personal, this folder's) and `agentdb-work` (work sessions' lessons, connected here on machines with a work identity); `cradle-maintainer` has them as `agentdb-personal` and `agentdb-work`. Store in the personal one, and bring nothing private from a work lesson into the repo: restate it in generic words |
+| Lessons: what worked or failed and what to do next time | agentdb. Work here learns from both databases: before real work, `reflexion_retrieve` then `agentdb_get` (for the lesson's text) on `agentdb` (personal, this folder's) and `agentdb-work` (work sessions' lessons, connected here on machines with a work identity); `cradle-maintainer` has them as `agentdb-personal` and `agentdb-work`. Store in the personal one, and bring nothing private from a work lesson into the repo: restate it in generic words. Rewriting or merging lessons: `agentdb-lesson` (`dot_local/bin/executable_agentdb-lesson`, tested in `scripts/check`) |
 | Facts about one machine only, or work in progress on it | Claude Code's own project memory, which stays on that machine |
 
 Don't keep a decision or a rule in Claude Code's memory or agentdb: it would
@@ -548,6 +548,17 @@ proposed again without a reason. How a decision evolved is in git
     allow rule (2026-12-08: a rule matches the tool name in every session
     with that server, and the quoted OK already works).
     agentdb's causal graph, learning and pattern tools aren't used.
+  - **Lessons are rewritten and merged with `agentdb-lesson`**
+    (2026-12-14, the user's OK, after a merge through `agentdb_update`
+    overwrote a lesson's task): `agentdb-lesson edit|merge` writes the
+    critique through agentdb's own `ReflexionMemory.updateEpisode`, which
+    re-embeds it (the embedding is task + critique), keeps the id and so
+    the feedback other critiques gave it, backs the database up first
+    (`~/.local/share/agentdb/backups`, the last 5 per database), and
+    deletes a merge's folded lessons only after the kept one reads back.
+    Rejected: `agentdb_update` (its `text` is the task, never the
+    critique) and a raw sqlite3 write (stale embedding). Running
+    sessions keep their old search index until they restart.
 - **The setup improves continuously, from friction, not workarounds**
   (the user's rule, 2026-12-05: "I rather have expected behavior than work
   arounds"; "I want to continuously improve my workflow and setup").

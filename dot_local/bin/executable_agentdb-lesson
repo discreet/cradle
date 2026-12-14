@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# agentdb-lesson: rewrites a lesson's critique, or merges near-copies into
+# one, keeping its id and the feedback other critiques gave it. agentdb's
+# own agentdb_update changes only a lesson's task, and a raw sqlite3 write
+# leaves its embedding (task + critique) stale, so this goes through
+# agentdb's ReflexionMemory.updateEpisode, which writes the critique and
+# the new embedding in one transaction. For cradle-maintainer's lesson
+# review; deleting stays agentdb_delete's job, except a merge's folded ones.
+#
+#   agentdb-lesson edit <work|personal> <id> <critique file>
+#   agentdb-lesson merge <work|personal> <keep id> <critique file> <fold id>...
+#
+# The file holds the whole new critique (keep its "Lessons used:" line last).
+# It backs up the database first (~/.local/share/agentdb/backups, the last 5
+# per database kept), reads the lesson back, and deletes the folded lessons
+# only when the kept one reads back as written. Sessions already running
+# keep their old search index until they restart.
+set -euo pipefail
+
+usage() {
+  sed -n '/^#   agentdb-lesson/s/^# *//p' "$0" >&2
+  exit 64
+}
+(($# >= 4)) || usage
+mode=$1 db=$2 id=$3 file=$4
+shift 4
+case $mode in
+  edit) (($# == 0)) || usage ;;
+  merge) (($# > 0)) || usage ;;
+  *) usage ;;
+esac
+[[ $db == work || $db == personal ]] || usage
+for i in "$id" "$@"; do [[ $i =~ ^[0-9]+$ ]] || usage; done
+[[ -s $file ]] || { echo "agentdb-lesson: $file is missing or empty" >&2; exit 1; }
+file=$(realpath "$file")
+
+store=${AGENTDB_LESSON_DIR:-$HOME/.local/share/agentdb}
+path=$store/$db.db
+[[ -s $path ]] || { echo "agentdb-lesson: no $db database at $path" >&2; exit 1; }
+agentdb=$(realpath "$(cd "$HOME" && mise where npm:agentdb)/node_modules/agentdb")
+
+backups=$store/backups
+mkdir -p "$backups" && chmod 700 "$backups"
+backup=$backups/$db-$(date +%Y%m%d-%H%M%S)-$$.db
+sqlite3 "$path" ".backup '$backup'" && chmod 600 "$backup"
+# shellcheck disable=SC2012 # names are ours: <db>-<timestamp>.db
+ls -t "$backups/$db"-*.db | tail -n +6 | while IFS= read -r old; do rm -f "$old"; done
+echo "backup: $backup"
+
+# The global node, the one agentdb-native built better-sqlite3 for.
+cd "$HOME"
+mise exec -- node --input-type=module - "$agentdb" "$path" "$id" "$file" "$@" <<'JS'
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+const [agentdb, path, idArg, file, ...foldArgs] = process.argv.slice(2);
+const fail = (m) => { console.error(`agentdb-lesson: ${m}`); process.exit(1); };
+const Database = createRequire(`${agentdb}/package.json`)('better-sqlite3');
+const { ReflexionMemory } = await import(`${agentdb}/dist/src/controllers/ReflexionMemory.js`);
+let embedder;
+if (process.env.AGENTDB_LESSON_FAKE_EMBED) { // scripts/check: no model download
+  embedder = { embedPassage: async (t) => { const v = new Float32Array(384); for (let i = 0; i < t.length; i++) v[i % 384] += t.charCodeAt(i) / 1000; return v; } };
+} else {
+  const { EmbeddingService } = await import(`${agentdb}/dist/src/controllers/EmbeddingService.js`);
+  embedder = new EmbeddingService({ model: 'Xenova/all-MiniLM-L6-v2', dimension: 384, provider: 'transformers' });
+  await embedder.initialize();
+}
+const db = new Database(path);
+const mem = new ReflexionMemory(db, embedder);
+const row = (i) => db.prepare('SELECT * FROM episodes WHERE id = ?').get(i);
+const vec = (i) => db.prepare('SELECT embedding FROM episode_embeddings WHERE episode_id = ?').get(i)?.embedding;
+const id = Number(idArg), fold = foldArgs.map(Number);
+const critique = fs.readFileSync(file, 'utf8').trim();
+// Check everything before writing anything.
+const before = row(id) ?? fail(`lesson ${id} not found`);
+for (const f of fold) {
+  if (f === id) fail(`lesson ${id} can't be folded into itself`);
+  row(f) ?? fail(`lesson ${f} to fold not found`);
+}
+const oldVec = vec(id);
+const r = await mem.updateEpisode(id, { critique });
+const after = row(id);
+if (!after || after.critique !== critique || after.task !== before.task || after.input !== before.input) {
+  fail(`lesson ${id} didn't read back as written; nothing deleted (backup above)`);
+}
+if (critique !== (before.critique ?? '') && (!r.reembedded || Buffer.compare(vec(id) ?? Buffer.alloc(0), oldVec ?? Buffer.alloc(0)) === 0)) {
+  fail(`lesson ${id}'s embedding wasn't refreshed; nothing deleted (backup above)`);
+}
+console.log(`lesson ${id}: critique ${critique === (before.critique ?? '') ? 'unchanged' : 'rewritten and re-embedded'}`);
+for (const f of fold) {
+  await mem.deleteEpisode(f);
+  if (row(f)) fail(`lesson ${f} wasn't deleted`);
+  console.log(`lesson ${f}: folded into ${id} and deleted`);
+}
+db.close();
+JS

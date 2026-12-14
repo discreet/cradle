@@ -2388,6 +2388,52 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
     { echo "--reviewed didn't record today"; return 1; }
 }
 check "agentdb: a session's first prompt brings up its lessons, and the review is offered every 60 days" agentdb_recall
+agentdb_lesson() { # rewrites a critique and re-embeds it, keeping the id; merges delete folded lessons only after a good read-back
+  local d=$tmp/lesson a out c
+  a=$(realpath "$(cd "$HOME" && mise where npm:agentdb)/node_modules/agentdb") || return 1
+  rm -rf "$d" && mkdir -p "$d/store"
+  (cd "$HOME" && mise exec -- node --input-type=module - "$a" "$d/store/work.db" <<'JS'
+import { createRequire } from 'node:module';
+const [a, path] = process.argv.slice(2);
+const Database = createRequire(`${a}/package.json`)('better-sqlite3');
+const { SCHEMA_SQL } = await import(`${a}/dist/src/schemas/inline.js`);
+const db = new Database(path);
+db.exec(SCHEMA_SQL);
+const ins = db.prepare('INSERT INTO episodes (id, session_id, task, critique, reward, success) VALUES (?, ?, ?, ?, 0.9, 1)');
+ins.run(1, 's', 'Keep this task', 'Old text. Lessons used: none.');
+ins.run(2, 's', 'Fold me', 'Extra.');
+ins.run(3, 's', 'Leave me', 'Stay.');
+db.prepare('INSERT INTO episode_embeddings (episode_id, embedding) VALUES (?, ?)').run(1, Buffer.alloc(1536));
+db.close();
+JS
+  ) || { echo "couldn't make a test database"; return 1; }
+  run() { AGENTDB_LESSON_FAKE_EMBED=1 AGENTDB_LESSON_DIR=$d/store "$home/.local/bin/agentdb-lesson" "$@"; }
+  printf 'New text. Extra.\nLessons used: helped #9.\n' >"$d/c.txt"
+  # A fold id that isn't there stops it before any write.
+  ! out=$(run merge work 1 "$d/c.txt" 2 42 2>&1) && [[ $out == *"lesson 42 to fold not found"* ]] ||
+    { echo "missing fold id: $out"; return 1; }
+  c=$(sqlite3 "$d/store/work.db" "select count(*) from episodes; select critique from episodes where id = 1")
+  [[ $c == $'3\nOld text. Lessons used: none.' ]] || { echo "wrote before checking: $c"; return 1; }
+  out=$(run merge work 1 "$d/c.txt" 2) || { echo "merge failed: $out"; return 1; }
+  c=$(sqlite3 -separator '|' "$d/store/work.db" "select e.id, e.task, e.critique, case when m.embedding is null then 'none'
+    when m.embedding = zeroblob(1536) then 'old' else 'new' end from episodes e
+    left join episode_embeddings m on m.episode_id = e.id order by e.id")
+  [[ $c == $'1|Keep this task|New text. Extra.\nLessons used: helped #9.|new\n3|Leave me|Stay.|none' ]] ||
+    { echo "after the merge: $c"; return 1; }
+  [[ $out == *"lesson 1: critique rewritten and re-embedded"* && $out == *"lesson 2: folded into 1 and deleted"* ]] ||
+    { echo "merge output: $out"; return 1; }
+  # Backups: one per run that writes, the last 5 per database kept.
+  for _ in 1 2 3 4 5; do run edit work 3 "$d/c.txt" >/dev/null || { echo "edit failed"; return 1; }; done
+  c=$(find "$d/store/backups" -name 'work-*.db' | wc -l | tr -d ' ')
+  [[ $c == 5 && $(stat -f %Lp "$d/store/backups") == 700 ]] || { echo "backups: $c, mode $(stat -f %Lp "$d/store/backups")"; return 1; }
+  ! run merge work 1 "$d/c.txt" 1 >/dev/null 2>&1 || { echo "folded a lesson into itself"; return 1; }
+  ! run edit other 1 "$d/c.txt" >/dev/null 2>&1 || { echo "accepted an unknown database"; return 1; }
+}
+if [[ -n $(cd "$HOME" && mise where npm:agentdb 2>/dev/null) ]]; then
+  check "agentdb-lesson: rewrites a critique and re-embeds it, keeps the id, merges and backs up" agentdb_lesson
+else
+  skip "agentdb-lesson (agentdb not installed)"
+fi
 mcp_auth_check() { # notifies once a day while a server needs authentication, not when it's only offline
   local shims=$tmp/mcp-auth-mise/shims st=$tmp/mcp-auth-state
   rm -rf "$shims" "$st" && mkdir -p "$shims" "$st"
