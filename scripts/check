@@ -1396,6 +1396,10 @@ is_work() { # git identity or work folder; anything else, or no work identity, i
   ! "$home/.local/bin/is-work" "$w/mine" || { echo "personal repo is work"; bad=1; }
   ! "$home/.local/bin/is-work" "$w" || { echo "plain folder is work"; bad=1; }
   ! "$home2/.local/bin/is-work" "$tmp/work/notes" || { echo "work without a work identity"; bad=1; }
+  [[ $("$home/.local/bin/is-work" --folders) == "$tmp/work"$'\n'"$tmp/clients b" ]] ||
+    { echo "--folders: $("$home/.local/bin/is-work" --folders)"; bad=1; }
+  "$home2/.local/bin/is-work" --folders >"$w/none" && [[ ! -s $w/none ]] ||
+    { echo "--folders without a work identity"; bad=1; }
   # A work folder it can't enter (no Full Disk Access) is "can't tell", said out loud.
   local out st
   mkdir -p "$tmp/clients b" && chmod 000 "$tmp/clients b"
@@ -1676,6 +1680,15 @@ journal_data() { # today's work sessions and commits only, without the evening r
   git -C "$j/home/code/app" -c user.email=work@example.com -c user.name=Me -c commit.gpgsign=false \
     commit -q --allow-empty -m "feat: login page"
   git -C "$j/home/code/app" config user.email work@example.com
+  # A repo deeper than four folders below home, in a work folder, with a
+  # worktree beside it: listed once, with the worktree's commit.
+  local svc=$tmp/work/code/team/svc
+  rm -rf "$tmp/work/code" && mkdir -p "$svc"
+  git -C "$svc" init -q && git -C "$svc" config user.email work@example.com
+  git -C "$svc" -c user.name=Me -c commit.gpgsign=false commit -q --allow-empty -m "feat: deep service"
+  git -C "$svc" worktree add -q -b topic "$tmp/work/code/team/svc-topic/wt"
+  git -C "$tmp/work/code/team/svc-topic/wt" -c user.name=Me -c commit.gpgsign=false \
+    commit -q --allow-empty -m "feat: worktree change"
   # A folder find can't read (like ~/Movies/TV or the Photos library) isn't a failure.
   mkdir -p "$j/home/locked" && chmod 000 "$j/home/locked"
   # Run from $j: from inside the real home, mise's jq shim would find the real
@@ -1688,6 +1701,8 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -q '^claude: Added the login page.$' <<<"$out" ||
     ! grep -q '^claude: Done after midnight.$' <<<"$out" ||
     ! grep -q ' feat: login page$' <<<"$out" ||
+    ! grep -qxF "## $(cd "$svc" && pwd -P)" <<<"$out" || ! grep -qxF '## ~/code/app' <<<"$out" || grep -q 'svc-topic' <<<"$out" ||
+    [[ $(grep -c ' feat: worktree change$' <<<"$out") != 1 ]] || ! grep -q ' feat: deep service$' <<<"$out" ||
     ! grep -qE '^- [0-9]{2}:[0-9]{2} notion-update-page update_content aaaa1111: made \(~/code/app\)$' <<<"$out" ||
     ! grep -qE '^- [0-9]{2}:[0-9]{2} notion-create-pages - under bbbb2222: not made: Permission denied \(~/code/app\)$' <<<"$out" ||
     ! grep -qF -- "- (×2) refused: Read Claude requested permissions to read from /x/mode.md, but you haven't granted it yet. (journal run)" <<<"$out" ||
@@ -2355,7 +2370,8 @@ aws_sign_in_check() { # weekday mornings, notifies when the AWS sign-in expired;
 echo "\$@" >>"$s/aws-calls"
 case \$FAKE_AWS in
   ok) echo "123 arn:x user" ;;
-  expired) echo "please login using 'granted sso login --sso-start-url https://example --sso-region us-east-1'" >&2; exit 1 ;;
+  expired) printf '\\n\\033[0;33m[!] error retrieving IAM Identity Center token\\033[0m\\n' >&2
+    echo "please login using 'granted sso login --sso-start-url https://example --sso-region us-east-1'" >&2; exit 1 ;;
   *) echo "Could not connect to the endpoint URL" >&2; exit 255 ;;
 esac
 EOF
@@ -2370,8 +2386,11 @@ EOF
     { echo "not a read-only call on the default profile: $(<"$s/aws-calls")"; return 1; }
   out=$(run offline) && [[ $out == *"acct-a/Audit: Could not connect"* && ! -e $s/notes ]] ||
     { echo "offline notified or wasn't logged: $out"; return 1; }
-  out=$(run expired) && [[ $out == *"granted sso login"* && $(<"$s/notes") == *"AWS sign-in expired"* &&
-    $(<"$s/notes") == *assume* ]] || { echo "expired sign-in not raised: $out"; return 1; }
+  out=$(run expired) && [[ $(<"$s/notes") == *"AWS sign-in expired"* && $(<"$s/notes") == *assume* ]] ||
+    { echo "expired sign-in not raised: $out"; return 1; }
+  # Granted's report starts with a blank, coloured line: the log gets its first text, plain.
+  [[ $out == *"acct-a/Audit: [!] error retrieving IAM Identity Center token" && $out != *$'\e'* ]] ||
+    { echo "expired sign-in logged as: $(cat -v <<<"$out")"; return 1; }
   ! grep -qvE '^sts get-caller-identity ' "$s/aws-calls" || { echo "called more than sts: $(<"$s/aws-calls")"; return 1; }
   [[ $(plutil -extract ProgramArguments.1 raw "$p") == */.local/bin/aws-sign-in-check &&
     $(plutil -extract StartCalendarInterval raw "$p") == 5 &&

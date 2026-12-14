@@ -3,7 +3,9 @@
 # Claude Code session (its folder, the user's prompts and Claude's replies,
 # shortened), every Notion write Claude called in a work session or its
 # subagents (time, tool, command, page and whether it was made), and the
-# user's commits in the work git repos under the home folder. is-work decides what's work; personal activity is left out.
+# user's commits in the work git repos under the home folder and the work
+# folders, each repo once with its worktrees. is-work decides what's work;
+# personal activity is left out.
 # Usage: journal-data [YYYY-MM-DD]  (default: today). Exits 2, after
 # is-work's message, when macOS denies access to a work folder, and 1 when jq
 # is missing or fails, so a broken run isn't mistaken for a quiet day.
@@ -170,12 +172,23 @@ fi
 
 echo
 echo "# Commits on $day"
+home_real=$(cd "$HOME" && pwd -P) # git names repos by their real path
 {
   find "$HOME" -maxdepth 4 \( -name Library -o -name .Trash -o -name node_modules \
     -o -name .cache -o -name .local \) -prune -o -name .git -print 2>/dev/null |
     sed 's#/\.git$##' || true # find fails on folders macOS never lets it read (Photos, TV)
-  for cwd in "${cwds[@]}"; do git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true; done
-} | sort -u | while IFS= read -r repo; do
+  # Work folders keep repos deeper than that (<folder>/code/<repo>, and
+  # worktrees beside it in <repo>-<topic>/<worktree>).
+  "$is_work" --folders | while IFS= read -r f; do
+    find "$f" -maxdepth 4 \( -name node_modules -o -name .cache \) -prune -o -name .git -print 2>/dev/null |
+      sed 's#/\.git$##' || true
+  done
+  for cwd in "${cwds[@]}"; do echo "$cwd"; done
+} | while IFS= read -r dir; do
+  # A worktree counts as its main repo, whose `log --all` has its commits.
+  common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || continue
+  if [[ $common == */.git ]]; then echo "${common%/.git}"; else git -C "$dir" rev-parse --show-toplevel 2>/dev/null || true; fi
+done | sort -u | while IFS= read -r repo; do
   "$is_work" "$repo" || { (($? == 2)) && exit 2; continue; }
   [[ -d $repo/.obsidian ]] && continue # a vault's own backup commits
   email=$(git -C "$repo" config user.email 2>/dev/null) || continue
@@ -183,6 +196,6 @@ echo "# Commits on $day"
     --format='%h %s' 2>/dev/null) || continue
   [[ -n $log ]] || continue
   echo
-  echo "## ${repo/#$HOME/\~}"
+  echo "## ${repo/#$home_real/\~}"
   echo "$log"
 done

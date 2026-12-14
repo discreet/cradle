@@ -19,7 +19,9 @@ profile=$(sed -nE 's/^default[[:space:]]+([^#[:space:]]+).*/\1/p' "$list" 2>/dev
 if out=$(cd "$HOME" && aws sts get-caller-identity --profile "$profile" --output text 2>&1); then
   exit 0
 fi
-echo "$(date '+%F %T') $profile: $(head -1 <<<"$out")"
+# Granted's report starts with a blank line and is coloured: log its first
+# line with text, without the colour codes.
+echo "$(date '+%F %T') $profile: $(sed -E $'s/\x1b\\[[0-9;]*m//g' <<<"$out" | grep -m1 '[^[:space:]]')"
 if [[ $out == *"granted sso login"* ]]; then
   osascript -e 'display notification "Run assume in a terminal before work that needs AWS; Claude never signs in itself." with title "AWS sign-in expired"' 2>/dev/null || true
 fi

@@ -6,6 +6,8 @@
 # see ~/.config/git/config) or DIR is inside one of the work folders given to
 # chezmoi. Used by agentdb-mcp (which memory), journal-data (what the work
 # journal includes) and Claude (which Obsidian vault).
+# is-work --folders: prints the work folders, one per line (journal-data
+# looks for repos in them).
 set -uo pipefail
 
 # denied <folder>: cd failed; exit 2 if that's a permission error, not a
@@ -21,6 +23,10 @@ denied() {
 
 work={{ .workEmail | quote }}
 work_folders=({{ range splitList ";" .workFolders }}{{ if . }}{{ quote . }} {{ end }}{{ end }})
+if [[ ${1:-} == --folders ]]; then
+  [[ -z $work ]] || ((${#work_folders[@]} == 0)) || printf '%s\n' "${work_folders[@]}"
+  exit 0
+fi
 [[ -n $work ]] || exit 1
 dir=${1:-.}
 # A folder that's gone (an old session's) is still matched by its path.
