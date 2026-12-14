@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# template-drift: lists the work vault's templates that differ from their
+# master copies in private-cradle (its obsidian/Templates/, which the user
+# copies into the vault's Templates/ by hand), one line each: missing from
+# the vault, or different. Read-only: it never copies either way. The
+# evening journal's journal-data adds its lines to the day's setup friction,
+# so a copy that was missed, or edited in one place only, comes up in the
+# weekly setup review. No output when everything matches, or when there's no
+# private-cradle checkout or vault to compare.
+set -uo pipefail
+
+src=$HOME/.config/private-cradle/obsidian/Templates
+dst={{ .workVault | quote }}/Templates
+[[ -d $src && -d $dst ]] || exit 0
+(cd "$src" && find . -type f -name '*.md' | LC_ALL=C sort) | while IFS= read -r rel; do
+  rel=${rel#./}
+  if [[ ! -e $dst/$rel ]]; then
+    echo "$rel: missing from the vault's Templates"
+  elif ! cmp -s "$src/$rel" "$dst/$rel"; then
+    echo "$rel: differs from private-cradle's copy"
+  fi
+done

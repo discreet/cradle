@@ -571,7 +571,10 @@ proposed again without a reason. How a decision evolved is in git
   lines, and the journal log's failures, plus the previous day's headless
   runs after that day's report ran (deduped against `friction-<day>` in
   the journal's state, which each report rewrites; the user's call,
-  2026-12-05); the journal writes them as
+  2026-12-05), and on the day itself the vault templates that differ
+  from private-cradle's master copies (`template-drift`, read-only, never
+  copying either way; the user's call, 2026-12-14, after the round
+  templates' master copies went stale unnoticed); the journal writes them as
   `**Setup friction:**` under Terminal, leaving out blocks that worked as
   intended. **The setup review is a fixed block every Monday morning**
   (the user's words, 2026-12-11: "Put a fixed block every monday

@@ -184,7 +184,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   local h=$tmp/home-personal f bad=0
   for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
-    Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
+    .local/bin/template-drift Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
     Library/LaunchAgents/local.obsidian-morning.plist \
     Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
@@ -204,7 +204,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
 no_obsidian() {
   local h=$tmp/home-selfhosted bad=0 f
   # vault-sync and its agent are there only for private-cradle's backup (private_cradle_backup).
-  for f in .local/bin/journal-data .local/bin/daily-archive Library/LaunchAgents/local.daily-archive.plist; do
+  for f in .local/bin/journal-data .local/bin/daily-archive .local/bin/template-drift Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a vault: $f"; bad=1; }
   done
   ! grep -q Obsidian "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions Obsidian"; bad=1; }
@@ -1705,6 +1705,15 @@ journal_data() { # today's work sessions and commits only, without the evening r
   git -C "$svc" worktree add -q -b topic "$tmp/work/code/team/svc-topic/wt"
   git -C "$tmp/work/code/team/svc-topic/wt" -c user.name=Me -c commit.gpgsign=false \
     commit -q --allow-empty -m "feat: worktree change"
+  # Vault templates against private-cradle's master copies: one that matches,
+  # one that differs and one missing from the vault each come up once, as
+  # friction; a vault-only template (cradle's own) isn't compared.
+  local pt=$j/home/.config/private-cradle/obsidian/Templates vt="$vault/Templates/Drift test"
+  rm -rf "$vt" && mkdir -p "$pt/Drift test" "$vt"
+  echo same >"$pt/Drift test/Same.md" && echo same >"$vt/Same.md"
+  echo new >"$pt/Drift test/Round X.md" && echo old >"$vt/Round X.md"
+  echo only >"$pt/Drift test/Not copied.md"
+  echo vault >"$vt/Vault only.md"
   # A folder find can't read (like ~/Movies/TV or the Photos library) isn't a failure.
   mkdir -p "$j/home/locked" && chmod 000 "$j/home/locked"
   # Run from $j: from inside the real home, mise's jq shim would find the real
@@ -1713,6 +1722,7 @@ journal_data() { # today's work sessions and commits only, without the evening r
   out=$(cd "$j" && HOME=$j/home CLAUDE_CONFIG_DIR=$j/claude XDG_STATE_HOME=$j/home/.local/state \
     "$home/.local/bin/journal-data" "$today") || { chmod 755 "$j/home/locked"; echo "failed on an unreadable folder"; return 1; }
   chmod 755 "$j/home/locked"
+  rm -rf "$vt"
   if ! grep -q '^user: add a login page$' <<<"$out" ||
     ! grep -q '^claude: Added the login page.$' <<<"$out" ||
     ! grep -q '^claude: Done after midnight.$' <<<"$out" ||
@@ -1726,6 +1736,9 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -qF -- '- reported: the guard read 2 as a subcommand → drop redirections (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the hook refused <file> paths with spaces → quote them (~/code/app)' <<<"$out" ||
     [[ $(grep -c 'stored a lesson without searching first' <<<"$out") != 1 ]] ||
+    ! grep -qxF -- "- template drift: Drift test/Round X.md: differs from private-cradle's copy" <<<"$out" ||
+    ! grep -qxF -- "- template drift: Drift test/Not copied.md: missing from the vault's Templates" <<<"$out" ||
+    [[ $(grep -c 'template drift' <<<"$out") != 2 ]] ||
     ! grep -qF -- '- stored a lesson without searching first: recruiting agent (~/code/app)' <<<"$out" ||
     sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q '<what happened>' ||
     grep -q ECONNRESET <<<"$out" ||

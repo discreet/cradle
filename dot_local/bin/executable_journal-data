@@ -96,7 +96,8 @@ fi
 # refused for permission, blocked by a hook, or needing an approval nobody
 # could give (each kind, tool and message once, with a count; network drops
 # aren't friction); every "Setup friction:" line Claude or an agent wrote;
-# lessons stored without a search first; and the journal log's failure
+# lessons stored without a search first; vault templates that drifted from
+# private-cradle's copies (template-drift); and the journal log's failure
 # lines that day. Also the previous day's
 # headless runs: the evening run calls this early on, so what went wrong in
 # it afterwards lands here the next day, minus what that day's report
@@ -179,6 +180,11 @@ while IFS= read -r f; do
   [[ -r ${f%.jsonl}.meta.json ]] && who="$(jq -r '.agentType // "an"' "${f%.jsonl}.meta.json" 2>/dev/null) agent"
   friction+=("stored a lesson without searching first: $who (${cwd/#$HOME/\~})")
 done < <(find "$projects" -name '*.jsonl' -newermt "$day 00:00:00" 2>/dev/null)
+# Vault templates that drifted from private-cradle's master copies (today
+# only: it compares the files as they are now).
+if [[ $day == "$(date +%F)" && -x $(dirname "$0")/template-drift ]]; then
+  while IFS= read -r line; do friction+=("template drift: $line"); done < <("$(dirname "$0")/template-drift")
+fi
 # The journal log's failure lines from that day's runs.
 log=$HOME/Library/Logs/obsidian-journal.log
 if [[ -r $log ]]; then
