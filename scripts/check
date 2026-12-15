@@ -2856,6 +2856,17 @@ contribute_linear_refs() { # a Linear issue goes in a Refs: footer before the si
   return "$bad"
 }
 check "Claude: contribute puts a Linear issue in a Refs: footer before the sign-off, not the branch" contribute_linear_refs
+gh_stdout_only() { # every machine: gh's output is read from stdout alone, since gh prints agent hints on stderr
+  local h t bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+    grep -qF 'Read gh'"'"'s output from stdout alone, never with `2>&1`' <<<"$t" ||
+      { echo "${h##*/}: global instructions don't say to read gh from stdout alone"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: every machine reads gh's output from stdout alone, never with 2>&1" gh_stdout_only
 cradle_one_change_per_area() { # a cradle change waits for another run's uncommitted work in the same area
   local h t bad=0
   for h in "$home" "$home2" "$home3"; do

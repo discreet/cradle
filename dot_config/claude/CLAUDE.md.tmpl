@@ -158,6 +158,11 @@ approval or a request for changes are shown word for word first and
 posted only after the user's OK, exactly as shown. Review without
 `--comment`, show the findings, and post the ones the user keeps.
 
+Read gh's output from stdout alone, never with `2>&1`: when it sees an
+agent, gh prints hints on stderr (`gh pr view` on an open pull request
+adds a multi-line `gh event listen` hint), which `2>&1` mixes into
+piped results. Add `2>/dev/null` only when the hint gets in the way.
+
 Every commit, in every repo, follows Conventional Commits: a summary line
 of at most 50 characters in the imperative mood ("add", not "added"), and
 the body wrapped at 72 (the user's rules, quoted in cradle's CLAUDE.md,

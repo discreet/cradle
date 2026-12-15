@@ -452,6 +452,14 @@ proposed again without a reason. How a decision evolved is in git
   instructions reach them and gh is read-only for them in the work org.
   Rejected (the user's "1. no", 2026-12-15): "ask" permission rules on
   `gh pr comment`, `gh pr review` and `gh api` posts as a backstop.
+- **gh output is read from stdout alone** (the user's "A", 2026-12-15,
+  after a code agent's piped `gh pr view ... 2>&1` mixed in gh's
+  multi-line `gh event listen` hint): gh prints that hint on stderr, and
+  only when it sees an agent (`AI_AGENT`/`CLAUDECODE`; gh 2.106 has no
+  setting to turn it off), so sessions and agents never pipe gh with
+  `2>&1`. In the global instructions' "Git changes"; test
+  `gh_stdout_only`. Rejected: a `gh` wrapper that clears the agent
+  variables (hides that an agent is calling, a workaround).
 - **Tests are part of every code change** (the user's standing rule,
   2026-12-09, for all code agents and code sessions: "This needs to be a
   standing rule for all code agents; always validate tests when making
