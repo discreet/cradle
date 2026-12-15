@@ -284,8 +284,12 @@ this, so it's the cheapest and most consistent way to work.
   task, not the method: the agent's own file says how.
 - **A second session only when it pays:** real code changes in a repo, in a
   session started inside that repo (its own CLAUDE.md, tools and hooks load),
-  closed once the pull request is open; or a long setup project in this
-  repo. A one-line change can stay in the hub: the repo's agent edits, and the
+  closed once the pull request is open; multi-step git work there (a series
+  of restacks, several pull requests), whose agent reports would pile up in
+  the hub's history; or a long setup project in this repo. Before starting
+  a piece of work the hub tells you, unprompted, whether it fits the hub or
+  should move to its own session, and why. Routine runs it hands off (a
+  `sync`, a `refresh`, the LinkedIn queue) go to their agent on Sonnet. A one-line change can stay in the hub: the repo's agent edits, and the
   hub commits it with the `contribute` skill.
 - **Not sure where a task belongs?** Type `/workflow` (or ask "should this
   be its own session?") in the hub. The `workflow` skill answers hub, hub →
@@ -295,7 +299,10 @@ this, so it's the cheapest and most consistent way to work.
   It also points out signs the hub is drifting (reading code itself, long
   inline Notion work, a session running for days).
 - **Keep the hub fresh:** start a new session each morning, not yesterday's
-  with `--continue`, and `/clear` between unrelated work. Use `--continue`
+  with `--continue`, and `/clear` between unrelated work. The hub suggests
+  `/clear` (or `/compact` while work is in flight) itself at natural
+  boundaries: a block change, a finished workstream, a big agent report
+  digested; the daily note already holds the state. Use `--continue`
   only when work was still in flight when the session ended: an agent that
   hadn't reported, an approval not yet given, a draft partway through.
   What lasts is already outside the conversation (rules in CLAUDE.md and
@@ -551,7 +558,8 @@ it runs `claude`: in a shell, through its shims (the evening journal) or with
 |---|---|
 | Settings (theme, env, plugins, marketplaces, permissions, hooks) | Add keys to `.chezmoitemplates/claude-settings.json` (it already makes `chezmoi apply` and `update` always ask first). `modify_settings.json` merges them into the live file, so these values win, and anything Claude Code writes itself (`/model`, `/config`) is kept. Deleting a key here doesn't remove it from the live file; remove it there too. `false`, empty and `0` values can't override a live value either. |
 | Plugins | Add `"name@marketplace": true` under `enabledPlugins`. Claude Code installs them at the next session start. |
-| Global instructions, rules, agents, commands | Plain files under `dot_config/claude/`. `CLAUDE.md` there says this Mac is managed from this repo, and that Claude edits only what you own, with your approval (never a colleague's document, a shared wiki or another team's system, and no to-dos for other people unless you ask), how Claude manages your Google Calendar ("Calendar": when you ask, with your OK for the exact change before anything that emails other attendees, and never editing events others organised), that Claude only drafts for social media ("Social media": comments, posts and repost captions for you to paste; it never posts, comments, likes or reposts on your accounts, and never opens LinkedIn in a browser, since LinkedIn's terms forbid automated activity; `linkedin-guard`, below, backs it up), how every repo's git changes are made ("Git changes": Conventional Commits in every repo, and a pointer to the `contribute` skill, below), and that tests are part of every code change ("Tests": run and update the repo's tests, add tests for new or changed code in the same commit, nothing is done or committed until they pass, and say why when one can't be written; the code agents carry it too); add rules as `dot_config/claude/rules/*.md` and agents as `dot_config/claude/agents/<name>.md`. |
+| Global instructions, rules, agents, commands | Plain files under `dot_config/claude/`. `CLAUDE.md` there says this Mac is managed from this repo, and that Claude edits only what you own, with your approval (never a colleague's document, a shared wiki or another team's system, and no to-dos for other people unless you ask), that what Claude finds in a note or to-do is checked against the live source before it asks you to act on it (a Notion fetch can be stale, so a data source query or the page's edit time; if it can't check, it says so), that Claude manages your Google Calendar when you ask ("Calendar", a pointer to the `calendar` skill below), that Claude only drafts for social media ("Social media": comments, posts and repost captions for you to paste; it never posts, comments, likes or reposts on your accounts, and never opens LinkedIn in a browser, since LinkedIn's terms forbid automated activity; `linkedin-guard`, below, backs it up), how every repo's git changes are made ("Git changes": Conventional Commits in every repo, and a pointer to the `contribute` skill, below), and that tests are part of every code change ("Tests": run and update the repo's tests, add tests for new or changed code in the same commit, nothing is done or committed until they pass, and say why when one can't be written; the code agents carry it too); add rules as `dot_config/claude/rules/*.md` and agents as `dot_config/claude/agents/<name>.md`. Every session loads this file and every agent's and skill's description, so they stay lean (2026-12-15): a rule only some tasks need lives in a skill with a one-line pointer here, and each description says when to use it and its key limits in at most 700 bytes (`scripts/check` checks it, private-cradle's too) |
+| Skill: calendar | `dot_config/claude/skills/calendar/`: your rules for changing your Google Calendar (a request naming the change is the OK, an open one gets the exact changes shown first, your OK naming who's notified before anything that emails other attendees, events others organised only get your reply, a day plan goes on the calendar only when you ask, 30-minute default, rooms by their resource address). The global instructions' "Calendar" points to it, so it loads only for calendar work |
 | Skill: vault-notes (work vault) | `dot_config/claude/skills/vault-notes/`: where repo deep dives, project notes and initiative research live in the work vault, their properties, and how they mirror Notion one way. The global instructions point to it, so it loads only when Claude writes one of those notes |
 | Skill: notion-editing | `dot_config/claude/skills/notion-editing/`: the rules for every Notion write (ownership by ancestry; which changes go in as suggested edits, which are made directly and logged, and which need your OK; what counts as your OK, exact scope, checks before and after, logging, full-width pages). The agents that write to Notion load it; the global instructions keep only a short "Notion" section |
 | Skill: workflow | `dot_config/claude/skills/workflow/`: `/workflow` checks where a task should run under the one-hub workflow ("Working with Claude"): in the hub, handed to an agent, or in a separate session in its own tab, with the next step ready and any signs the hub is drifting |
@@ -604,7 +612,7 @@ know:
 | Connector | Access needed | What in cradle depends on it |
 |---|---|---|
 | Slack | read | The journal's `## Slack` section (conversations you were in, mentions, DMs). |
-| Google Calendar | read and write | The journal's `## Meetings` section (the evening run and the start-of-session catch-up) and `/journal agenda` (today's meetings as headings to take notes under), which only read it. Write access lets Claude manage your calendar when you ask (global instructions, "Calendar"): create, update, move and delete events and reply to invites. A request naming the change is your OK for it; an open one ("clear my afternoon") gets the exact changes shown first; a change that would email other attendees needs your OK for it, saying who's notified; events others organised only get your reply. New events, and slot searches for them, are 30 minutes unless you give another length; when no 30-minute slot fits, Claude says so and offers the options. Rooms are checked and booked by their `@resource.calendar.google.com` address: the connector has no room directory, and Notion Calendar's room search needs Workspace admin access. No allow rule (your call, 2026-12-09): each write goes through Claude Code's permission check, and the headless journal runs aren't allowed any. |
+| Google Calendar | read and write | The journal's `## Meetings` section (the evening run and the start-of-session catch-up) and `/journal agenda` (today's meetings as headings to take notes under), which only read it. Write access lets Claude manage your calendar when you ask (the `calendar` skill, which the global instructions' "Calendar" points to): create, update, move and delete events and reply to invites. A request naming the change is your OK for it; an open one ("clear my afternoon") gets the exact changes shown first; a change that would email other attendees needs your OK for it, saying who's notified; events others organised only get your reply. New events, and slot searches for them, are 30 minutes unless you give another length; when no 30-minute slot fits, Claude says so and offers the options. Rooms are checked and booked by their `@resource.calendar.google.com` address: the connector has no room directory, and Notion Calendar's room search needs Workspace admin access. No allow rule (your call, 2026-12-09): each write goes through Claude Code's permission check, and the headless journal runs aren't allowed any. |
 | Google Drive | read and write | Searching Drive from Claude, and meeting notes docs attached to calendar events, which the journal reads. Write access lets Claude create files. |
 | Google Docs | read and write | Creating and editing Docs from Claude, and reading meeting notes for the journal. |
 | Google Sheets | read and write | Creating and editing Sheets from Claude. |
@@ -857,6 +865,14 @@ or MCP server:
   (below).
 - **Work steps:** the journal also follows `journal.md` in private-cradle
   (see Claude Code), which can add sections of its own.
+- **Cheap routine runs** (2026-12-15): the evening, retry and morning runs
+  use Sonnet (`claude -p --model sonnet`), and so does the `journal` skill
+  in a session (`model: sonnet`: `/journal agenda`, `/journal close` and
+  the catch-ups `journal-check` starts). Their prompt gives the run's
+  start time and a checks folder, `~/.local/state/cradle/journal/checks/`,
+  kept between runs, where private-cradle's steps keep their change
+  checks: a step whose sources haven't changed since it last ran is
+  skipped and writes nothing, so a quiet day costs little.
 - **Morning steps:** a second LaunchAgent, `local.obsidian-morning`,
   runs `obsidian-journal morning` on weekdays at 09:30 (on waking, if the
   Mac was asleep), so the day's notes are ready before it starts. It

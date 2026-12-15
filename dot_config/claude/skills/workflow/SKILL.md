@@ -19,7 +19,8 @@ Go down the list; the first match wins.
    specialist's area that its rules leave to the hub (such as a card lookup
    during a meeting), and coordinating agents.
 2. **Hub → an agent, in the background:** anything an agent covers, even if
-   it's long. A question about a repo, a deep dive or a small edit there
+   it's long, except multi-step git work in a repo (rule 3). A question
+   about a repo, a deep dive or a small edit there
    goes to that repo's agent; a change to the machine's setup to
    `cradle-maintainer`; a Notion write to the Notion agent for its area
    (private-cradle's README lists the agents). A follow-up continues the
@@ -30,6 +31,10 @@ Go down the list; the first match wins.
      tests, iterating on a design or on CI, anything you'd want the repo's
      own CLAUDE.md, tools and hooks for. Start it inside the repo; close it
      once the pull request is open;
+   - **multi-step git work** in a repo: a series of restacks, several pull
+     requests, anything that would take more than a report or two from an
+     agent, since every report lands in the hub's history (the user's call,
+     2026-12-15, after a day of restacks run through agents from the hub);
    - **a long setup project** in cradle (an hour or more of back-and-forth).
 
    Never for work an agent can do, and never one session or tab per area or
@@ -72,7 +77,10 @@ Mention any you see, even if the user asked about something else:
 - one specialist topic has gone back and forth for many turns in the hub
   (→ hand it to its agent, or a separate session if it's real code work);
 - the session has run for days, or was compacted (→ start fresh: a new
-  session, or `/clear` between unrelated work).
+  session, or `/clear` between unrelated work);
+- a block, a workstream or a big agent report has just been finished or
+  digested (→ suggest `/clear`, or `/compact` while work is in flight: the
+  daily note holds the state).
 
 ## Answer
 

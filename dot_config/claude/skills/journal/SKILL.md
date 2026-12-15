@@ -1,6 +1,7 @@
 ---
 name: journal
-description: Write or refresh the "Meetings", "Terminal" and "Slack" sections (and any private-cradle adds) of a daily note in the user's work Obsidian vault, summarising a day's Google Calendar meetings (with the user's own notes), work Claude Code sessions, work git commits and the Slack conversations the user took part in or was mentioned in. Also adds today's meetings to the note as headings to take notes under (`/journal agenda`), and closes out the day's hub session (`/journal close`: background agents that haven't reported, then pending approvals, waiting-on items and in-flight work into today's note as open items, so tomorrow's fresh session picks them up). Use when the user asks to journal, log or summarise their day (or a given date) into Obsidian, to add today's meetings or agenda to their daily note, or to close out, wrap up or end their day; the evening LaunchAgent also runs it.
+description: Write or refresh a work daily note's "Meetings", "Terminal" and "Slack" sections (and any private-cradle adds) from the day's Calendar meetings and the user's notes, work Claude Code sessions, git commits and Slack conversations; add today's meetings as note headings (`/journal agenda`); and close out the hub's day (`/journal close`: open items into today's note for tomorrow's fresh session). Use when the user asks to journal, log or summarise a day into Obsidian, add today's agenda, or close out, wrap up or end their day; the evening LaunchAgent also runs it.
+model: sonnet
 ---
 
 # Journal

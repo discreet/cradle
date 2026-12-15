@@ -149,13 +149,15 @@ and every tag.
 | A file from someone else's repo | `.chezmoiexternal.toml`, pinned to a commit, with a link to its history above the entry |
 | A Neovim plugin | `dot_config/nvim/lua/plugins/`; then `chezmoi re-add ~/.config/nvim/lazy-lock.json` after it installs. Its language server goes in mise and `vim.lsp.enable` in `plugins/lsp.lua` |
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
-| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
-| A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
+| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. Its `description` says when to use it and its key limits in at most 700 bytes (every session loads every description; the rules go in the body; `scripts/check`'s `short_descriptions`, private-cradle's included). The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
+| A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it, and a `description` of at most 700 bytes, as for agents. A rule only some tasks need goes in a skill, with a one-line pointer in the global instructions, rather than in the global instructions themselves. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
-| Rules for changing the user's calendar | the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`), its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
+| Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
+| How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
+| Which model a scheduled or routine run uses | `obsidian-journal`'s `--model sonnet` (tested in `evening_run` and `morning_run`); a skill's `model:` frontmatter (the `journal` skill, tested by `journal_on_sonnet`; private-cradle's `linkedin`); the hub's hand-offs, in the global instructions |
 | Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; the backstop hook `dot_local/bin/executable_linkedin-guard`, registered on every machine in `modify_settings.json`, and its test `linkedin_guard`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
@@ -666,9 +668,11 @@ proposed again without a reason. How a decision evolved is in git
   areas to theirs), continued for follow-ups; the hub records the to-do,
   points to where the work lives and keeps indexes and links tidy. A
   separate session only for real code changes (started inside the repo)
-  or a long setup project. Rejected: a terminal tab or session per area
-  or per agent (the user's earlier layout), and handing work to separate
-  sessions when an agent can do it. The hub starts in the work folder so
+  or a long setup project, and since 2026-12-15 multi-step git work in a
+  repo (a series of restacks, several pull requests; "Token budget").
+  Rejected: a terminal tab or session per area or per agent (the user's
+  earlier layout), and handing work to separate sessions when an agent
+  can do it in a report or two. The hub starts in the work folder so
   lessons land in the work database. Changing the Rex layout to match is
   deferred until the user asks. When unsure, the user runs `/workflow`
   (the `workflow` skill, 2026-12-04): a verdict (hub, hub → agent, a pane
@@ -702,6 +706,44 @@ proposed again without a reason. How a decision evolved is in git
   instructions: the block now and next, overruns, off-plan requests into
   "Open" blocks unless urgent, one PushNotification at a block change
   when the user is likely away).
+- **Token budget** (the user's answers, 2026-12-15, to the hub's
+  suggestions after a week of 224 MB of hub logs and the org's monthly
+  usage limit hit on 2026-12-14: "3: set the model to sonnet for this",
+  "5. Agreed", "4. Agreed, the nightly and morning syncs shouldn't do
+  much if there are no changes", and for the hub "1. Be better about
+  suggesting when to do this" and "2. You are supposed to be prompting
+  me when this makes sense vs when it doesn't, be more proactive.
+  Yesterday is a great example."; disconnecting unused claude.ai
+  connectors, "6", is the user's own step). **Sonnet for routine runs:**
+  `obsidian-journal` runs `claude -p --model sonnet` (evening, retry and
+  morning; the skills they invoke run on it too), the `journal` skill and
+  private-cradle's `linkedin` skill (its `post` mode too) have `model:
+  sonnet`, so `/journal agenda`, `/journal close` and `journal-check`'s
+  catch-ups in the hub run on Sonnet as well (the user's "3. Put on
+  Sonnet", 2026-12-15), and the hub hands a routine
+  `sync`, `refresh` or LinkedIn queue to its agent with `model: sonnet`.
+  Opus stays for design work, reviews, the repo agents and
+  `cradle-maintainer`. **Diff-first:** the runs give their start time and
+  a checks folder kept between runs (`~/.local/state/cradle/journal/checks/`);
+  private-cradle's steps check each source cheaply before loading a skill
+  and skip a step whose sources haven't changed, writing nothing, and
+  list a drift or a changed page once, not day after day (private-cradle's
+  `journal.md`, "Change checks"). A session's catch-up runs every step.
+  **Lean always-loaded text:** rules only some tasks need move into skills
+  with a one-line pointer (the calendar rules to the `calendar` skill;
+  the commit rule's quotes stay in "Commits and releases" here), and every
+  agent's and skill's description says when to use it and its key limits
+  in at most 700 bytes (`short_descriptions`). No rule is dropped: each
+  moved sentence is in the skill or file the pointer names. **The hub
+  keeps its history small:** before starting work it says, unprompted,
+  whether the work fits the hub or belongs in its own session in the repo,
+  and why (a long series of restacks or multi-PR work handed to agents
+  from the hub, as on 2026-12-14, is the case to avoid: each report lands
+  in the hub's history); and it suggests `/clear` (or `/compact` with work
+  in flight) at a block change, a finished workstream or a big agent
+  report digested. This refines "One hub session, specialist agents":
+  multi-step git work in a repo now goes to a session there even when an
+  agent could do it.
 - **Linear: writes only in the user's listed teams** (the user's calls,
   2026-12-07). A Linear agent (private-cradle) writes freely inside the
   teams private-cradle's `claude/linear-guard` lists for routine work
@@ -750,6 +792,17 @@ proposed again without a reason. How a decision evolved is in git
   refused). The key itself never appears in chat, files, transcripts or
   the environment. Rejected: the connector alone (it can't manage team
   settings), a key in an environment variable or file.
+- **Validate before the user acts** (the user's rule, 2026-12-15, word for
+  word: "Be better about validating what you find. You could have had me
+  delete something that wasn't necessary", after the hub sent them to
+  delete a Notion row that was already gone, trusting a to-do and a stale
+  fetch; only a data source query showed it): in the global instructions
+  on every machine, before asking the user to act on something from a
+  note, a to-do or an earlier result (above all a delete or a change),
+  Claude checks its current state at the live source, for Notion a data
+  source query or the page's last edit time, not a fetch alone, and says
+  when it can't check instead of presenting it as fact. Test:
+  `validate_rule`.
 - **Claude edits only what the user owns, with their approval** (the user's
   rule, 2026-12-02, global instructions on every machine): never what
   someone else owns, even when access allows (a colleague's document, a
@@ -762,7 +815,7 @@ proposed again without a reason. How a decision evolved is in git
 - **Google Workspace** only through connectors (Calendar for the journal
   and for managing the user's calendar; Drive, Docs, Sheets for search and
   edits), connected in the claude.ai account; nothing for it lives here
-  beyond the journal and the global instructions' "Calendar". Rejected: a local Google MCP
+  beyond the journal and the `calendar` skill. Rejected: a local Google MCP
   server, Workspace APIs with an OAuth client, `gcloud` for Workspace, the
   Google Drive app.
 - **Social media: Claude drafts, the user posts** (the user's ask,
@@ -807,8 +860,9 @@ proposed again without a reason. How a decision evolved is in git
   rule stays the guard.
 - **Claude manages the user's calendar, not just reads it** (the user's
   call, 2026-12-09: "I want cradle to be able to manage my calendar, not
-  just read from it"): in the global instructions' "Calendar", any
-  interactive session creates, updates, moves and deletes events and
+  just read from it"): in the `calendar` skill (moved from the global
+  instructions' "Calendar" on 2026-12-15, which now points to it; see
+  "Token budget"), any interactive session creates, updates, moves and deletes events and
   replies to invites through the Google Calendar connector when the user
   asks. The request naming the change is the OK; an open request gets the
   exact changes shown first. Kept from the standing rules: events someone

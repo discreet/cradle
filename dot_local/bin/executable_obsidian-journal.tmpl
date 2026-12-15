@@ -41,6 +41,10 @@
 # session as a failed run), and journal-check holds sessions' catch-ups while
 # one writes. `obsidian-journal status` says whether a run is writing now
 # (exit 1 when one is), for a session about to write the same note.
+# Routine runs use Sonnet (the user's call, 2026-12-15, to save tokens), and
+# the prompt gives the run's start time and a checks folder kept between
+# runs, where private-cradle's steps keep their change checks: a step whose
+# sources haven't changed since it last ran is skipped.
 set -euo pipefail
 mode=${1:-evening}
 dir="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
@@ -71,7 +75,8 @@ PATH="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims:$HOME/.local/bin:/Library/
 # journal-data leaves out sessions in this folder, so this run isn't journaled.
 vault={{ .workVault | quote }}
 today=$(date +%F)
-mkdir -p "$dir"
+started=$(date +%FT%H:%M)
+mkdir -p "$dir/checks"
 echo "== $(date)${1:+ ($1)}"
 # One run per mode at a time: a second one leaves it to the first.
 lock=$dir/running-${mode/retry/evening}
@@ -188,7 +193,7 @@ claude_run() {
       if command -v vault-sync >/dev/null; then vault-sync || true; fi
       [[ $prompt == *"$again" ]] || prompt+=$again
     fi
-    if (cd "$dir" && claude -p "$prompt" --permission-mode acceptEdits \
+    if (cd "$dir" && claude -p "$prompt" --model sonnet --permission-mode acceptEdits \
       --allowedTools "${allow[@]}" --disallowedTools "${deny[@]}") 2>&1 | tee "$out"; then
       rm -f "$out"
       return 0
@@ -271,7 +276,7 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   why=""
   # A headless run can't ask, so a compound command (cd, a loop, a pipe into
   # sort) is refused even when each part only reads.
-  hint=" This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs; quote a pattern with spaces, never a backslash before a space)."
+  hint=" This run started at $started; the steps' change checks keep their files in $dir/checks (kept between runs). This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs; quote a pattern with spaces, never a backslash before a space)."
   if [[ $mode == morning ]]; then
     if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you.$hint" \
       "${tools[@]}" -- "${deny[@]}"; then

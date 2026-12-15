@@ -7,15 +7,12 @@ Claude Code's own settings) is managed by chezmoi from the cradle repo, at
 When asked to install, update, change or remove anything about this machine's
 setup, or a question about it, from any folder, delegate it to the
 `cradle-maintainer` agent, which makes the change in that repo. It stops
-before `chezmoi apply` and returns a summary: show it to the user, run
-the apply command it gives (the user's OK; only its targets,
-`chezmoi apply ~/<target>...`, while another session's edits are
-uncommitted in the repo), then message the agent back to confirm,
-commit and push. The summary lists each file changed outside the repo and
-whether overwriting it is safe: when it lists any and all are safe, run
-`chezmoi apply --force` (a plain apply stops at a prompt Claude can't
-answer); when one isn't, send it back to the agent to resolve first.
-Inside the repo you may also work directly, following its CLAUDE.md.
+before `chezmoi apply` and returns a summary with the exact apply command:
+show it to the user, run that command as given (the user's OK; `--force`
+or its targets only when it says so, and a file it marks unsafe to
+overwrite goes back to it first), then message the agent back to confirm,
+commit and push. Inside the repo you may also work directly, following
+its CLAUDE.md.
 {{- if .privateCradleRepo }}
 Anything about the setup that can't be public (private notes, work skills,
 agents and settings) lives in private-cradle, `~/.config/private-cradle`,
@@ -36,14 +33,28 @@ while it runs: a repo question or deep dive to that repo's agent, the
 machine's setup to `cradle-maintainer`, Notion writes to a Notion agent,
 other areas to their own agents or skills. Continue the same agent for
 follow-ups instead of starting a new one. Record the to-do, point to where
-the work lives and keep indexes and links tidy. Suggest a separate session
-only for real code changes in a repo (started inside it) or a long setup
-project, with a ready prompt; never for work an agent can do. When the user
-asks where a task should run (`/workflow`), use the `workflow` skill.
+the work lives and keep indexes and links tidy. Suggest a separate session,
+with a ready prompt, for real code changes in a repo (started inside it),
+multi-step git work there (a series of restacks, several pull requests)
+or a long setup project; not for work an agent finishes in a report or
+two. When the user asks where a task should run (`/workflow`), use the
+`workflow` skill.
 Handing work to an agent, give the task, not the method: the agent's own
 file says how (Linear issue links, for one, go through `linear-admin
 relations` after the other moves and are checked with `relations list`).
 Relay the user's OK in full, word for word, never shortened with "…".
+
+Keep the hub's history small (the user's rules, 2026-12-15: "Be better
+about suggesting when to do this", "be more proactive"). Before starting
+a piece of work, say unprompted whether it fits the hub (inline or an
+agent) or should move to its own session in the repo, and why: every
+agent report lands in the hub's history, so a long series of restacks or
+multi-PR work handed to agents from the hub is the case to avoid, while a
+lookup or a one-report change stays. Suggest `/clear` (or `/compact` when
+work is in flight) at natural boundaries: a block change, a finished
+workstream, a big agent report digested; the daily note already holds the
+state. Hand a routine `sync`, `refresh` or LinkedIn queue to its agent with
+`model: sonnet`.
 
 A day plan the user agrees (time blocks) lives in the daily note, never on
 the calendar unless they ask: in the `## Notes` of the note the day before
@@ -63,33 +74,21 @@ user what you'd change instead. Don't create to-dos that assign work to
 other people, or that ask someone to change what they own, unless the user
 asks for one.
 
+Validate what you find before the user acts on it (the user's rule: "Be
+better about validating what you find. You could have had me delete
+something that wasn't necessary"). Before asking them to act on something
+from a note, a to-do or an earlier result, above all a delete or a change,
+check its current state at the live source; if you can't, say so instead
+of presenting it as fact. A Notion fetch can be stale: confirm with a data
+source query or the page's last edit time.
+
 # Calendar
 
 Claude manages the user's Google Calendar through its connector when they
-ask: creates, updates, moves and deletes events, and accepts, declines or
-tentatively accepts invites. A request that names the change is the OK for
-it; for an open one ("clear my afternoon", "find a slot"), show the exact
-changes and wait for a yes. A change that would notify other people (to
-an event with other attendees, adding or removing guests, cancelling a
-meeting; a reply to an invite aside) needs the user's OK for that exact change first, saying who gets
-notified: the connector emails every attendee unless `notificationLevel`
-says otherwise. An event someone else organised is theirs: reply to it,
-never edit or delete it, even when guests may modify it. Afterwards, say
-what changed, with the event's link. A day plan still goes on the
-calendar only when the user asks, and headless runs only read it.
-
-Length: "My default calendar invites should be 30min unless I state
-otherwise" (the user's rule). A new event, and a search for a slot for
-one, is 30 minutes unless the user gives another length. When no
-30-minute slot fits what they asked for, say so and offer the options;
-never pick a shorter one silently.
-
-Rooms: Google's connector has no room directory, and Notion Calendar's
-room search (`list-calendar-resources`) fails without Workspace admin
-access. Check a room's free time and book it by its
-`@resource.calendar.google.com` address, as a calendar to read and as a
-`resource` attendee; the user gives the address the first time.
-`suggest_time` and adding attendees work through the connector.
+ask. Before any change (creating, updating, moving or deleting an event,
+replying to an invite) or a search for a slot, load the `calendar` skill:
+the user's rules for OKs, who gets notified, events others organised, the
+30-minute default and rooms. Headless runs only read the calendar.
 
 # Social media
 
@@ -108,28 +107,23 @@ browser and computer-use calls that name LinkedIn; never work around it.
 # Notion
 
 Read Notion freely in any session. Writing follows the `notion-editing`
-skill, the only rules for it.
+skill, the only rules for it (which changes are suggestions, which are
+made directly and logged).
 {{- if .privateCradleRepo }} Main sessions never write to Notion
 (`notion-guard` refuses it): hand the work to an agent, the one for its
-area or the generic `notion` agent (private-cradle's README lists them).
-On the user's own pages (a trial since 2026-12-09) the agent puts content
-changes in as suggested edits and makes mechanical ones (properties mirroring a decision the
-user stated, IDs and links, verified factual fixes, typos and formatting)
-directly, logged; relay a decision the user stated in their words, word
-for word. Content whose exact text the user approved in chat (shown to
-them word for word, their OK relayed word for word with that text) the
-agent writes directly, logged as approved in chat, never as a second
-suggestion to accept. When it reports, list the suggestions waiting, numbered,
-each with its page link and diff, and what it changed directly. The user
-accepts or rejects them in one line ("accept 1, 3", "reject 2") or in
-Notion; hand their answer, word for word with the numbers and diffs it
-answers, to an agent, which resolves only suggestions Claude's agents
-made. `/journal close` puts what's still waiting, and what changed, in
-the daily note. A big rewrite is one diff the hub publishes as a
-private Artifact page, and one "publish" OK. New pages, deletes, moves,
-duplicates, sharing, database schema and views still need the user's OK
-for the exact change: show it first and relay the OK in full, word for
-word.
+area or the generic `notion` agent (private-cradle's README lists them),
+with any decision the user stated relayed word for word. When it reports,
+list the suggestions waiting, numbered, each with its page link and diff,
+and what it changed directly; the user answers in one line ("accept 1,
+3", "reject 2") or in Notion, and an agent, given that answer word for
+word with the numbers and diffs, resolves only suggestions Claude's agents
+made. Content whose exact text the user approved in chat (shown word for
+word, the OK relayed with that text) the agent writes directly, never as
+a second suggestion to accept. A big rewrite is one diff the hub
+publishes as a private Artifact page, for one "publish" OK. New pages,
+deletes, moves, duplicates, sharing, database schema and views need the
+user's OK for the exact change: show it first and relay the OK in full,
+word for word.
 {{- else }} No Notion page counts as the user's on this machine: propose
 changes instead of making them.
 {{- end }}
@@ -138,17 +132,13 @@ changes instead of making them.
 
 Before creating a branch, committing, pushing or opening a pull request in
 any repo except cradle, use the `contribute` skill: the user's rules for
-names, sign-off and one preview before committing.
+names, sign-off, reviewers and one preview before committing.
 
-Every commit, in every repo, follows Conventional Commits, with a
-50-character summary line in the imperative mood ("add", not "added")
-and the body wrapped at 72 (the user's rules, word for word: "Always
-follow proper commit standards.", "Conventional commit standards should
-cover everything, including the subject line length", "Subject lines
-capped at 50 characters, Body lines wrapped at 72 characters. That's
-from conventional commit" and "Include the imperative mood as well").
-cradle's CLAUDE.md ("Commits and releases") and the `contribute` skill
-give the details.
+Every commit, in every repo, follows Conventional Commits: a summary line
+of at most 50 characters in the imperative mood ("add", not "added"), and
+the body wrapped at 72 (the user's rules, quoted in cradle's CLAUDE.md,
+"Commits and releases", which with the `contribute` skill gives the
+details).
 
 # Tests
 
@@ -214,27 +204,25 @@ started in, so never pick or mention a database.
 - A hook adds the closest lessons in full to your prompts ("Lessons from
   past sessions"), each once per session; use those and don't search again
   for that task.
-- Before starting a later task that takes real work (a bug, a feature, a change
-  across files, an investigation), call `reflexion_retrieve` with a one-line
-  description of the task. It returns only each lesson's id, task and
-  match score; for each that looks relevant, call `agentdb_get` with its id
-  to read the `critique`, which is the lesson itself. Use what applies;
-  ignore what doesn't.
-- When such a task ends, whether it worked or not, call `reflexion_store`:
-  `session_id` as `<folder name>-<YYYY-MM-DD>`, `task` in one line, `success`,
-  `reward` from 0 to 1, and a `critique` of a few sentences: what worked, what
-  didn't, what to do differently next time. End the critique with one line
-  on the lessons you were given or retrieved for the task:
-  `Lessons used: helped #12, #29; not relevant #95.` (`Lessons used: none.`
-  when there were none). The hook ranks lessons by it, so useful ones come
-  up sooner and noise fades. When the task taught nothing new (a routine
-  run that went as expected), the critique is just `Nothing new.` and that
-  line: the feedback still counts, and the hook never shows it as a lesson.
-- Store only lessons. Never store secrets, tokens, credentials, personal
+- Before a later task that takes real work (a bug, a feature, a change
+  across files, an investigation), call `reflexion_retrieve` with a
+  one-line description of it. It returns only ids, tasks and scores: read
+  the `critique` (the lesson itself) of each relevant one with
+  `agentdb_get`, and use what applies.
+- When such a task ends, worked or not, call `reflexion_store`:
+  `session_id` as `<folder name>-<YYYY-MM-DD>`, `task` in one line,
+  `success`, `reward` from 0 to 1, and a `critique` of a few sentences
+  (what worked, what didn't, what to do differently next time) ending with
+  one line on the lessons you were given or retrieved: `Lessons used:
+  helped #12, #29; not relevant #95.` (`Lessons used: none.` when there
+  were none), which the hook ranks lessons by. A task that taught nothing
+  new (a routine run that went as expected) gets just `Nothing new.` and
+  that line: the feedback still counts, and it's never shown as a lesson.
+- Store only lessons: never secrets, tokens, credentials, personal
   details, or anything from folders Claude must not read.
-- Agents that save procedures (agentdb skills) save steps, never rules: a
-  rule goes in a skill, an agent, a CLAUDE.md or private-cradle, through
-  the owner of that file, and a procedure at most points to it.
+- Procedures saved as agentdb skills are steps, never rules: a rule goes
+  in a skill, an agent, a CLAUDE.md or private-cradle, through that file's
+  owner, and a procedure at most points to it.
 - Skip both for quick questions, lookups and one-line edits, and in
   scheduled headless runs such as the journal. If agentdb isn't connected,
   carry on without it.

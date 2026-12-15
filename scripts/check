@@ -8,6 +8,10 @@
 set -uo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# The private-cradle checkout whose agents, skills and steps the checks read
+# (it isn't in this repo): the live one, or a staged worktree with
+# PRIVATE_CRADLE=~/.config/private-cradle-changes/<slug>.
+pcdir=${PRIVATE_CRADLE:-$HOME/.config/private-cradle}
 tmp=$(mktemp -d)
 home=$tmp/home
 mkdir -p "$home"
@@ -1360,7 +1364,7 @@ tests_rule() { # every session gets "Tests"; contribute's preview lists them; co
   grep -qx '# Tests' "$home/.config/claude/CLAUDE.md" || { echo "global instructions: no Tests section"; bad=1; }
   grep -q '^3\. the tests:' "$home/.config/claude/skills/contribute/SKILL.md" || { echo "contribute: the preview doesn't list the tests"; bad=1; }
   # private-cradle's agents are checked where it's cloned; it isn't in this repo.
-  for f in "$repo"/dot_config/claude/agents/*.md* "$HOME"/.config/private-cradle/claude/agents/*.md; do
+  for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md; do
     [[ -f $f ]] || continue
     sed -n '1,/^---$/{/^description:/p;}' "$f" | grep -q 'edits code' || continue
     grep -qF -- '- **Tests are part of every change**' "$f" || { echo "${f##*/}: edits code but has no tests rule"; bad=1; }
@@ -1370,7 +1374,7 @@ tests_rule() { # every session gets "Tests"; contribute's preview lists them; co
 slack_read_only_agents() { # no agent's tool list has a Slack tool that writes (send, schedule, draft, react, create, update...)
   # private-cradle's agents are checked where it's cloned; it isn't in this repo.
   local f t bad=0
-  for f in "$repo"/dot_config/claude/agents/*.md* "$HOME"/.config/private-cradle/claude/agents/*.md; do
+  for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md; do
     [[ -f $f ]] || continue
     for t in $(sed -n '1,/^---$/{s/^tools://p;}' "$f" | tr ',' ' '); do
       [[ $t != *[Ss]lack__* || $t =~ __slack_(search|read)_[a-z_]+$ ]] || { echo "${f##*/}: Slack tool that writes: $t"; bad=1; }
@@ -1381,7 +1385,7 @@ slack_read_only_agents() { # no agent's tool list has a Slack tool that writes (
 headless_git_allowed() { # every vault git command private-cradle's steps and skills name is allowed exactly in journal-tools
   # Checked where private-cradle is cloned; it isn't in this repo. A headless
   # run can't approve anything else (2026-12-10).
-  local pc=$HOME/.config/private-cradle/claude cmd bad=0 n=0
+  local pc=$pcdir/claude cmd bad=0 n=0
   [[ -f $pc/journal-tools ]] || return 0
   # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
   while IFS= read -r cmd; do
@@ -1989,6 +1993,8 @@ evening_run() { # the journal (only when there's work to journal), then the back
   mkdir -p "$e/.config/private-cradle/claude"
   printf '%s\n' '# a comment' '' mcp__example__read_thing 'Bash(git -C <vault> diff -- Example/)' 'Bash(mirror-edits <vault>)' >"$e/.config/private-cradle/claude/journal-tools"
   mkdir -p "$e/state/cradle/journal/notion" && echo old >"$e/state/cradle/journal/notion/page.md"
+  # The steps' change checks keep their files between runs, unlike fetched pages.
+  mkdir -p "$e/state/cradle/journal/checks" && echo 'run 2026-01-01T18:00' >"$e/state/cradle/journal/checks/notion"
   HOME=$e XDG_STATE_HOME=$e/state "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(cat "$log") == vault-sync ]] || { echo "quiet day:"; cat "$log"; return 1; }
   [[ ! -e $e/state/cradle/journal/notion ]] || { echo "the run kept the last run's fetched pages"; return 1; }
@@ -1996,6 +2002,11 @@ evening_run() { # the journal (only when there's work to journal), then the back
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" >/dev/null || return 1
   [[ $(head -1 "$log") == claude*"the summary for $(date +%F) into"*"Don't run vault-sync"* && $(sed -n 2p "$log") == vault-sync ]] ||
     { echo "work day:"; cat "$log"; return 1; }
+  # Routine runs use Sonnet; the prompt gives the start time and the checks folder, which survives the run.
+  [[ $(head -1 "$log") == *"This run started at $(date +%F)T"*"change checks keep their files in $e/state/cradle/journal/checks (kept between runs)"*" --model sonnet "* ]] ||
+    { echo "work day without Sonnet, start time or checks folder:"; head -1 "$log"; return 1; }
+  [[ $(cat "$e/state/cradle/journal/checks/notion" 2>/dev/null) == 'run 2026-01-01T18:00' ]] ||
+    { echo "the run lost the change checks' files"; return 1; }
   # Read-only connector tools only: Slack under both names, Calendar, Drive and Docs,
   # plus private-cradle's journal-tools (comments and blank lines skipped, <vault>
   # replaced by the work vault) and reading all of private-cradle.
@@ -2143,7 +2154,7 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
     $(sed -n 2p "$log") == vault-sync ]] || { echo "quiet morning:"; cat "$log"; return 1; }
   local t
   for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
-    "Read(~/.config/claude/skills/**)" \
+    "Read(~/.config/claude/skills/**)" " --model sonnet " "change checks keep their files in $e/state/cradle/journal/checks" \
     '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit'; do
     grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
   done
@@ -2574,18 +2585,25 @@ if git -C "$repo" rev-parse -q --verify HEAD >/dev/null; then
 else
   skip "commit history (no commits yet)"
 fi
-calendar_rule() { # every machine's global instructions let Claude manage the calendar on the user's terms; no settings allow a write
+calendar_rule() { # every machine: the global instructions point to the calendar skill, which lets Claude manage the calendar on the user's terms; no settings allow a write
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do
     # The section's text on one line, so a phrase may cross a line break.
     t=$(sed -n '/^# Calendar$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ')
+    for want in "manages the user's Google Calendar" "load the \`calendar\` skill" "Headless runs only read the calendar"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Calendar section lacks \"$want\""; bad=1; }
+    done
+    # The rules themselves, moved into the skill (2026-12-15) so they load only for calendar work.
+    t=$(tr '\n' ' ' <"$h/.config/claude/skills/calendar/SKILL.md")
+    grep -q '^description:.*Load before any Google Calendar change' "$h/.config/claude/skills/calendar/SKILL.md" ||
+      { echo "${h##*/}: calendar skill doesn't say when to load it"; bad=1; }
     for want in "creates, updates, moves and deletes events" "accepts, declines" "A request that names the change is the OK" \
       "would notify other people" "OK for that exact change first, saying who gets notified" \
       "organised is theirs: reply to it, never edit or delete it" \
       "A day plan still goes on the calendar only when the user asks" "headless runs only read it" \
       "@resource.calendar.google.com" "My default calendar invites should be 30min unless I state otherwise" \
       "is 30 minutes unless the user gives another length" "never pick a shorter one silently"; do
-      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: Calendar section lacks \"$want\""; bad=1; }
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: calendar skill lacks \"$want\""; bad=1; }
     done
     # A write prompts (or auto mode decides); an allow rule would also reach claude -p runs.
     ! jq -r '.permissions.allow[]?' "$h/.config/claude/settings.json" | grep -qE 'Google_Calendar__(create|update|delete|respond)' ||
@@ -2667,6 +2685,51 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
+hub_history_rule() { # the hub says where work belongs before starting it, suggests /clear at boundaries, and hands routine runs to Sonnet
+  local t want bad=0
+  t=$(tr '\n' ' ' <"$home/.config/claude/CLAUDE.md" | tr -s ' ')
+  for want in "Before starting a piece of work, say unprompted whether it fits the hub" \
+    "should move to its own session in the repo, and why" \
+    "a long series of restacks or multi-PR work handed to agents from the hub is the case to avoid" \
+    "Suggest \`/clear\` (or \`/compact\` when work is in flight) at natural boundaries: a block change, a finished workstream, a big agent report digested" \
+    "Hand a routine \`sync\`, \`refresh\` or LinkedIn queue to its agent with \`model: sonnet\`"; do
+    grep -qF -- "$want" <<<"$t" || { echo "hub instructions lack \"$want\""; bad=1; }
+  done
+  # Only the hub has these: a machine without work folders has no hub.
+  ! grep -q 'Keep the hub' "$home2/.config/claude/CLAUDE.md" || { echo "hub rules without work folders"; bad=1; }
+  return "$bad"
+}
+check "Claude: the hub says where work belongs, suggests /clear at boundaries and hands routine runs to Sonnet" hub_history_rule
+validate_rule() { # every machine: check what a note or to-do says against the live source before the user acts on it
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "Be better about validating what you find. You could have had me delete something that wasn't necessary" \
+      "from a note, a to-do or an earlier result, above all a delete or a change, check its current state at the live source" \
+      "if you can't, say so instead of presenting it as fact" \
+      "A Notion fetch can be stale: confirm with a data source query or the page's last edit time"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine checks a note's or to-do's claim at the live source before the user acts on it" validate_rule
+journal_on_sonnet() { # the journal skill runs on Sonnet wherever it's invoked: /journal agenda, close and journal-check's catch-ups
+  sed -n '2,/^---$/p' "$home/.config/claude/skills/journal/SKILL.md" | grep -qx 'model: sonnet'
+}
+check "Claude: the journal skill runs on Sonnet in sessions too" journal_on_sonnet
+short_descriptions() { # every session loads every agent's and skill's description: keep each short, the rules in the body
+  # private-cradle's are checked where it's cloned; it isn't in this repo.
+  local f n bad=0
+  for f in "$repo"/dot_config/claude/agents/*.md* "$repo"/dot_config/claude/skills/*/SKILL.md* \
+    "$pcdir"/claude/agents/*.md "$pcdir"/claude/skills/*/SKILL.md; do
+    [[ -f $f ]] || continue
+    n=$(sed -n '1,/^---$/{s/^description: *//p;}' "$f" | wc -c | tr -d ' ')
+    ((n > 0 && n <= 700)) || { echo "${f#"$HOME"/}: description is $n bytes (700 at most)"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: agent and skill descriptions stay short (700 bytes at most)" short_descriptions
 contribute_reviewers() { # only the reviewers the user names; auto-requested code owners are removed and the final list checked
   local f=$home/.config/claude/skills/contribute/SKILL.md
   grep -qF '"Only add reviewers I specify. If I don'"'"'t specify, then you may add' "$f" &&
