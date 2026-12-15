@@ -149,7 +149,7 @@ and every tag.
 | A file from someone else's repo | `.chezmoiexternal.toml`, pinned to a commit, with a link to its history above the entry |
 | A Neovim plugin | `dot_config/nvim/lua/plugins/`; then `chezmoi re-add ~/.config/nvim/lazy-lock.json` after it installs. Its language server goes in mise and `vim.lsp.enable` in `plugins/lsp.lua` |
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
-| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. Its `description` says when to use it and its key limits in at most 700 bytes (every session loads every description; the rules go in the body; `scripts/check`'s `short_descriptions`, private-cradle's included). The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
+| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. Its `description` says when to use it and its key limits in at most 700 bytes (every session loads every description; the rules go in the body; `scripts/check`'s `short_descriptions`, private-cradle's included). The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. An agent may list `SendMessage` only to send an urgent part of its task to the hub (`to: "main"`), and only the `linear` agent lists Linear tools that write (`agent_messages`, 2026-12-15). Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it, and a `description` of at most 700 bytes, as for agents. A rule only some tasks need goes in a skill, with a one-line pointer in the global instructions, rather than in the global instructions themselves. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
@@ -792,6 +792,17 @@ proposed again without a reason. How a decision evolved is in git
   refused). The key itself never appears in chat, files, transcripts or
   the environment. Rejected: the connector alone (it can't manage team
   settings), a key in an environment variable or file.
+- **Urgent work reaches the user early** (the user's "Fix 1-3 now",
+  2026-12-15, after an interview's prep could only arrive with the
+  recruiting agent's one final report): a background agent can message
+  the main session with `SendMessage` to `"main"`, so an agent whose work
+  can be urgent lists `SendMessage` and its file says to send a part due
+  within about two hours as soon as it's ready, always to `"main"`, never
+  another agent or session (private-cradle's `recruiting` now). The hub
+  also gives such work its own agent run rather than a place in a longer
+  batch (global instructions). Agents with a Linear tool other than
+  `get_*`/`list_*` are only the `linear` agent (the `projects` agent got
+  Linear's read tools the same day). Test: `agent_messages`.
 - **Validate before the user acts** (the user's rule, 2026-12-15, word for
   word: "Be better about validating what you find. You could have had me
   delete something that wasn't necessary", after the hub sent them to

@@ -281,7 +281,11 @@ this, so it's the cheapest and most consistent way to work.
   prompts come back to it. For follow-ups, refer to the agent ("ask the repo
   agent to also…") so the hub continues it instead of starting over. The
   hub passes your OK on in full, word for word, and gives the agent the
-  task, not the method: the agent's own file says how.
+  task, not the method: the agent's own file says how. An agent reports
+  once, at the end, so work due within a couple of hours (an interview's
+  prep) gets its own agent run; an agent whose work can be urgent (the
+  recruiting agent) also sends that part to the hub early, as a message,
+  before its final report.
 - **A second session only when it pays:** real code changes in a repo, in a
   session started inside that repo (its own CLAUDE.md, tools and hooks load),
   closed once the pull request is open; multi-step git work there (a series

@@ -2714,6 +2714,35 @@ validate_rule() { # every machine: check what a note or to-do says against the l
   return "$bad"
 }
 check "Claude: every machine checks a note's or to-do's claim at the live source before the user acts on it" validate_rule
+agent_messages() { # an agent may message only the hub ("main"), for an urgent part of its task; Linear writes are the linear agent's alone
+  # private-cradle's agents are checked where it's cloned; it isn't in this repo.
+  local f tools name body t bad=0
+  for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md; do
+    [[ -f $f ]] || continue
+    name=$(sed -n '1,/^---$/{s/^name: *//p;}' "$f")
+    tools=$(sed -n '1,/^---$/{s/^tools://p;}' "$f" | tr ',' '\n' | tr -d ' ')
+    if grep -qx SendMessage <<<"$tools"; then
+      body=$(tr '\n' ' ' <"$f" | tr -s ' ')
+      # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+      if ! grep -qF 'with `SendMessage` to `"main"`' <<<"$body" ||
+        ! grep -qF 'always `to: "main"`, never another agent or session' <<<"$body"; then
+        echo "${f##*/}: has SendMessage without the only-to-main rule"; bad=1
+      fi
+    fi
+    [[ $name == linear ]] && continue
+    ! grep -iE '__(linear|Linear)__' <<<"$tools" | grep -vqE '__(get|list)_[a-z_]+$' ||
+      { echo "${f##*/}: a Linear tool that writes"; bad=1; }
+  done
+  # The recruiting agent sends urgent prep early; projects reads Linear (2026-12-15).
+  if [[ -f $pcdir/claude/agents/recruiting.md ]]; then
+    sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/recruiting.md" | grep -q 'SendMessage' || { echo "recruiting can't send urgent parts early"; bad=1; }
+    sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/projects.md" | grep -q 'mcp__claude_ai_Linear__get_issue' || { echo "projects can't read Linear issues"; bad=1; }
+  fi
+  t=$(tr '\n' ' ' <"$home/.config/claude/CLAUDE.md" | tr -s ' ')
+  grep -qF 'Give work due within a couple of hours (an interview'"'"'s prep) its own agent run' <<<"$t" || { echo "hub lacks the urgent-work rule"; bad=1; }
+  return "$bad"
+}
+check "Claude: agents message only the hub, for urgent parts; only the linear agent writes Linear; urgent work gets its own run" agent_messages
 journal_on_sonnet() { # the journal skill runs on Sonnet wherever it's invoked: /journal agenda, close and journal-check's catch-ups
   sed -n '2,/^---$/p' "$home/.config/claude/skills/journal/SKILL.md" | grep -qx 'model: sonnet'
 }
