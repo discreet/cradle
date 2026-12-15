@@ -11,7 +11,10 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
 
 ## Making a change
 
-1. Edit the source in this repo, never the files in `~`. chezmoi overwrites
+1. Check `git status` first: another session's uncommitted work in the
+   files this change needs means waiting until it's committed (Decisions,
+   "Only your own changes are committed"). Edit the source in this repo,
+   never the files in `~`. chezmoi overwrites
    those on the next apply. If a program changed a managed file and the change
    should be kept (e.g. `lazy-lock.json` after a plugin update), copy it back
    with `chezmoi re-add <path>`.
@@ -155,6 +158,8 @@ and every tag.
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; the user's decisions for that repo and its work in flight in `claude/repos/<name>-notes.md` (written in place by sessions, read by the agent next); `run_after_46-private-cradle.sh.tmpl` puts both imports in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
+| Keeping two cradle changes apart | the global instructions' first paragraph (every machine), `cradle-maintainer`'s step 3 and "Making a change" step 1; test `cradle_one_change_per_area` |
+| The Notion workspace every Notion call passes | the ID in private-cradle's `claude/notion.md` ("Workspace"), pointed to by the global instructions' "Notion" (with private-cradle); test `notion_workspace_id` |
 | Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
@@ -407,8 +412,14 @@ proposed again without a reason. How a decision evolved is in git
   `contribute` skill, named by a short pointer in the global instructions
   so it loads only for branches, commits, pushes and PRs. The repo's
   contributing guide, else Conventional Commits for branches and messages;
-  the user's `Signed-off-by` before other trailers; signing is git's config,
-  checked after; one preview (branch, diff, message = the PR's title and
+  branches `<type>/<short-kebab-description>` with no issue ID, and a
+  Linear issue as a `Refs: <ISSUE-ID>` footer (its ID after triage)
+  before the user's `Signed-off-by` and any `Co-Authored-By` (the user's
+  rule, 2026-12-15: "Branch names in my contribute skill are accurate.
+  The linear ID should be linked as part of the body."); `build` and `ci`
+  both allowed, as distinct types ("Allow ci and build, those are two
+  distinct parts of shipping code"); signing is git's config, checked
+  after; one preview (branch, diff, message = the PR's title and
   body) and one answer on how far to go; a PR only when asked. **Only the
   reviewers the user names** (the user's rule, 2026-12-14: "Only add
   reviewers I specify. If I don't specify, then you may add reviewers
@@ -417,7 +428,8 @@ proposed again without a reason. How a decision evolved is in git
   after opening (`gh pr edit --remove-reviewer`), the final list read
   back. Code agents don't commit, so the main session applies it. Not
   for this repo or `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
-  two-line change). **A pushed branch is one commit with one message**
+  two-line change), and the Linear issue ID in the branch name
+  (2026-12-15). **A pushed branch is one commit with one message**
   (the user's rule, 2026-12-09: "Each of the branches the agent made have
   multiple commits. These commits ideally should be squashed to a single
   commit and single commit message before being pushed"): local work
@@ -648,6 +660,18 @@ proposed again without a reason. How a decision evolved is in git
   (`chezmoi apply ~/<target>...`, "Making a change" step 4; the user's
   call, 2026-12-09, after a targeted apply kept another session's
   half-done edits off the machine).
+  **One change per area at a time** (the user's "Fix all setup friction
+  as well", 2026-12-15, after two `cradle-maintainer` runs from
+  different sessions edited the same skill minutes apart and the second
+  could only stop): before a cradle change starts, the hub or session
+  checks cradle's `git status`; another run's uncommitted work in the
+  same area means sending the change to that run (`SendMessage`, when
+  it's the same session's) or holding it until that work is committed,
+  never a second run on it; `cradle-maintainer` stops before editing
+  when it finds such work in its files. Work in other files doesn't
+  hold a change up. In the global instructions (every session),
+  `cradle-maintainer`'s step 3 and "Making a change" step 1; test
+  `cradle_one_change_per_area`.
   Rejected: a lock file between sessions (sessions can't see each other's
   locks reliably, and stopping on unknown changes already covers it).
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on

@@ -2840,6 +2840,59 @@ pr_comment_rule() { # every machine: no PR comment or review goes out before the
   return "$bad"
 }
 check "Claude: every machine shows a PR comment or review word for word and posts it only after the user's OK" pr_comment_rule
+contribute_linear_refs() { # a Linear issue goes in a Refs: footer before the sign-off, never in the branch; build and ci both allowed
+  local t want bad=0
+  t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  for want in "\`<type>/<short-kebab-description>\`, with no issue ID in them." \
+    "\`Refs: <ISSUE-ID>\` footer, never in the branch name" \
+    "Branch names in my contribute skill are accurate. The linear ID should be linked as part of the body." \
+    "\`INFRA-3\`, not the original \`ISE-\` one" \
+    "Footers go in this order: \`Refs:\`, then \`Signed-off-by:\`, then any \`Co-Authored-By:\`." \
+    "after any \`Refs:\` footer and before \`Co-Authored-By\`" \
+    "Allow ci and build, those are two distinct parts of shipping code"; do
+    grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
+  done
+  grep -qF 'before any other trailer' <<<"$t" && { echo "contribute skill still puts the sign-off before every trailer"; bad=1; }
+  return "$bad"
+}
+check "Claude: contribute puts a Linear issue in a Refs: footer before the sign-off, not the branch" contribute_linear_refs
+cradle_one_change_per_area() { # a cradle change waits for another run's uncommitted work in the same area
+  local h t bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "One change per area at a time" "don't start a second run on it" \
+      "hold the change until that work is committed"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  t=$(tr '\n' ' ' <"$repo/dot_config/claude/agents/cradle-maintainer.md.tmpl" | tr -s ' ')
+  grep -qF "stop before editing and report it: the change queues behind that work" <<<"$t" ||
+    { echo "cradle-maintainer doesn't queue behind another session's work"; bad=1; }
+  t=$(tr '\n' ' ' <"$repo/CLAUDE.md" | tr -s ' ')
+  for want in "**One change per area at a time**" "1. Check \`git status\` first"; do
+    grep -qF -- "$want" <<<"$t" || { echo "CLAUDE.md lacks \"$want\""; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: a cradle change waits for another run's uncommitted work in the same area" cradle_one_change_per_area
+notion_workspace_id() { # with private-cradle, every Notion call passes the workspace ID, which the tools need (they refuse the name)
+  local h t bad=0
+  for h in "$home" "$home2" "$home3"; do
+    [[ -f $h/.config/claude/CLAUDE.md ]] || continue
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    if grep -qF 'notion-guard' <<<"$t"; then
+      grep -qF "passes \`workspace\` as the workspace ID in private-cradle's \`claude/notion.md\`" <<<"$t" ||
+        { echo "${h##*/}: global instructions don't say to pass the Notion workspace ID"; bad=1; }
+    else
+      grep -qF 'workspace ID' <<<"$t" && { echo "${h##*/}: Notion workspace rule on a machine without private-cradle"; bad=1; }
+    fi
+  done
+  if [[ -f $pcdir/claude/notion.md ]]; then
+    grep -qE '^## Workspace' "$pcdir/claude/notion.md" || { echo "private-cradle's claude/notion.md has no Workspace section"; bad=1; }
+  fi
+  return "$bad"
+}
+check "Claude: with private-cradle, every Notion call passes the workspace ID" notion_workspace_id
 agent_messages() { # an agent may message only the hub ("main"), for an urgent part of its task; Linear writes are the linear agent's alone
   # private-cradle's agents are checked where it's cloned; it isn't in this repo.
   local f tools name body t bad=0

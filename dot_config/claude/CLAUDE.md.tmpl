@@ -13,6 +13,14 @@ or its targets only when it says so, and a file it marks unsafe to
 overwrite goes back to it first), then message the agent back to confirm,
 commit and push. Inside the repo you may also work directly, following
 its CLAUDE.md.
+One change per area at a time: before starting a setup change (handing
+it to `cradle-maintainer` or working in the repo), check `git -C
+"$(chezmoi source-path)" status --short`. If another run's uncommitted
+work touches the same area (the same skill, agent, rule or README row),
+don't start a second run on it: send the change to the run already
+working there with `SendMessage` when it's this session's, otherwise
+tell the user and hold the change until that work is committed.
+Uncommitted work elsewhere in the repo doesn't hold it up.
 {{- if .privateCradleRepo }}
 Anything about the setup that can't be public (private notes, work skills,
 agents and settings) lives in private-cradle, `~/.config/private-cradle`,
@@ -127,6 +135,9 @@ publishes as a private Artifact page, for one "publish" OK. New pages,
 deletes, moves, duplicates, sharing, database schema and views need the
 user's OK for the exact change: show it first and relay the OK in full,
 word for word.
+Every Notion tool call, a read or a write, in any session or agent,
+passes `workspace` as the workspace ID in private-cradle's
+`claude/notion.md` ("Workspace"); the tools refuse the workspace's name.
 {{- else }} No Notion page counts as the user's on this machine: propose
 changes instead of making them.
 {{- end }}

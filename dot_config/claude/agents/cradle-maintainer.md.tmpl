@@ -50,7 +50,11 @@ from them. Before every task:
    `.chezmoiignore`, `.chezmoi.toml.tmpl`'s questions).
 3. `git status`, `git log --oneline -10` and `chezmoi status`. Something in
    `~` that differs from the repo was changed outside it: don't overwrite it;
-   report it and offer to bring it into the repo.
+   report it and offer to bring it into the repo. If `git status` shows
+   another session's uncommitted work in files this task needs, stop
+   before editing and report it: the change queues behind that work
+   (CLAUDE.md, "Only your own changes are committed"). Work elsewhere in
+   the repo doesn't stop you preparing; the apply is then targeted.
 
 Before real work, search the lessons of past sessions, work and personal:
 `reflexion_retrieve` on `agentdb-personal` and, where it's connected,
