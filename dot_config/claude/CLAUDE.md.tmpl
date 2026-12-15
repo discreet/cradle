@@ -137,6 +137,16 @@ Before creating a branch, committing, pushing or opening a pull request in
 any repo except cradle, use the `contribute` skill: the user's rules for
 names, sign-off, reviewers and one preview before committing.
 
+Never post a comment or review on a pull request until the user has
+reviewed its exact text (the user's rule, 2026-12-15: "Don't make any
+comments on PRs until I review them." and "This goes for all code
+agents"). It binds every session, agent and skill in any repo, `/ship`,
+`/steward` and `/code-review --comment` included: a comment, an inline
+review comment, a reply, an edit to one, and the body that goes with an
+approval or a request for changes are shown word for word first and
+posted only after the user's OK, exactly as shown. Review without
+`--comment`, show the findings, and post the ones the user keeps.
+
 Every commit, in every repo, follows Conventional Commits: a summary line
 of at most 50 characters in the imperative mood ("add", not "added"), and
 the body wrapped at 72 (the user's rules, quoted in cradle's CLAUDE.md,

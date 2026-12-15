@@ -1,6 +1,6 @@
 ---
 name: contribute
-description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, when to commit, push or open a pull request, and which reviewers to request. Use before creating a branch, committing, pushing or opening a pull request in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
+description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, when to commit, push or open a pull request, which reviewers to request, and showing PR comments before posting. Use before creating a branch, committing, pushing, opening a pull request or posting a comment or review on one in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
 ---
 
 # Contributing to a repo
@@ -132,3 +132,25 @@ every code owner of the changed paths on its own).
    the final list.
 4. **No reviewers named:** requesting the code owners from `CODEOWNERS`
    is fine; GitHub does it anyway, so just report who was requested.
+
+## Comments and reviews
+
+"Don't make any comments on PRs until I review them." and "This goes for
+all code agents" (the user's rule, 2026-12-15, after an approving review
+went out with a nit the user hadn't seen and then had removed). It's in
+the global instructions' "Git changes" too, so it binds every session,
+agent and skill, whatever their own steps say.
+
+1. **Draft, don't post.** Every comment on a pull request (in any repo,
+   the user's own included), every inline review comment, every reply,
+   every edit to one, and the body that goes with an approval or a
+   request for changes, is shown to the user word for word first, with
+   where it goes (the PR, and the file and line for an inline one).
+2. **Post only after their OK, exactly as shown.** A change they ask for
+   is shown again before posting. An OK for one comment covers only
+   that comment.
+3. **Skills that post by themselves:** run `/code-review` without
+   `--comment`, show the findings, and post only those the user keeps.
+   Under `/ship` or `/steward`, a reply to a review comment is drafted
+   and shown, and waits for the OK like any other.
+4. After posting, give the link and read the review or comment back.

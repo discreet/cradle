@@ -155,6 +155,7 @@ and every tag.
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; the user's decisions for that repo and its work in flight in `claude/repos/<name>-notes.md` (written in place by sessions, read by the agent next); `run_after_46-private-cradle.sh.tmpl` puts both imports in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
+| Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
@@ -424,6 +425,19 @@ proposed again without a reason. How a decision evolved is in git
   (in a stack, each branch one commit on the one below), with the tree
   hash checked equal before and after and a backup branch kept until the
   user drops it. The preview's message is the squashed commit's.
+- **PR comments wait for the user's review** (the user's rule,
+  2026-12-15, word for word: "Don't make any comments on PRs until I
+  review them." and, on scope, "This goes for all code agents", after a
+  session posted an approving review with a nit the user hadn't seen and
+  then had removed): no comment, inline review comment, reply, edit to
+  one, or body with an approval or a request for changes goes on a pull
+  request until the user has seen its exact text and said OK, in every
+  session, agent and skill and in every repo (`/ship`, `/steward` and
+  `/code-review --comment` included: review without `--comment`, show,
+  then post). In the global instructions' "Git changes", so every
+  session and agent loads it, and the `contribute` skill's "Comments
+  and reviews"; not repeated in each code agent, since the global
+  instructions reach them and gh is read-only for them in the work org.
 - **Tests are part of every code change** (the user's standing rule,
   2026-12-09, for all code agents and code sessions: "This needs to be a
   standing rule for all code agents; always validate tests when making
