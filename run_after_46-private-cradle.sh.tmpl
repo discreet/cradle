@@ -9,10 +9,12 @@
 # Repo sessions get their repo agent's shared rules (2026-12-15): for each
 # "<name> <checkout>" line in claude/repos/checkouts, every worktree of that
 # checkout gets a CLAUDE.local.md whose first line imports
-# ~/.config/private-cradle/claude/repos/<name>.md (what's already in the
-# file is kept below it), and the repo's .git/info/exclude lists
-# CLAUDE.local.md, so it stays out of git. A tracked CLAUDE.local.md, a
-# missing checkout or a missing repos/<name>.md is reported and skipped.
+# ~/.config/private-cradle/claude/repos/<name>.md and whose second imports
+# repos/<name>-notes.md when it exists (the user's decisions for the repo
+# and the work in flight, 2026-12-15); what's already in the file is kept
+# below them, and the repo's .git/info/exclude lists CLAUDE.local.md, so it
+# stays out of git. A tracked CLAUDE.local.md, a missing checkout or a
+# missing repos/<name>.md is reported and skipped.
 set -euo pipefail
 
 config={{ joinPath .chezmoi.homeDir ".config/claude" | quote }}
@@ -38,9 +40,11 @@ if [[ -d $work ]]; then
     [[ ! -f $f ]] || link "$f" "$config/agents/$(basename "$f")"
   done
 fi
-# repo_rules <name> <checkout>: the import line in each worktree's CLAUDE.local.md.
+# repo_rules <name> <checkout>: the import lines atop each worktree's CLAUDE.local.md.
 repo_rules() {
-  local line="@~/.config/private-cradle/claude/repos/$1.md" ex wt f
+  local rules="@~/.config/private-cradle/claude/repos/$1.md" notes="@~/.config/private-cradle/claude/repos/$1-notes.md"
+  local top=$rules n=1 ex wt f rest
+  [[ ! -f $work/repos/$1-notes.md ]] || { top+=$'\n'$notes; n=2; }
   if [[ ! -f $work/repos/$1.md ]]; then
     echo "private-cradle: no repos/$1.md for $2; skipped" >&2
     return 0
@@ -61,9 +65,11 @@ repo_rules() {
       continue
     fi
     if [[ ! -e $f ]]; then
-      printf '%s\n' "$line" >"$f"
-    elif [[ $(head -1 "$f") != "$line" ]]; then
-      { printf '%s\n\n' "$line"; grep -vxF "$line" "$f" || true; } >"$f.new"
+      printf '%s\n' "$top" >"$f"
+    elif [[ $(head -n "$n" "$f") != "$top" ]]; then
+      # The user's lines stay, below the imports and without leading blank lines.
+      rest=$(grep -vxF -e "$rules" -e "$notes" "$f" | sed '/./,$!d' || true)
+      { printf '%s\n' "$top"; [[ -z $rest ]] || printf '\n%s\n' "$rest"; } >"$f.new"
       mv "$f.new" "$f"
     fi
   done < <(git -C "$2" worktree list --porcelain | sed -n 's/^worktree //p')

@@ -254,24 +254,31 @@ private_cradle_links() { # skills and agents in private-cradle are linked; stale
     { echo "not linked"; ls -l "$c/skills" "$c/agents"; return 1; }
   [[ ! -L $c/skills/gone && -d $c/skills/mine && ! -L $c/skills/mine && -L $c/agents/b.md ]] ||
     { echo "stale link kept, real folder replaced or another link removed"; ls -l "$c/skills" "$c/agents"; return 1; }
-  # Repo sessions import their agent's shared rules: every worktree of a listed
-  # checkout gets the import as CLAUDE.local.md's first line (the user's lines
-  # kept), the exclude lists it once, and a second apply changes nothing.
+  # Repo sessions import their agent's shared rules and the repo's notes: every
+  # worktree of a listed checkout gets both imports atop CLAUDE.local.md (the
+  # user's lines kept below; a file with only the old single import gains the
+  # second), a repo without a notes file gets only the first, the exclude
+  # lists it once, and a second apply changes nothing.
   local pcgit=(git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c init.defaultBranch=main)
   local r=$m/code/r line='@~/.config/private-cradle/claude/repos/one.md' st
-  mkdir -p "$w/repos" && echo rules >"$w/repos/one.md"
+  local notes='@~/.config/private-cradle/claude/repos/one-notes.md' three='@~/.config/private-cradle/claude/repos/three.md'
+  mkdir -p "$w/repos" && echo rules >"$w/repos/one.md" && echo notes >"$w/repos/one-notes.md" && echo rules >"$w/repos/three.md"
   "${pcgit[@]}" init -q "$r" && "${pcgit[@]}" -C "$r" commit -q --allow-empty -m one && "${pcgit[@]}" -C "$r" worktree add -q "$m/code/r-wt/x" -b x 2>/dev/null || return 1
+  "${pcgit[@]}" init -q "$m/code/r3" || return 1
   printf '# Local rules\n- mine\n' >"$r/CLAUDE.local.md"
+  printf '%s\n' "$line" >"$m/code/r-wt/x/CLAUDE.local.md"
   # Already ignored under another pattern: not added twice.
   echo '/CLAUDE.local.md' >>"$r/.git/info/exclude"
   "${pcgit[@]}" init -q "$m/code/t" && echo tracked >"$m/code/t/CLAUDE.local.md" && "${pcgit[@]}" -C "$m/code/t" add CLAUDE.local.md &&
     "${pcgit[@]}" -C "$m/code/t" commit -q -m t || return 1
-  printf '%s\n' '# a comment' 'one ~/code/r' 'one ~/code/t' 'two ~/code/r' 'one ~/code/missing' >"$w/repos/checkouts"
+  printf '%s\n' '# a comment' 'one ~/code/r' 'one ~/code/t' 'two ~/code/r' 'one ~/code/missing' 'three ~/code/r3' >"$w/repos/checkouts"
   for st in first second; do
     HOME=$m bash -c "$script" 2>"$m/err" || { echo "$st run failed"; cat "$m/err"; return 1; }
-    [[ $(head -1 "$r/CLAUDE.local.md") == "$line" && $(grep -c . "$r/CLAUDE.local.md") == 3 &&
-      $(sed -n 3p "$r/CLAUDE.local.md") == '# Local rules' && $(cat "$m/code/r-wt/x/CLAUDE.local.md") == "$line" ]] ||
-      { echo "$st run: import not first, user's lines lost, or worktree missed"; cat "$r/CLAUDE.local.md"; return 1; }
+    [[ $(head -2 "$r/CLAUDE.local.md") == "$line"$'\n'"$notes" && $(grep -c . "$r/CLAUDE.local.md") == 4 &&
+      -z $(sed -n 3p "$r/CLAUDE.local.md") && $(sed -n 4p "$r/CLAUDE.local.md") == '# Local rules' &&
+      $(cat "$m/code/r-wt/x/CLAUDE.local.md") == "$line"$'\n'"$notes" ]] ||
+      { echo "$st run: imports not first, user's lines lost, or worktree missed"; cat "$r/CLAUDE.local.md" "$m/code/r-wt/x/CLAUDE.local.md"; return 1; }
+    [[ $(cat "$m/code/r3/CLAUDE.local.md") == "$three" ]] || { echo "$st run: a repo without notes"; cat "$m/code/r3/CLAUDE.local.md"; return 1; }
     [[ $(grep -c CLAUDE.local.md "$r/.git/info/exclude") == 1 ]] || { echo "$st run: exclude"; return 1; }
     "${pcgit[@]}" -C "$m/code/t" check-ignore -q --no-index CLAUDE.local.md || { echo "exclude not added where missing"; return 1; }
     [[ -z $("${pcgit[@]}" -C "$r" status --porcelain) ]] || { echo "$st run: CLAUDE.local.md not ignored"; return 1; }
@@ -2843,10 +2850,23 @@ agent_messages() { # an agent may message only the hub ("main"), for an urgent p
   return "$bad"
 }
 check "Claude: agents message only the hub, for urgent parts; only the linear agent writes Linear; urgent work gets its own run" agent_messages
-repo_rules_split() { # each listed repo agent reads its shared rules first; the shared part holds no agent-only limit
+repo_rules_split() { # each listed repo agent reads its shared rules and notes first; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
   # private-cradle is checked where it's cloned; it isn't in this repo.
-  local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0
-  [[ -f $list ]] || return 0
+  local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0 body want t
+  # The split and where decisions go, with private-cradle only (cradle names no repo).
+  t=$(tr '\n' ' ' <"$home3/.config/claude/CLAUDE.md" | tr -s ' ')
+  for want in "# Repo sessions and repo agents" \
+    "those specialized coding agents for each of the repositories should be utilized since they are supposed to be the experts in that area" \
+    "The session keeps the git work (branches, rebases and restacks, commits through \`contribute\`, pull requests)" \
+    "checks the agent's report (its diff and tests) before committing" \
+    "The agent does research questions and code changes in the working tree (features, tests, docs, fixes), runs the tests and lint, and stores its lessons" \
+    "A conflict that needs judgment goes to the agent once the session has stopped at it" \
+    "a repo with its own agent: private-cradle's \`claude/repos/<name>-notes.md\`, written in place"; do
+    grep -qF -- "$want" <<<"$t" || { echo "global instructions lack \"$want\""; bad=1; }
+  done
+  ! grep -qE 'Repo sessions and repo agents|notes\.md' "$home2/.config/claude/CLAUDE.md" || { echo "repo split without private-cradle"; bad=1; }
+  grep -q '^- one repo: its CLAUDE.md' "$home2/.config/claude/CLAUDE.md" || { echo "no repo decisions line without private-cradle"; bad=1; }
+  [[ -f $list ]] || return "$bad"
   while read -r name dir; do
     [[ -n ${name:-} && $name != \#* && -n ${dir:-} ]] || continue
     n=$((n + 1))
@@ -2860,13 +2880,27 @@ repo_rules_split() { # each listed repo agent reads its shared rules first; the 
     # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
     ! grep -qE '^- \*\*(Never `git commit`|gh is read-only|Notion is read only for you|Beads are read-only for you)' "$pcdir/claude/repos/$name.md" ||
       { echo "repos/$name.md holds an agent-only limit, which would bind a repo session"; bad=1; }
+    # The session keeps git work and hands code to the agent; the user's decisions reach the agent (2026-12-15).
+    [[ -f $pcdir/claude/repos/$name-notes.md ]] || { echo "no repos/$name-notes.md"; bad=1; }
+    body=$(tr '\n' ' ' <"$pcdir/claude/agents/$name.md" | tr -s ' ')
+    for want in "**Then read \`~/.config/private-cradle/claude/repos/$name-notes.md\`, every time.**" \
+      "**When the caller names a worktree**" "leave staging, \`--continue\` and \`--abort\` to the session"; do
+      grep -qF -- "$want" <<<"$body" || { echo "agents/$name.md lacks \"$want\""; bad=1; }
+    done
+    body=$(tr '\n' ' ' <"$pcdir/claude/repos/$name.md" | tr -s ' ')
+    for want in "hands research and code changes in the working tree to the \`$name\` agent" \
+      "the global instructions' \"Repo sessions and repo agents\"" "\`repos/$name-notes.md\`"; do
+      grep -qF -- "$want" <<<"$body" || { echo "repos/$name.md lacks \"$want\""; bad=1; }
+    done
   done <"$list"
   ((n)) || { echo "checkouts lists no repo"; bad=1; }
   jq -e '.permissions.allow | index("Read(~/.config/private-cradle/claude/repos/**)") != null' "$pcdir/claude/settings.json" >/dev/null ||
     { echo "agents can't read claude/repos without a prompt"; bad=1; }
+  jq -e '.permissions.allow | index("Edit(~/.config/private-cradle/claude/repos/*-notes.md)") != null' "$pcdir/claude/settings.json" >/dev/null ||
+    { echo "sessions can't record decisions in the notes without a prompt"; bad=1; }
   return "$bad"
 }
-check "Claude: repo sessions and their agents share the repo's rules; agent-only limits stay in the agent" repo_rules_split
+check "Claude: repo sessions and their agents share the repo's rules and notes; sessions keep git work, agents the code" repo_rules_split
 projects_ad_hoc() { # the projects skill makes ad hoc projects a normal path beside research break-out
   # private-cradle is checked where it's cloned; it isn't in this repo.
   local f=$pcdir/claude/skills/projects/SKILL.md t want bad=0

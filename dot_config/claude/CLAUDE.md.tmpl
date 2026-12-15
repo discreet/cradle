@@ -142,6 +142,27 @@ of at most 50 characters in the imperative mood ("add", not "added"), and
 the body wrapped at 72 (the user's rules, quoted in cradle's CLAUDE.md,
 "Commits and releases", which with the `contribute` skill gives the
 details).
+{{- if .privateCradleRepo }}
+
+# Repo sessions and repo agents
+
+A repo with its own agent (private-cradle's `claude/repos/checkouts`
+lists them) splits the work between the session started in it and that
+agent (the user's rule, 2026-12-15: "when doing real code changes as
+described, those specialized coding agents for each of the repositories
+should be utilized since they are supposed to be the experts in that
+area"). The session keeps the git work (branches, rebases and restacks,
+commits through `contribute`, pull requests), talks with the user, gets
+their OKs, and checks the agent's report (its diff and tests) before
+committing. The agent does research questions and code changes in the
+working tree (features, tests, docs, fixes), runs the tests and lint, and
+stores its lessons. The agent can't change branches: check out the
+branch first, and name the worktree's folder when working in one. A
+conflict that needs judgment goes to the agent once the session has
+stopped at it; the agent resolves the files and runs the tests, and the
+session stages and continues. Taking one side whole, as the user said,
+stays git work. The hub hands the same work to the same agent.
+{{- end }}
 
 # Tests
 
@@ -171,8 +192,19 @@ being asked, where later sessions will look:
 - this machine's setup, or anything Claude builds for the user across
   projects (agents, skills, hooks): cradle's CLAUDE.md, through
   `cradle-maintainer`, in generic words with no private names;
+{{- if .privateCradleRepo }}
+- a repo with its own agent: private-cradle's
+  `claude/repos/<name>-notes.md`, written in place, with the user's
+  decisions in their words and the work in flight a later session or the
+  agent needs (every session in the repo imports it, and the agent reads
+  it, from the hub too); its `CLAUDE.local.md` holds only the imports;
+- any other repo: its CLAUDE.md, or a file kept out of git
+  (`CLAUDE.local.md`, listed in `.git/info/exclude`) when the user doesn't
+  want it shared.
+{{- else }}
 - one repo: its CLAUDE.md, or a file kept out of git (`CLAUDE.local.md`,
   listed in `.git/info/exclude`) when the user doesn't want it shared.
+{{- end }}
 
 Before answering about or changing something Claude built earlier, read
 those first. agentdb is for lessons, not rules.

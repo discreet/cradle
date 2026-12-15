@@ -154,7 +154,8 @@ and every tag.
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
-| A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; `run_after_46-private-cradle.sh.tmpl` puts the import in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
+| A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; the user's decisions for that repo and its work in flight in `claude/repos/<name>-notes.md` (written in place by sessions, read by the agent next); `run_after_46-private-cradle.sh.tmpl` puts both imports in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
+| Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
@@ -815,7 +816,6 @@ proposed again without a reason. How a decision evolved is in git
   user asked "It also doesn't look like the little-wing and shared-ci
   agents are being used in my other coding sessions. Shouldn't they be
   used automatically? Can you validate that"): a session started in a repo
-  does the work itself and is right not to call the repo's agent, but it
   never loaded the agent's file, so its repo facts and rules (never apply,
   where the config lives, the library's rules) were missing. Each repo
   agent with a checkout is split in private-cradle: a shared part,
@@ -829,17 +829,48 @@ proposed again without a reason. How a decision evolved is in git
   lines, adding `CLAUDE.local.md` to the repo's `.git/info/exclude` when
   git doesn't already ignore it, and
   never touching a tracked one. The shared part loads only in that repo's
-  sessions, not globally (the token budget). Rejected: making repo
-  sessions call the agent (it would duplicate the session's own work and
-  context). A worktree made after the last apply gets its file on the
-  next apply; Claude Code asks once per project to allow the import from
-  outside it. **Every shared file says to read the default branch when the
-  checkout is stale** (the user's "Fix the setup friction", 2026-12-15,
+  sessions, not globally (the token budget). A worktree made after the
+  last apply gets its file on the next apply; Claude Code asks once per
+  project to allow the import from outside it. **Every shared file says
+  to read the default branch when the checkout is stale** (the user's "Fix the setup friction", 2026-12-15,
   after an agent cited line numbers from a merged branch 7 commits behind
   `main`): fetch, read from `origin/<default>` when the local branch is
   merged, its upstream gone or behind, and name the ref and commit read;
   an agent never switches, pulls or resets the checkout, and a session
   does only when the user asks (`repo_rules_split` checks it).
+- **Repo sessions hand code changes to their repo agent** (the user's
+  OK, 2026-12-15, "Hand all 3 to the cradle-maintainer", replacing that
+  morning's "a session started in a repo does the work itself", after
+  the restarted repo sessions did restacks, conflict fixes and a whole new
+  CI action with its tests and docs without calling their agents; the
+  user's words: "The hub is meant to hand work to agents, but when doing
+  real code changes as described, those specialized coding agents for
+  each of the repositories should be utilized since they are supposed to
+  be the experts in that area"). For every repo agent with a checkout, the
+  session keeps the git work (branches, rebases and restacks, commits
+  through `contribute`, pull requests), the talk with the user and their
+  OKs, and checks the agent's report before committing; the agent does
+  research questions and code changes in the working tree (features,
+  tests, docs, fixes), runs the tests and lint and stores its lessons. A
+  conflict that needs judgment goes to the agent once the session has
+  stopped at it on the right branch: the agent resolves the files and
+  runs the tests, the session stages and continues; taking one side whole
+  stays git work. In a worktree, the session names its folder and the
+  agent works there. It's the global instructions' "Repo sessions and
+  repo agents" (with private-cradle only), and each shared
+  `claude/repos/<name>.md` and agent file points to it. **The user's
+  decisions for such a repo go in private-cradle's
+  `claude/repos/<name>-notes.md`**, with the work in flight a later
+  session or the agent needs: written in place as data (the user's words
+  are the OK, like the to-do examples), imported as the second line of
+  `CLAUDE.local.md` in every checkout and worktree, and read by the agent
+  after the rules, so an agent called from the hub knows them; the
+  checkout's `CLAUDE.local.md` keeps only the imports. Rejected: repo
+  sessions doing the code themselves (that morning's decision); agents
+  reading the checkout's `CLAUDE.local.md` (not backed up, missing in
+  worktrees); moving decisions into `repos/<name>.md` (a staged rule
+  file, too slow mid-session, and no place for in-flight state).
+  `repo_rules_split` checks the split, the notes and the global rule.
 - **Urgent work reaches the user early** (the user's "Fix 1-3 now",
   2026-12-15, after an interview's prep could only arrive with the
   recruiting agent's one final report): a background agent can message

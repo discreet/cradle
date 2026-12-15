@@ -30,7 +30,9 @@ Go down the list; the first match wins.
    - **real code changes** in a repo: several files, writing and running
      tests, iterating on a design or on CI, anything you'd want the repo's
      own CLAUDE.md, tools and hooks for. Start it inside the repo; close it
-     once the pull request is open;
+     once the pull request is open. There the session keeps the git work
+     and hands the code itself to the repo's agent (the global
+     instructions' "Repo sessions and repo agents");
    - **multi-step git work** in a repo: a series of restacks, several pull
      requests, anything that would take more than a report or two from an
      agent, since every report lands in the hub's history (the user's call,
