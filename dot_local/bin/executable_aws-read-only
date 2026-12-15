@@ -42,8 +42,10 @@
 #   cwd, followed through `cd` and -chdir, with $NAME set earlier on the line
 #   (and $HOME) expanded. A folder it can't follow (a loop variable) is
 #   refused with a pointer to tf-test-mocked, which takes the folders as
-#   arguments (so the shell expands globs and variables) and runs the same
-#   check itself before testing each.
+#   arguments (so the shell expands globs and variables), runs the same
+#   check itself before testing each, with the terraform mise pins in each
+#   folder. A script file it runs (bash f.sh, ./f.sh, under xargs) isn't
+#   read, so what the script runs isn't checked (see the last paragraph).
 # - granted: only help, --version, doctor and `sso login`; assume and
 #   assumego: never (they hand a shell credentials).
 # - anywhere in the line: setting AWS key, token, config-file or role
@@ -486,7 +488,8 @@ def check_terraform(tool, args, env):
             raise Deny("%s test's module folder comes from %s, which the guard can't follow "
                        "(a loop variable, $(...)). Name the folder literally, or for several "
                        "folders run `%s <folder>...` (globs and variables are fine there: "
-                       "it checks each folder's mocks itself)"
+                       "it checks each folder's mocks itself, runs the terraform mise pins "
+                       "there and inits a folder that needs it)"
                        % (tool, base[len(UNKNOWN):] if chdir is not None else
                           flag_value(args, "-chdir"), TEST_RUNNER))
         top = os.path.join(base, chdir)

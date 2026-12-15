@@ -779,31 +779,56 @@ EOF
 2|find . -execdir aws s3 rm s3://x --profile acct-b/Admin \;
 EOF
   # tf-test-mocked runs the same check on each folder it's given, tests only the ones that pass,
-  # once each, with no AWS credentials or TF_CLI_ARGS, and takes no terraform options.
+  # once each, with no AWS credentials or TF_CLI_ARGS, and takes no terraform options. Each
+  # folder gets the terraform mise pins there (a worktree's repo pin), else PATH's; one never
+  # initialised gets `init -backend=false` first and is checked again after it.
   local stub=$a/stub runner=$home3/.local/bin/tf-test-mocked
-  mkdir -p "$stub"
+  mkdir -p "$stub/pin"
+  # The terraform stub logs which one ran ($0: PATH's or the pinned one), what it was
+  # given and the AWS settings it saw; its init makes .terraform, plus a downloaded module
+  # using google where the folder has a .fetch file.
   # shellcheck disable=SC2016 # the stub expands them when it runs
-  printf '#!/bin/sh\necho "$* profile=${AWS_PROFILE-} args=${TF_CLI_ARGS_test-} config=${AWS_CONFIG_FILE-}" >>"%s/log"\n' \
-    "$stub" >"$stub/terraform" && chmod +x "$stub/terraform"
+  printf '#!/bin/sh\necho "$0 $* profile=${AWS_PROFILE-} args=${TF_CLI_ARGS_test-} config=${AWS_CONFIG_FILE-}" >>"%s/log"\nd=${1#-chdir=}\nif [ "$2" = init ]; then\n  mkdir -p "$d/.terraform/modules/x"\n  [ ! -e "$d/.fetch" ] || echo %s >"$d/.terraform/modules/x/main.tf"\nfi\n' \
+    "$stub" "'resource \"google_storage_bucket\" \"g\" {}'" >"$stub/terraform"
+  cp "$stub/terraform" "$stub/pin/terraform" && chmod +x "$stub/terraform" "$stub/pin/terraform"
+  # mise names the pinned terraform only in a folder with a .pin file, and never sees AWS settings.
+  # shellcheck disable=SC2016 # the stub expands them when it runs
+  printf '#!/bin/sh\n[ -z "${AWS_PROFILE-}" ] || echo "mise saw AWS_PROFILE" >>"%s/log"\n[ "$1 $2" = "which terraform" ] && [ -e .pin ] && echo "%s/pin/terraform"\n' \
+    "$stub" "$stub" >"$stub/mise" && chmod +x "$stub/mise"
+  for d in pinned fetches; do mkdir -p "$tf/$d/tests" && cp "$tf/mocked/main.tf" "$tf/$d/" &&
+    cp "$tf/mocked/tests/main.tftest.hcl" "$tf/$d/tests/"; done
+  touch "$tf/pinned/.pin" "$tf/fetches/.fetch"
   out=$(PATH="$stub:$PATH" AWS_PROFILE=acct-b/Admin TF_CLI_ARGS_test=-x "$runner" "$tf/mocked" "$tf/unmocked" \
-    "$tf/localonly" "$tf/mocked/" "$tf/provisioned" "$tf/runmodok"); st=$?
-  [[ $st == 1 && $out == *"3 passed, 0 failed, 2 not run"* && $out == *"not run: $tf/unmocked (main.tftest.hcl doesn't mock aws)"* &&
-    $out == *"not run: $tf/provisioned (extra.tf has a provisioner"* ]] ||
+    "$tf/localonly" "$tf/mocked/" "$tf/provisioned" "$tf/runmodok" "$tf/pinned" "$tf/fetches"); st=$?
+  [[ $st == 1 && $out == *"4 passed, 0 failed, 3 not run"* && $out == *"not run: $tf/unmocked (main.tftest.hcl doesn't mock aws)"* &&
+    $out == *"not run: $tf/provisioned (extra.tf has a provisioner"* &&
+    $out == *"not run: $tf/fetches (main.tftest.hcl doesn't mock google)"* ]] ||
     { echo "tf-test-mocked: exit $st, output:"; printf '%s\n' "$out"; bad=1; }
   local real; real=$(cd "$tf" && pwd -P)  # it runs in the folder's real path
-  [[ $(cat "$stub/log") == "-chdir=$real/mocked test profile= args= config=/dev/null
--chdir=$real/localonly test profile= args= config=/dev/null
--chdir=$real/runmodok test profile= args= config=/dev/null" ]] ||
+  local e="profile= args= config=/dev/null" i="init -backend=false -input=false"
+  [[ $(cat "$stub/log") == "$stub/terraform -chdir=$real/mocked $i $e
+$stub/terraform -chdir=$real/mocked test $e
+$stub/terraform -chdir=$real/localonly $i $e
+$stub/terraform -chdir=$real/localonly test $e
+$stub/terraform -chdir=$real/runmodok $i $e
+$stub/terraform -chdir=$real/runmodok test $e
+$stub/pin/terraform -chdir=$real/pinned $i $e
+$stub/pin/terraform -chdir=$real/pinned test $e
+$stub/terraform -chdir=$real/fetches $i $e" ]] ||
     { echo "tf-test-mocked ran:"; cat "$stub/log"; bad=1; }
   : >"$stub/log"
+  # Initialised now, so a second run tests without init.
   PATH="$stub:$PATH" "$runner" "$tf/mocked" >/dev/null || { echo "tf-test-mocked failed on a mocked module"; bad=1; }
+  [[ $(cat "$stub/log") == "$stub/terraform -chdir=$real/mocked test $e" ]] ||
+    { echo "tf-test-mocked ran init twice:"; cat "$stub/log"; bad=1; }
+  : >"$stub/log"
   [[ ! -e $home3/.local/bin/__pycache__ ]] || { echo "tf-test-mocked left a __pycache__ in ~/.local/bin"; bad=1; }
   for cmd in "-chdir=$tf/mocked" "$tf/mocked -destroy" ""; do
     # shellcheck disable=SC2086 # split on purpose: each case is a list of arguments
     PATH="$stub:$PATH" "$runner" $cmd >/dev/null 2>&1; st=$?
     [[ $st == 2 ]] || { echo "tf-test-mocked took options (exit $st): $cmd"; bad=1; }
   done
-  [[ $(grep -c . "$stub/log") == 1 ]] || { echo "tf-test-mocked ran terraform with options:"; cat "$stub/log"; bad=1; }
+  [[ ! -s $stub/log ]] || { echo "tf-test-mocked ran terraform with options:"; cat "$stub/log"; bad=1; }
   # The session's own profile counts; keys inherited from a shell that ran assume block it.
   run home 'aws s3 ls' AWS_PROFILE=acct-b/Admin; st=$?
   [[ $st == 2 ]] || { echo "the session's write profile passed (exit $st)"; bad=1; }
@@ -935,7 +960,7 @@ EOF
   [[ $st == 2 ]] || { echo "missing script let a write through (exit $st)"; bad=1; }
   return "$bad"
 }
-linear_admin() { # linear-admin changes only listed teams' states, templates, labels and settings, through a keychain key; refuses the rest
+linear_admin() { # linear-admin changes only listed teams' states, templates, labels, settings, issue links, milestones and plain-link attachments, through a keychain key; refuses the rest
   local tool=$home3/.local/bin/linear-admin l=$tmp/linear-admin bad=0 port out st
   mkdir -p "$l/home/.config/private-cradle/claude" "$l/bin"
   printf '%s\n' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha' \
@@ -954,6 +979,13 @@ REL = []  # [id, type, from identifier, to identifier]
 # AAA-5 in no project; AAA-6 ignores updates (a change that doesn't stick).
 PROJ = {"AAA-1": "p-1", "AAA-2": "p-1", "AAA-6": "p-1", "OLD-1": "p-1"}
 MS = {"AAA-1": "m-1", "AAA-6": "m-1"}
+# Attachments: AAA-1 has a plain link (a-1) and a GitHub pull request (a-2); OLD-1 a link.
+ATT = {"AAA-1": [{"id": "a-1", "title": "Branch x (abc123)", "subtitle": "", "url": "https://git.example/tree/x",
+                  "sourceType": "api", "createdAt": "2026-12-11T18:31:47Z"},
+                 {"id": "a-2", "title": "PR #1", "subtitle": "", "url": "https://git.example/pull/1",
+                  "sourceType": "github", "createdAt": "2026-12-11T18:32:00Z"}],
+       "OLD-1": [{"id": "a-3", "title": "Doc", "subtitle": "", "url": "https://x", "sourceType": "api",
+                  "createdAt": "2026-12-11T18:33:00Z"}]}
 def node(ident):
     key = ident.rsplit("-", 1)[0]
     if key not in TEAMS:
@@ -961,6 +993,7 @@ def node(ident):
     return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key}, "updatedAt": "now",
             "project": {"id": PROJ[ident]} if ident in PROJ else None,
             "projectMilestone": {"id": MS[ident], "name": "Restructure"} if ident in MS else None,
+            "attachments": {"nodes": ATT.get(ident, [])},
             "relations": {"nodes": [{"id": r[0], "type": r[1], "createdAt": "2026-12-14T10:00:%02dZ" % int(r[0][1:]),
                                      "relatedIssue": {"id": "id-" + r[3], "identifier": r[3]}}
                                     for r in REL if r[2] == ident]},
@@ -989,6 +1022,15 @@ class H(http.server.BaseHTTPRequestHandler):
                 else:
                     MS.pop(ident, None)
             data = {"issueUpdate": {"success": True}}
+        elif "attachmentUpdate" in q or "attachmentDelete" in q:
+            for nodes in ATT.values():
+                for x in list(nodes):
+                    if x["id"] == v["id"]:
+                        if "attachmentDelete" in q:
+                            nodes.remove(x)
+                        else:
+                            x.update(v["input"])
+            data = {q.split("{")[1].split("(")[0].strip(): {"success": True}}
         elif "issueRelationDelete" in q:
             REL[:] = [r for r in REL if r[0] != v["id"]]
             data = {"issueRelationDelete": {"success": True}}
@@ -1145,6 +1187,37 @@ EOF
   done
   out=$(la relations list --issue OLD-1 2>&1)
   [[ $out == *"read-only for Claude"* ]] || { echo "the blocked team wasn't named: $out"; bad=1; }
+  # Attachments: a plain link on a listed team's issue is listed, retitled or
+  # removed after Linear confirms it's on that issue; a dry run sends nothing;
+  # an integration's, another issue's, another or the blocked team's is refused.
+  out=$(la attachments list --issue AAA-1)
+  jq -e '[.attachments[].id] == ["a-1", "a-2"]' <<<"$out" >/dev/null || { echo "attachments list: $out"; bad=1; }
+  out=$(la --dry-run attachments update --issue AAA-1 --id a-1 --title "Branch x (def456)")
+  if [[ $out != "Would: update AAA-1's attachment 'Branch x (abc123)' (https://git.example/tree/x)"*'"title": "Branch x (def456)"'* ]] ||
+    grep -q attachmentUpdate "$l/requests"; then
+    echo "attachment dry run: $out"; bad=1
+  fi
+  la attachments update --issue AAA-1 --id a-1 --title "Branch x (def456)" >/dev/null || { echo "attachment update refused"; bad=1; }
+  out=$(la attachments list --issue AAA-1)
+  jq -e '.attachments[0].title == "Branch x (def456)"' <<<"$out" >/dev/null || { echo "attachment update: $out"; bad=1; }
+  out=$(la attachments remove --issue AAA-1 --id a-1) || { echo "attachment remove refused"; bad=1; }
+  [[ $out == "Changed: remove AAA-1's attachment 'Branch x (def456)'"*"(the issue stays)"* ]] || { echo "attachment remove: $out"; bad=1; }
+  out=$(la attachments list --issue AAA-1)
+  jq -e '[.attachments[].id] == ["a-2"]' <<<"$out" >/dev/null || { echo "attachment remove left: $out"; bad=1; }
+  for args in "attachments remove --issue AAA-1 --id a-2" "attachments update --issue AAA-1 --id a-2 --title X" \
+    "attachments remove --issue AAA-2 --id a-2" "attachments remove --issue AAA-1 --id a-9" \
+    "attachments remove --issue OLD-1 --id a-3" "attachments list --issue OLD-1" "attachments list --issue ZZZ-1" \
+    "attachments remove --issue AAA-1" "attachments update --issue AAA-1 --id a-2" \
+    "attachments remove --team AAA --issue AAA-1 --id a-2" "attachments remove --issue AAA-1 --id a-2 --title X" \
+    "attachments list"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  [[ $(grep -c attachmentUpdate "$l/requests") == 1 && $(grep -c attachmentDelete "$l/requests") == 1 ]] ||
+    { echo "attachment changes sent: $(grep -c 'attachment[UD]' "$l/requests"), want 2"; bad=1; }
+  out=$(la attachments update --issue AAA-1 --id a-2 --title X 2>&1)
+  [[ $out == *"from the github integration"* ]] || { echo "an integration's attachment: $out"; bad=1; }
   # Milestones: an existing one in a listed team's project, after Linear
   # confirms it's in that project; a dry run sends nothing; another team's,
   # the blocked team's, a shared-with-blocked or a mismatched one is refused.
@@ -2883,7 +2956,7 @@ check "Claude: notion-editing says how to suggest inside a list item, read each 
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
-check "Claude: linear-admin changes only listed teams' settings, through a keychain key" linear_admin
+check "Claude: linear-admin changes only listed teams' settings, links and attachments, through a keychain key" linear_admin
 check "Claude: no Notion writes in main sessions; an agent's writes under the user's root pass, page edits and suggestions ask for unknown pages, edits for risky ones; agents resolve only agents' own suggestions; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings

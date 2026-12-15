@@ -7,8 +7,13 @@
 # uses, no provisioners), imported from aws-read-only beside it, and tests
 # only the folders that pass. It takes folders only, never terraform options,
 # and runs terraform with AWS credentials and TF_CLI_ARGS* cleared, so it
-# can't be used to run anything else. Exit 0 when every folder was tested
-# and passed; 1 otherwise, with a summary of what failed or wasn't run.
+# can't be used to run anything else. Each folder gets the terraform mise
+# pins there (`mise which terraform` in it: a worktree's repo pin, not the
+# global one), only its path, never mise's [env]; without mise or a pin,
+# the one on PATH. A folder never initialised (no .terraform) gets `init
+# -backend=false` first, and the check runs again after it, so modules
+# it downloaded count. Exit 0 when every folder was tested and passed; 1
+# otherwise, with a summary of what failed or wasn't run.
 import importlib.machinery
 import importlib.util
 import os
@@ -35,6 +40,17 @@ def clean_env():
     return env
 
 
+def terraform_for(top):
+    """The terraform mise pins in `top` (a repo's mise config), else the one on PATH."""
+    try:
+        run = subprocess.run(["mise", "which", "terraform"], cwd=top, env=clean_env(),
+                             capture_output=True, text=True)
+    except OSError:
+        return "terraform"
+    path = run.stdout.strip()
+    return path if run.returncode == 0 and os.path.isabs(path) else "terraform"
+
+
 def main(args):
     if not args or any(a.startswith("-") for a in args):
         sys.stderr.write(USAGE + "Folders only; no terraform options.\n")
@@ -54,9 +70,17 @@ def main(args):
         if why:
             skipped.append("%s (%s)" % (name, why))
             continue
-        print("== %s" % name, flush=True)
+        tf = terraform_for(top)
+        print("== %s (%s)" % (name, tf), flush=True)
         try:
-            run = subprocess.run(["terraform", "-chdir=" + top, "test"], env=clean_env())
+            if not os.path.isdir(os.path.join(top, ".terraform")):
+                init = subprocess.run([tf, "-chdir=" + top, "init", "-backend=false",
+                                       "-input=false"], env=clean_env())
+                why = "init failed" if init.returncode else guard.test_is_offline(top)
+                if why:  # a module init downloaded may use a provider the tests don't mock
+                    skipped.append("%s (%s)" % (name, why))
+                    continue
+            run = subprocess.run([tf, "-chdir=" + top, "test"], env=clean_env())
         except OSError as e:
             sys.stderr.write("tf-test-mocked: can't run terraform: %s\n" % e)
             return 2

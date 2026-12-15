@@ -22,6 +22,9 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] relations add --issue KEY-n [--blocked-by|--blocks|--related|--duplicate-of KEY-n[,KEY-n...]]...
   linear-admin [--dry-run] relations remove --issue KEY-n (--blocked-by|--blocks|--related|--duplicate-of) KEY-n
   linear-admin [--dry-run] issues milestone --issue KEY-n (--set MILESTONE-UUID | --clear)
+  linear-admin attachments list --issue KEY-n
+  linear-admin [--dry-run] attachments update --issue KEY-n --id ATTACHMENT-UUID [--title T] [--subtitle S]
+  linear-admin [--dry-run] attachments remove --issue KEY-n --id ATTACHMENT-UUID
   linear-admin milestones list --project P-KEY-n
   linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
                                              [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
@@ -40,6 +43,16 @@ between issues of listed teams; the connector's save_issue drops a
 relation-only update. Removing one deletes only the link, never an issue.
 An existing link isn't added twice. `relations list` gives each link's
 type, issue and creation time (UTC).
+
+Attachments are an issue's links to a URL (a branch, a commit, a doc).
+The connector adds them but can't change or remove one, so a link whose
+title went stale (a commit refreshed after a restack) could only get a
+duplicate. `update` changes an attachment's title or subtitle (Linear
+keeps its URL); `remove` deletes the attachment alone, never the issue
+or what it points to. Each first checks with Linear that the attachment
+is on the issue named, an issue of a listed team. An integration's own
+(a GitHub pull request, a Slack thread: any source other than a plain
+link) is refused: the integration keeps it in step.
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
@@ -374,7 +387,7 @@ ISSUE = ("query($id: String!) { issue(id: $id) { id identifier team { id key } "
          "inverseRelations { nodes { id type createdAt issue { id identifier } } } } }")
 
 
-def issue(identifier):
+def issue(identifier, query=ISSUE):
     """An issue of a listed team, by identifier (KEY-n), with its links."""
     allowed, blocked = teams()
     ident = identifier.strip().upper()
@@ -383,13 +396,56 @@ def issue(identifier):
         raise Refuse("issue %s is in team %s, which is read-only for Claude" % (ident, prefix))
     if prefix not in allowed:
         raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
-    node = gql(ISSUE, {"id": ident}).get("issue")
+    node = gql(query, {"id": ident}).get("issue")
     if not node:
         raise Refuse("no issue %s" % ident)
     owner = ((node.get("team") or {}).get("id") or "").lower()
     if owner in blocked.values() or owner not in allowed.values():
         raise Refuse("issue %s isn't in a team linear-admin may change" % ident)
     return node
+
+
+ATTACHMENTS = ("query($id: String!) { issue(id: $id) { id identifier team { id key } "
+               "attachments { nodes { id title subtitle url sourceType createdAt } } } }")
+# A plain link's source: made through the API (the connector, linear-admin)
+# or by hand in Linear. Any other is an integration's (github, slack...).
+LINK_SOURCES = (None, "", "api", "url", "link")
+
+
+def attachments(a):
+    if not a.issue:
+        raise Refuse("--issue is required")
+    me = issue(a.issue, ATTACHMENTS)
+    have = (me.get("attachments") or {}).get("nodes", [])
+    if a.action == "list":
+        show({"issue": me["identifier"], "attachments": have})
+        return
+    if not a.id:
+        raise Refuse("--id (the attachment's UUID, from attachments list) is required")
+    node = next((n for n in have if n.get("id") == a.id), None)
+    if not node:
+        raise Refuse("attachment %s isn't on %s" % (a.id, me["identifier"]))
+    if node.get("sourceType") not in LINK_SOURCES:
+        raise Refuse("attachment %s comes from the %s integration, which keeps it in step"
+                     % (a.id, node["sourceType"]))
+    what = "%s's attachment '%s' (%s)" % (me["identifier"], node.get("title") or "", node.get("url") or a.id)
+    if a.action == "remove":
+        if a.title is not None or a.subtitle is not None:
+            raise Refuse("remove takes only --issue and --id")
+        change(a, "remove " + what + " (the issue stays)",
+               "mutation($id: String!) { attachmentDelete(id: $id) { success } }", {"id": a.id})
+        return
+    if a.title is None and a.subtitle is None:
+        raise Refuse("nothing to change")
+    title = (node.get("title") or "") if a.title is None else a.title
+    if not title.strip():
+        raise Refuse("an attachment needs a title")
+    inp = {"title": title}
+    if a.subtitle is not None:
+        inp["subtitle"] = a.subtitle
+    change(a, "update " + what,
+           "mutation($id: String!, $input: AttachmentUpdateInput!) { attachmentUpdate(id: $id, input: $input) { success } }",
+           {"id": a.id, "input": inp})
 
 
 def links(node):
@@ -586,7 +642,7 @@ def main():
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
                "relations": ("list", "add", "remove"), "milestones": ("list", "update"),
-               "issues": ("milestone",)}
+               "issues": ("milestone",), "attachments": ("list", "update", "remove")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -616,6 +672,10 @@ def main():
             s.add_argument("--project")
             s.add_argument("--description-file")
             s.add_argument("--target-date")
+        if area == "attachments":
+            s.add_argument("--issue")
+            s.add_argument("--title")
+            s.add_argument("--subtitle")
         if area == "relations":
             s.add_argument("--issue")
             for _, flag in RELATION_FLAGS:
@@ -625,6 +685,11 @@ def main():
     try:
         if a.area == "relations":
             relations(a)
+            return 0
+        if a.area == "attachments":
+            if a.team:
+                raise Refuse("attachments take --issue, not --team")
+            attachments(a)
             return 0
         if a.area == "issues":
             if a.team:

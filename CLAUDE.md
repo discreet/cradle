@@ -240,7 +240,18 @@ proposed again without a reason. How a decision evolved is in git
   check on each folder and tests those that pass, so the guard doesn't
   have to follow a loop; the guard follows `cd`/`-chdir` with a `$NAME`
   set on the line and points a loop to it. Rejected: teaching the guard
-  to read loops and globs (fragile parsing for each shell form). Text that runs nothing
+  to read loops and globs (fragile parsing for each shell form). **It
+  runs each folder's pinned terraform and inits a new one** (the user's
+  "Fix setup friction", 2026-12-15, after a session testing 16 stacked
+  worktrees passed it by, since it ran the global terraform and failed
+  on folders never initialised, and ran its loop in a script under
+  `xargs`, which the guard doesn't read): `mise which terraform` in the
+  folder gives the binary (only its path, never mise's `[env]`; PATH's
+  without a pin), and a folder with no `.terraform` gets `init
+  -backend=false` and the check again before its test, so modules init
+  downloaded count. Rejected: allowing `terraform test` when `-chdir`
+  resolves inside one repo's worktrees (the guard can't resolve a loop
+  variable at all, and a repo's name is private). Text that runs nothing
   is data and isn't checked: a heredoc fed to a program that doesn't run
   it (`cat`, `tee`, `python3 -`, `git commit -F -`) and `find`'s arguments
   other than `-exec`, `-execdir`, `-ok` and `-okdir` (2026-12-08, -09).
@@ -776,15 +787,22 @@ proposed again without a reason. How a decision evolved is in git
   place a milestone by its own id without asking Linear: `linear-admin`
   asks, and changes it only inside the named project of a listed team,
   and an issue's milestone, set or cleared and read back, since the
-  connector can't clear one)
+  connector can't clear one, and an issue's plain link attachments,
+  retitled or removed, since the connector can only add one: the
+  user's "Fix setup friction", 2026-12-15, after refreshing branch
+  commits on 16 issues left each a stale link beside the new one;
+  `linear-admin` checks with Linear that the attachment is on the
+  issue named and refuses an integration's own, such as a pull
+  request's)
   goes through `linear-admin`, the only
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the
   listed teams; Full Access only if Write proves not enough): listed
   teams only (reading one workspace template's raw data, `templates
   show`, is the one exception, 2026-12-07; writing to one never is),
-  those operations only, no deletes (removing an issue link deletes
-  only the link, with the user's OK each time), each change printed
+  those operations only, no deletes (removing an issue link or an
+  attachment deletes only that link, with the user's OK each time),
+  each change printed
   first and `--dry-run` to preview, a permission error reported as one
   and never retried; the guard refuses any other `security` keychain
   command on a line naming that item, any keychain dump and any command
