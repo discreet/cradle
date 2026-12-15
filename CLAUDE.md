@@ -438,6 +438,8 @@ proposed again without a reason. How a decision evolved is in git
   session and agent loads it, and the `contribute` skill's "Comments
   and reviews"; not repeated in each code agent, since the global
   instructions reach them and gh is read-only for them in the work org.
+  Rejected (the user's "1. no", 2026-12-15): "ask" permission rules on
+  `gh pr comment`, `gh pr review` and `gh api` posts as a backstop.
 - **Tests are part of every code change** (the user's standing rule,
   2026-12-09, for all code agents and code sessions: "This needs to be a
   standing rule for all code agents; always validate tests when making
