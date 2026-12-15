@@ -154,6 +154,7 @@ and every tag.
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
 | Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
+| A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; `run_after_46-private-cradle.sh.tmpl` puts the import in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
@@ -792,6 +793,29 @@ proposed again without a reason. How a decision evolved is in git
   refused). The key itself never appears in chat, files, transcripts or
   the environment. Rejected: the connector alone (it can't manage team
   settings), a key in an environment variable or file.
+- **Repo sessions load their repo agent's rules** (2026-12-15, after the
+  user asked "It also doesn't look like the little-wing and shared-ci
+  agents are being used in my other coding sessions. Shouldn't they be
+  used automatically? Can you validate that"): a session started in a repo
+  does the work itself and is right not to call the repo's agent, but it
+  never loaded the agent's file, so its repo facts and rules (never apply,
+  where the config lives, the library's rules) were missing. Each repo
+  agent with a checkout is split in private-cradle: a shared part,
+  `claude/repos/<name>.md`, which the agent reads first and every session
+  in the repo imports from a git-excluded `CLAUDE.local.md`; and the agent
+  file, with only what binds an agent (never commits or pushes, gh read
+  only, Notion read only, tests, its report), since a repo session commits
+  through `contribute`. `run_after_46-private-cradle` keeps the import as
+  the first line of `CLAUDE.local.md` in each checkout and worktree that
+  private-cradle's `claude/repos/checkouts` lists, keeping the file's other
+  lines, adding `CLAUDE.local.md` to the repo's `.git/info/exclude` when
+  git doesn't already ignore it, and
+  never touching a tracked one. The shared part loads only in that repo's
+  sessions, not globally (the token budget). Rejected: making repo
+  sessions call the agent (it would duplicate the session's own work and
+  context). A worktree made after the last apply gets its file on the
+  next apply; Claude Code asks once per project to allow the import from
+  outside it.
 - **Urgent work reaches the user early** (the user's "Fix 1-3 now",
   2026-12-15, after an interview's prep could only arrive with the
   recruiting agent's one final report): a background agent can message

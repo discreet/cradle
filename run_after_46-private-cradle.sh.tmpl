@@ -6,6 +6,13 @@
 # is merged by modify_settings.json. Links into it whose target is gone are
 # removed. A real file or folder already at a link's place is left alone and
 # reported.
+# Repo sessions get their repo agent's shared rules (2026-12-15): for each
+# "<name> <checkout>" line in claude/repos/checkouts, every worktree of that
+# checkout gets a CLAUDE.local.md whose first line imports
+# ~/.config/private-cradle/claude/repos/<name>.md (what's already in the
+# file is kept below it), and the repo's .git/info/exclude lists
+# CLAUDE.local.md, so it stays out of git. A tracked CLAUDE.local.md, a
+# missing checkout or a missing repos/<name>.md is reported and skipped.
 set -euo pipefail
 
 config={{ joinPath .chezmoi.homeDir ".config/claude" | quote }}
@@ -30,6 +37,42 @@ if [[ -d $work ]]; then
   for f in "$work"/agents/*.md; do
     [[ ! -f $f ]] || link "$f" "$config/agents/$(basename "$f")"
   done
+fi
+# repo_rules <name> <checkout>: the import line in each worktree's CLAUDE.local.md.
+repo_rules() {
+  local line="@~/.config/private-cradle/claude/repos/$1.md" ex wt f
+  if [[ ! -f $work/repos/$1.md ]]; then
+    echo "private-cradle: no repos/$1.md for $2; skipped" >&2
+    return 0
+  fi
+  if ! ex=$(git -C "$2" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    echo "private-cradle: $2 isn't a git checkout; skipped" >&2
+    return 0
+  fi
+  ex=$ex/info/exclude
+  mkdir -p "${ex%/*}"
+  # Already ignored (by any pattern, e.g. /CLAUDE.local.md): leave the exclude alone.
+  git -C "$2" check-ignore -q --no-index CLAUDE.local.md || echo CLAUDE.local.md >>"$ex"
+  while IFS= read -r wt; do
+    f=$wt/CLAUDE.local.md
+    [[ -d $wt ]] || continue
+    if git -C "$wt" ls-files --error-unmatch CLAUDE.local.md >/dev/null 2>&1; then
+      echo "private-cradle: $f is tracked by the repo; left as it is" >&2
+      continue
+    fi
+    if [[ ! -e $f ]]; then
+      printf '%s\n' "$line" >"$f"
+    elif [[ $(head -1 "$f") != "$line" ]]; then
+      { printf '%s\n\n' "$line"; grep -vxF "$line" "$f" || true; } >"$f.new"
+      mv "$f.new" "$f"
+    fi
+  done < <(git -C "$2" worktree list --porcelain | sed -n 's/^worktree //p')
+}
+if [[ -f $work/repos/checkouts ]]; then
+  while read -r name dir _; do
+    [[ -n ${name:-} && $name != \#* && -n ${dir:-} ]] || continue
+    repo_rules "$name" "${dir/#\~/$HOME}"
+  done <"$work/repos/checkouts"
 fi
 for l in "$config"/skills/* "$config"/agents/*; do
   if [[ -L $l && $(readlink "$l") == "$work"/* && ! -e $l ]]; then rm "$l"; fi
