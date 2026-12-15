@@ -815,7 +815,13 @@ proposed again without a reason. How a decision evolved is in git
   sessions call the agent (it would duplicate the session's own work and
   context). A worktree made after the last apply gets its file on the
   next apply; Claude Code asks once per project to allow the import from
-  outside it.
+  outside it. **Every shared file says to read the default branch when the
+  checkout is stale** (the user's "Fix the setup friction", 2026-12-15,
+  after an agent cited line numbers from a merged branch 7 commits behind
+  `main`): fetch, read from `origin/<default>` when the local branch is
+  merged, its upstream gone or behind, and name the ref and commit read;
+  an agent never switches, pulls or resets the checkout, and a session
+  does only when the user asks (`repo_rules_split` checks it).
 - **Urgent work reaches the user early** (the user's "Fix 1-3 now",
   2026-12-15, after an interview's prep could only arrive with the
   recruiting agent's one final report): a background agent can message
@@ -1252,7 +1258,12 @@ proposed again without a reason. How a decision evolved is in git
   Context, Findings, Options, Recommendation, Proposed initiatives (one line and a one-sentence scope
   each), Open questions, Decision log. Breaking out makes each initiative a
   row (status Idea)
-  related back ("Spawned from") after the user OKs the list. A
+  related back ("Spawned from") after the user OKs the list. Ad hoc
+  projects, not from a research doc (a Slack thread, a doc, the user's
+  word), are a normal path through `new` (2026-12-15): Spawned from stays
+  empty, nearby research goes on the Related line, and one that later
+  belongs to a doc is adopted at its break-out, never recreated
+  (private-cradle's `projects` skill; test `projects_ad_hoc`). A
   single-project deep dive stays under its project. Mirrored to
   `Projects/Initiative Research/<Doc>.md` (`type: research`, `status`,
   `kind`, `owner`, `reviewers`, `review_by`, `initiatives`, `source`,

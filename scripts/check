@@ -2780,6 +2780,10 @@ repo_rules_split() { # each listed repo agent reads its shared rules first; the 
     [[ -f $pcdir/claude/repos/$name.md ]] || { echo "no repos/$name.md"; bad=1; continue; }
     grep -qF "**Read \`~/.config/private-cradle/claude/repos/$name.md\` first, every time.**" "$pcdir/claude/agents/$name.md" ||
       { echo "agents/$name.md doesn't read its shared rules first"; bad=1; }
+    if ! grep -qF -- '- **Read from the default branch when the checkout is stale**' "$pcdir/claude/repos/$name.md" ||
+      ! tr '\n' ' ' <"$pcdir/claude/repos/$name.md" | grep -qF 'Every answer names the ref and commit it read'; then
+      echo "repos/$name.md doesn't read from the default branch when the checkout is stale"; bad=1
+    fi
     # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
     ! grep -qE '^- \*\*(Never `git commit`|gh is read-only|Notion is read only for you|Beads are read-only for you)' "$pcdir/claude/repos/$name.md" ||
       { echo "repos/$name.md holds an agent-only limit, which would bind a repo session"; bad=1; }
@@ -2790,6 +2794,22 @@ repo_rules_split() { # each listed repo agent reads its shared rules first; the 
   return "$bad"
 }
 check "Claude: repo sessions and their agents share the repo's rules; agent-only limits stay in the agent" repo_rules_split
+projects_ad_hoc() { # the projects skill makes ad hoc projects a normal path beside research break-out
+  # private-cradle is checked where it's cloned; it isn't in this repo.
+  local f=$pcdir/claude/skills/projects/SKILL.md t want bad=0
+  [[ -f $f ]] || return 0
+  t=$(tr '\n' ' ' <"$f" | tr -s ' ')
+  for want in "We need a way to create adhoc projects that don't come from research docs" \
+    "**Ad hoc:** everything else" "**Spawned from stays empty** for an ad hoc project" \
+    "**Nearby research goes on the Related line**" \
+    "**An ad hoc project that later belongs to a research doc**" "it's adopted, not recreated"; do
+    grep -qF -- "$want" <<<"$t" || { echo "projects skill lacks \"$want\""; bad=1; }
+  done
+  # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+  ! grep -qF 'comes from `research break-out`, not `new`' <<<"$t" || { echo "projects skill still sends every research-related project to break-out"; bad=1; }
+  return "$bad"
+}
+check "Claude: the projects skill makes ad hoc projects, keeps break-out for research, and adopts rather than recreates" projects_ad_hoc
 journal_on_sonnet() { # the journal skill runs on Sonnet wherever it's invoked: /journal agenda, close and journal-check's catch-ups
   sed -n '2,/^---$/p' "$home/.config/claude/skills/journal/SKILL.md" | grep -qx 'model: sonnet'
 }
