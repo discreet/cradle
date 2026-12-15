@@ -38,7 +38,8 @@ the connector can't clear one (null is refused, "" changes nothing).
 Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
 relation-only update. Removing one deletes only the link, never an issue.
-An existing link isn't added twice.
+An existing link isn't added twice. `relations list` gives each link's
+type, issue and creation time (UTC).
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
@@ -369,8 +370,8 @@ def labels(a, key, tid):
 RELATION_FLAGS = (("blocked_by", "blocked-by"), ("blocks", "blocks"), ("related", "related"),
                   ("duplicate_of", "duplicate-of"))
 ISSUE = ("query($id: String!) { issue(id: $id) { id identifier team { id key } "
-         "relations { nodes { id type relatedIssue { id identifier } } } "
-         "inverseRelations { nodes { id type issue { id identifier } } } } }")
+         "relations { nodes { id type createdAt relatedIssue { id identifier } } } "
+         "inverseRelations { nodes { id type createdAt issue { id identifier } } } } }")
 
 
 def issue(identifier):
@@ -392,16 +393,16 @@ def issue(identifier):
 
 
 def links(node):
-    """[(kind, other identifier, relation id)] from this issue's side."""
+    """[(kind, other identifier, relation id, created)] from this issue's side."""
     out = []
     for r in (node.get("relations") or {}).get("nodes", []):
         other = (r.get("relatedIssue") or {}).get("identifier")
         kind = {"blocks": "blocks", "duplicate": "duplicate-of", "related": "related"}.get(r.get("type"), r.get("type"))
-        out.append((kind, other, r.get("id")))
+        out.append((kind, other, r.get("id"), r.get("createdAt") or ""))
     for r in (node.get("inverseRelations") or {}).get("nodes", []):
         other = (r.get("issue") or {}).get("identifier")
         kind = {"blocks": "blocked-by", "duplicate": "duplicated-by", "related": "related"}.get(r.get("type"), r.get("type"))
-        out.append((kind, other, r.get("id")))
+        out.append((kind, other, r.get("id"), r.get("createdAt") or ""))
     return out
 
 
@@ -410,7 +411,10 @@ def relations(a):
         raise Refuse("--issue is required")
     me = issue(a.issue)
     if a.action == "list":
-        show({"issue": me["identifier"], "links": [{"type": k, "issue": o} for k, o, _ in sorted(links(me))]})
+        # created (UTC) tells links made just now, such as Linear's own for an
+        # issue named in a description or comment, from older ones.
+        show({"issue": me["identifier"],
+              "links": [{"type": k, "issue": o, "created": c} for k, o, _, c in sorted(links(me))]})
         return
     # add takes several link types in one run, each repeatable and comma-separated
     # (--blocked-by A-1,A-2 --related A-3); remove takes one link.
@@ -432,7 +436,7 @@ def relations(a):
         other = found[t]
         o = other["identifier"]
         what = "%s %s %s" % (me["identifier"], kind.replace("-", " "), o)
-        existing = [rid for k, oid, rid in have if k == kind and oid == o]
+        existing = [rid for k, oid, rid, _ in have if k == kind and oid == o]
         if a.action == "add":
             if existing:
                 say("Already: %s (nothing to add)" % what)

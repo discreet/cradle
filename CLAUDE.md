@@ -581,7 +581,13 @@ proposed again without a reason. How a decision evolved is in git
   copying either way; the user's call, 2026-12-14, after the round
   templates' master copies went stale unnoticed); the journal writes them as
   `**Setup friction:**` under Terminal, leaving out blocks that worked as
-  intended. **The setup review is a fixed block every Monday morning**
+  intended. Not friction (2026-12-14): bash's `child setpgid (<pid> to
+  <pid>): Operation not permitted` on some commands, which still run.
+  Claude Code's Bash tool runs bash with job control on (`$-` has `m`,
+  not set by this repo's bash files) and, most likely, its sandbox
+  refuses that call; silencing it was declined (2026-12-08, Obsidian's
+  backup decision), so the global instructions say not to report it.
+  **The setup review is a fixed block every Monday morning**
   (the user's words, 2026-12-11: "Put a fixed block every monday
   morning", reversing the earlier rejection of a fixed review day):
   Monday's first `journal-check` has `/journal agenda` put a "Setup
@@ -703,7 +709,11 @@ proposed again without a reason. How a decision evolved is in git
   comments) and asks first for bulk changes, new projects, deletes and
   archives; a Notion initiative's Linear project is created only after the
   user's OK. Issue links go through `linear-admin relations`, after the
-  other moves, then are checked with `relations list` (the hub hands the
+  other moves, then are checked with `relations list`, which gives each
+  link's creation time (2026-12-14: Linear adds a "related" link for every
+  issue named in a description or comment, so the agent lists the issues
+  it will name before writing and tells new links from old ones after)
+  (the hub hands the
   task, not the method: the agent's file says how); one `relations add`
   takes several link types, each repeatable (the user's "Also fix the
   previously mentioned setup friction", 2026-12-11, after mixed links
@@ -1235,7 +1245,13 @@ proposed again without a reason. How a decision evolved is in git
   (20:00, `obsidian-journal retry`) reruns a failed or unfinished evening
   run and otherwise does nothing; it takes the day off the `failed` marker
   before running, and one lock covers both evening agents, so a day is
-  never written by two runs. **Daily-note writers take turns** (2026-12-10,
+  never written by two runs. **A usage-limit failure waits for its reset**
+  (2026-12-14, after the org's monthly limit stopped the evening run): the
+  run logs "the usage limit was reached; it resets at HH:MM" from Claude's
+  "resets 7:50pm" and notes that time in `retry-after`; the 20:00 retry
+  sleeps until two minutes after it (before taking the writing turn), or
+  leaves the day to the next session when the reset is after 23:29.
+  **Daily-note writers take turns** (2026-12-10,
   after a cut-off evening run and the morning run wrote the same note at
   once and a session added a second `## Recruiting`): the runs share a
   `writing` lock, and a run of another mode waits up to 30 minutes, then

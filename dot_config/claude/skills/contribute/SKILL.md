@@ -82,7 +82,14 @@ commit), then show everything in one message and wait:
 
 1. the branch name;
 2. the diff (`git diff`, or a summary with the key hunks for a long one;
-   for a branch with work commits, its whole diff against the base);
+   for a branch with work commits, its whole diff against the base), led
+   by every file it adds, by path (`git status --short --untracked-files=all`
+   before committing, `git diff --name-status --diff-filter=A <base>...`
+   for work commits), with any outside the folders the change is meant to
+   touch flagged, a new file at the repo root above all; a stray file
+   isn't committed (setup friction, 2026-12-14: a `cp --parents`, which
+   macOS's `cp` doesn't have, left stray files at a repo root that were
+   committed);
 3. the tests: each test file added or changed, the commands run and their
    result; for changed code with no new test, why one can't be written.
    Changed code without tests, or a failing run, means no commit: fix it

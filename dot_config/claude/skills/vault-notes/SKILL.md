@@ -71,14 +71,20 @@ and happens in an agent.
   `initiatives` as wikilinks, `source`, `synced`), and a project note
   broken out of one has `spawned_from: "[[<Doc>]]"`.
 - **`synced`** is when a mirror pass last wrote the note, as a local
-  date and time, `YYYY-MM-DDTHH:MM` (2026-12-07, the least-magic fix the user asked for; a date
-  alone is from before then). Every pass that writes a mirror note, even
-  only its `synced`, sets it to the current time, so each pass changes the
-  line and `mirror-edits` counts only what came after it as the user's
-  edits; with a date alone, a second pass on the same day looked like one.
-  A page has changed since the note when its last edit is later than
-  `synced` (on or after the date, for a date alone). The callout's
-  "synced YYYY-MM-DD" stays a date.
+  date and time to the second, `YYYY-MM-DDTHH:MM:SS` (2026-12-14; minutes
+  only, `YYYY-MM-DDTHH:MM`, from 2026-12-07, the least-magic fix the user
+  asked for; a date alone is from before then). Every pass that writes a
+  mirror note, even only its `synced`, sets it to the current time, so
+  each pass changes the line and `mirror-edits` counts only what came
+  after it as the user's edits; with a date alone, a second pass on the
+  same day looked like one. A page has changed since the note when its
+  last edit is later than `synced`; against a `synced` in minutes, an edit
+  within that same minute counts as already mirrored (the pass that wrote
+  it ran right after; setup friction, 2026-12-14: same-minute pages were
+  re-fetched every night). A date alone can't tell: a session sync
+  compares every note in its tree with a date-only `synced` whose page was
+  edited on or after that date, and stamps each with the full time. The
+  callout's "synced YYYY-MM-DD" stays a date.
 - Moving a mirror note (one with `synced`) to another folder: move it
   unchanged and run `vault-sync` before editing it, so the move is
   committed on its own. `mirror-edits` looks past an exact move to the

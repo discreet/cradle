@@ -193,7 +193,9 @@ needs but can't use, a scheduled run that failed or did less than it
 should, an instruction relayed with the wrong scope), don't work around it
 silently and don't fix the setup in passing: finish what you can, then end
 your reply (an agent: its report) with one line per problem,
-`Setup friction: <what happened> → <the fix you'd suggest>`.
+`Setup friction: <what happened> → <the fix you'd suggest>`. Bash's
+`child setpgid … Operation not permitted` notice isn't one: the command
+still ran, and it comes from Claude Code's sandbox, not the setup.
 {{- if .workVault }} The journal
 collects these lines, with the day's refusals and failures it finds by
 itself, under the daily note's Terminal section, and a weekly setup review

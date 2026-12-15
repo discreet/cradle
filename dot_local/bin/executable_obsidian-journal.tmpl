@@ -25,6 +25,9 @@
 # Mac slept, the run was killed), taking the day back from the failed
 # marker so a session doesn't write it too; otherwise it does nothing. A
 # run already going (the evening and retry share one) makes another stop.
+# A run stopped by the usage limit says so and notes the reset time Claude
+# gave ("resets 7:50pm"): the retry waits until two minutes after it before
+# running, or leaves the day to the next session when that's after 23:29.
 # `obsidian-journal morning` (the local.obsidian-morning LaunchAgent, weekdays
 # at 09:30) runs only private-cradle's morning steps (claude/morning.md), with
 # the same tools, and then the backup; it skips the journal and does nothing
@@ -81,6 +84,21 @@ if ! mkdir "$lock" 2>/dev/null; then
   rm -rf "$lock" && mkdir "$lock"
 fi
 echo $$ >"$lock/pid"
+# A usage-limit failure: wait for the reset its error named, before taking
+# the writing turn (setup friction, 2026-12-14).
+if [[ $mode == retry ]] && read -r d t 2>/dev/null <"$dir/retry-after" && [[ $d == "$today" ]] &&
+  grep -qx "$today" "$dir/failed" 2>/dev/null; then
+  rm -f "$dir/retry-after"
+  if [[ $t > 23:29 ]]; then
+    echo "The usage limit resets at $t, too late to retry today; the next Claude Code session writes the journal."
+    exit 0
+  fi
+  wait=$(($(date -j -f '%F %H:%M' "$today $t" +%s) - $(date +%s) + 120))
+  if ((wait > 0)); then
+    echo "Waiting for the usage limit to reset at $t before retrying."
+    sleep "$wait"
+  fi
+fi
 # Where a run puts fetched Notion pages to compare by script (a headless
 # run has no scratchpad); each run starts it empty.
 rm -rf "$dir/notion"
@@ -175,6 +193,21 @@ claude_run() {
       rm -f "$out"
       return 0
     fi
+    if grep -Eqi "hit your .*limit|usage limit|spend limit" "$out"; then
+      why="the usage limit was reached"
+      local at
+      at=$(grep -Eio 'resets[[:space:]]+[0-9]{1,2}(:[0-9]{2})?[[:space:]]*[ap]m' "$out" | head -1 |
+        sed -E 's/^[Rr][Ee][Ss][Ee][Tt][Ss][[:space:]]+//; s/[[:space:]]//g' | tr '[:upper:]' '[:lower:]')
+      if [[ $at =~ ^([0-9]{1,2})(:([0-9]{2}))?([ap])m$ ]]; then
+        local h=$((10#${BASH_REMATCH[1]} % 12)) m=${BASH_REMATCH[3]:-00}
+        [[ ${BASH_REMATCH[4]} == a ]] || h=$((h + 12))
+        printf -v at '%02d:%s' "$h" "$m"
+        why+="; it resets at $at"
+        [[ $mode == morning ]] || printf '%s %s\n' "$today" "$at" >"$dir/retry-after"
+      fi
+      rm -f "$out"
+      return 1
+    fi
     if ! grep -Eqi "timed out|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|reach the API|Connection error|socket hang up|fetch failed|went to sleep|network" "$out"; then
       why="the Claude run failed"
       rm -f "$out"
@@ -249,6 +282,7 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
   elif ! claude_run "Use the journal skill to write the summary for $today into my work Obsidian daily note. Don't run vault-sync; this run backs up the vaults after you.$hint" \
     "${tools[@]}" -- "${deny[@]}"; then
     echo "The journal run failed ($why); the next Claude Code session writes it."
+    ! grep -q "^$today " "$dir/retry-after" 2>/dev/null || echo "The 20:00 retry waits for the usage limit's reset, then runs it."
     echo "$today" >>"$dir/failed"
   else
     rm -f "$dir/morning-failed" # its steps ran again

@@ -930,9 +930,11 @@ def node(ident):
     return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key}, "updatedAt": "now",
             "project": {"id": PROJ[ident]} if ident in PROJ else None,
             "projectMilestone": {"id": MS[ident], "name": "Restructure"} if ident in MS else None,
-            "relations": {"nodes": [{"id": r[0], "type": r[1], "relatedIssue": {"id": "id-" + r[3], "identifier": r[3]}}
+            "relations": {"nodes": [{"id": r[0], "type": r[1], "createdAt": "2026-12-14T10:00:%02dZ" % int(r[0][1:]),
+                                     "relatedIssue": {"id": "id-" + r[3], "identifier": r[3]}}
                                     for r in REL if r[2] == ident]},
-            "inverseRelations": {"nodes": [{"id": r[0], "type": r[1], "issue": {"id": "id-" + r[2], "identifier": r[2]}}
+            "inverseRelations": {"nodes": [{"id": r[0], "type": r[1], "createdAt": "2026-12-14T10:00:%02dZ" % int(r[0][1:]),
+                                            "issue": {"id": "id-" + r[2], "identifier": r[2]}}
                                            for r in REL if r[3] == ident]}}
 class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
@@ -1072,16 +1074,18 @@ EOF
   [[ $(grep -c issueRelationCreate "$l/requests") == 2 && $out == *"Changed: link AAA-3 blocked by AAA-2"* ]] ||
     { echo "relations add: $out"; bad=1; }
   out=$(la relations list --issue AAA-3)
-  jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}, {"type": "blocked-by", "issue": "AAA-2"}]' <<<"$out" >/dev/null ||
-    { echo "relations list: $out"; bad=1; }
+  jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1", "created": "2026-12-14T10:00:00Z"},
+    {"type": "blocked-by", "issue": "AAA-2", "created": "2026-12-14T10:00:01Z"}]' <<<"$out" >/dev/null ||
+    { echo "relations list (with each link's creation time): $out"; bad=1; }
   out=$(la relations list --issue AAA-1)
-  jq -e '.links == [{"type": "blocks", "issue": "AAA-3"}]' <<<"$out" >/dev/null || { echo "the other side: $out"; bad=1; }
+  jq -e '[.links[] | {type, issue}] == [{"type": "blocks", "issue": "AAA-3"}] and (.links[0].created | test("^2026-12-14T"))' <<<"$out" >/dev/null ||
+    { echo "the other side: $out"; bad=1; }
   out=$(la relations add --issue AAA-3 --blocked-by AAA-1)
   [[ $out == "Already: AAA-3 blocked by AAA-1"* && $(grep -c issueRelationCreate "$l/requests") == 2 ]] ||
     { echo "a duplicate add: $out"; bad=1; }
   out=$(la relations remove --issue AAA-3 --blocked-by AAA-2) || { echo "relations remove failed"; bad=1; }
   out=$(la relations list --issue AAA-3)
-  if ! jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}]' <<<"$out" >/dev/null || ! grep -q issueRelationDelete "$l/requests"; then
+  if ! jq -e '[.links[] | {type, issue}] == [{"type": "blocked-by", "issue": "AAA-1"}]' <<<"$out" >/dev/null || ! grep -q issueRelationDelete "$l/requests"; then
     echo "relations remove: $out"; bad=1
   fi
   # Several link types in one add, each repeatable and comma-separated; a dry run of
@@ -1095,7 +1099,7 @@ EOF
     { echo "mixed relations add failed"; bad=1; }
   [[ $(grep -c issueRelationCreate "$l/requests") == 6 ]] || { echo "mixed relations add: $out"; bad=1; }
   out=$(la relations list --issue AAA-4)
-  jq -e '.links == [{"type": "blocked-by", "issue": "AAA-1"}, {"type": "blocked-by", "issue": "AAA-2"},
+  jq -e '[.links[] | {type, issue}] == [{"type": "blocked-by", "issue": "AAA-1"}, {"type": "blocked-by", "issue": "AAA-2"},
     {"type": "related", "issue": "AAA-5"}, {"type": "related", "issue": "AAA-6"}]' <<<"$out" >/dev/null ||
     { echo "mixed relations list: $out"; bad=1; }
   la relations add --issue AAA-4 --blocks AAA-7 --related ZZZ-1 >/dev/null 2>&1; st=$?
@@ -1967,7 +1971,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   # The stubs expand $2 and $WORK when they run, not here.
   # shellcheck disable=SC2016
   # NETFAIL: the first $NETFAIL attempts fail the network's way (a counter file).
-  printf '#!/bin/sh\necho claude "$@" >>"%s"\nif [ -n "$NETFAIL" ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); echo $((n + 1)) >"%s.n"\n  [ "$n" -ge "$NETFAIL" ] || { echo "API Error: Request timed out."; exit 1; }; fi\n[ -z "$CLAUDEFAIL" ]\n' "$log" "$log" "$log" >"$e/.local/share/mise/shims/claude"
+  printf '#!/bin/sh\necho claude "$@" >>"%s"\nif [ -n "$NETFAIL" ]; then n=$(cat "%s.n" 2>/dev/null || echo 0); echo $((n + 1)) >"%s.n"\n  [ "$n" -ge "$NETFAIL" ] || { echo "API Error: Request timed out."; exit 1; }; fi\nif [ -n "$LIMIT" ]; then echo "You have hit your org monthly spend limit · your 5-hour limit resets $LIMIT (America/New_York)"; exit 1; fi\n[ -z "$CLAUDEFAIL" ]\n' "$log" "$log" "$log" >"$e/.local/share/mise/shims/claude"
   # Retries wait 3 minutes; not here.
   printf '#!/bin/sh\necho sleep "$@" >>"%s"\n' "$log" >"$e/.local/share/mise/shims/sleep"
   # shellcheck disable=SC2016
@@ -2049,6 +2053,32 @@ evening_run() { # the journal (only when there's work to journal), then the back
   date +%F >"$j/evening-pending"
   HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry >/dev/null || return 1
   [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/evening-pending ]] || { echo "retry of an unfinished run"; cat "$log"; return 1; }
+  # The usage limit: the failure says so and notes the reset time it gave; the
+  # retry leaves the day to a session when that's after 23:29...
+  rm -f "$log"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 LIMIT=11:59pm "$home/.local/bin/obsidian-journal") || return 1
+  [[ $out == *"journal run failed (the usage limit was reached; it resets at 23:59)"*"The 20:00 retry waits"* &&
+    $(cat "$j/retry-after") == "$(date +%F) 23:59" && $(grep -c '^claude' "$log") == 1 ]] || { echo "usage limit: $out"; return 1; }
+  rm -f "$log"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+  [[ $out == *"resets at 23:59, too late"* && ! -e $log && $(cat "$j/failed") == "$(date +%F)" && ! -e $j/retry-after ]] ||
+    { echo "a reset too late to retry: $out"; return 1; }
+  # ...runs at once when the reset has passed...
+  rm -f "$j/failed"
+  HOME=$e XDG_STATE_HOME=$e/state WORK=1 LIMIT=12:00am "$home/.local/bin/obsidian-journal" >/dev/null || return 1
+  [[ $(cat "$j/retry-after") == "$(date +%F) 00:00" ]] || { echo "a 12am reset: $(cat "$j/retry-after")"; return 1; }
+  rm -f "$log"
+  out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+  [[ $(grep -c '^claude' "$log") == 1 && ! -e $j/failed && ! -e $j/retry-after && $out != *Waiting* ]] ||
+    { echo "retry after the reset: $out"; cat "$log"; return 1; }
+  # ...and waits for one still ahead (sleep stubbed; only while it's before 22:00).
+  if ((10#$(date +%H) < 22)); then
+    HOME=$e XDG_STATE_HOME=$e/state WORK=1 LIMIT=10:30pm "$home/.local/bin/obsidian-journal" >/dev/null || return 1
+    rm -f "$log"
+    out=$(HOME=$e XDG_STATE_HOME=$e/state WORK=1 "$home/.local/bin/obsidian-journal" retry) || return 1
+    [[ $out == *"Waiting for the usage limit to reset at 22:30"* && $(head -1 "$log") == "sleep "[1-9]* &&
+      $(grep -c '^claude' "$log") == 1 && ! -e $j/failed ]] || { echo "waiting for the reset: $out"; cat "$log"; return 1; }
+  fi
   # One run at a time: a live one makes the next stop; a stale lock is cleared.
   rm -f "$log"
   mkdir -p "$j/running-evening" && echo $$ >"$j/running-evening/pid"
@@ -2644,6 +2674,12 @@ contribute_reviewers() { # only the reviewers the user names; auto-requested cod
     grep -q '^description:.*reviewers' "$f"
 }
 check "contribute: requests only the reviewers the user names, removing auto-requested code owners" contribute_reviewers
+contribute_added_files() { # the preview names every added file and flags strays (a new file at the root above all)
+  local f=$home/.config/claude/skills/contribute/SKILL.md
+  tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF "by every file it adds, by path (\`git status --short --untracked-files=all\`" &&
+    tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF "a new file at the repo root above all; a stray file isn't committed"
+}
+check "contribute: the preview lists every added file and flags any outside the change's folders" contribute_added_files
 check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
 notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a list item; read each suggestion's diff; the user rejects a malformed one; empty leftovers are mechanical
   local h t want bad=0
