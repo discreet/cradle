@@ -263,7 +263,17 @@ proposed again without a reason. How a decision evolved is in git
   it (`cat`, `tee`, `python3 -`, `git commit -F -`) and `find`'s arguments
   other than `-exec`, `-execdir`, `-ok` and `-okdir` (2026-12-08, -09).
   Command words, and heredocs or strings fed to a shell (`bash <<EOF`,
-  `sh -c`, `eval`), stay checked. **Static IaC scanners take `terraform`
+  `sh -c`, `eval`), stay checked. **A `$(...)` or backticks inside single
+  quotes is data** (the user's "Fix that friction", 2026-12-16, after a
+  read-only grep was refused because its single-quoted pattern held a
+  backticked `terraform apply`): the
+  shell never runs it, so any program's single-quoted argument, a grep
+  pattern included, may quote one; a single-quoted string a shell runs
+  (`bash -c '...'`) is checked as before, as are double quotes (`grep
+  "$(aws ...)"` runs it), and a line with a here-document or a `$'...'`
+  string keeps every one checked. Rejected: making grep's pattern data
+  (a double-quoted pattern's `$(...)` runs; the quoting was the bug).
+  **Static IaC scanners take `terraform`
   as an argument** (the user's "Fix this setup friction", 2026-12-10,
   after `uvx checkov ... --framework terraform` was refused and an agent
   worked around it with a config file): `checkov`, `trivy`, `tfsec`,

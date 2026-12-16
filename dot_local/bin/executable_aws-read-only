@@ -72,7 +72,12 @@
 # fed to a shell it is. With an unquoted delimiter (<<EOF, not <<'EOF') the
 # shell still runs the body's $(...) and backticks, so those are checked.
 # A $(...) inside double quotes is checked as a command of its own, so
-# quotes inside it ("x: $(grep 'a "b"' f)") don't break the line.
+# quotes inside it ("x: $(grep 'a "b"' f)") don't break the line. One
+# inside single quotes (grep 'a `terraform apply` b' f) is text the shell
+# never runs, so it isn't checked, unless that string is itself run by a
+# shell (bash -c '...'); a line with a here-document or a $'...' string
+# keeps every $(...) and backtick checked (2026-12-16, after a grep
+# pattern quoting a refused command was itself refused).
 # Blocking is exit 2 with a reason Claude sees; anything else passes.
 #
 # It guards against using a write role by mistake or habit, not against
@@ -283,6 +288,40 @@ def lift_substitutions(line):
         out.append(c)
         i += 1
     return "".join(out), bodies
+
+
+# Stand-ins for a backtick and a $( inside single quotes: the shell never
+# runs those, so they're data until a shell runs the string they're in.
+QUOTED_BACKTICK, QUOTED_SUBST = "", ""
+
+
+def quote_single_data(line):
+    """line with each backtick and $( inside single quotes replaced by a stand-in.
+    A line with a here-document or a $'...' string is left alone: quotes don't stop
+    an unquoted here-document's expansion, and $'...' reads backslashes."""
+    if re.search(r"<<(?!<)", line) or "$'" in line:
+        return line
+    out, i, single, double = [], 0, False, False
+    while i < len(line):
+        c = line[i]
+        if single:
+            if c == "'":
+                single = False
+            elif c == "`":
+                c = QUOTED_BACKTICK
+            elif line.startswith("$(", i):
+                c, i = QUOTED_SUBST, i + 1
+        elif c == "\\":
+            out.append(line[i:i + 2])
+            i += 2
+            continue
+        elif c == '"':
+            double = not double
+        elif c == "'" and not double:
+            single = True
+        out.append(c)
+        i += 1
+    return "".join(out)
 
 
 def tokens(line):
@@ -642,6 +681,9 @@ def strip_data_heredocs(line):
 def check_line(line, env, depth=0):
     if depth > 3:
         raise Deny("AWS tools nested too deep to check")
+    # A single-quoted string checked as a line is one a shell runs (bash -c '...'):
+    # its substitutions are commands again.
+    line = line.replace(QUOTED_BACKTICK, "`").replace(QUOTED_SUBST, "$(")
     plain = re.sub(r"[\"'\\\\]", "", line)
     if CREDENTIAL_VARS.search(plain):
         raise Deny("the command sets AWS credential variables; Claude sessions use "
@@ -670,7 +712,7 @@ def check_line(line, env, depth=0):
         check_line(body, env, depth + 1)
     cmd = []
     skip = False
-    for t in tokens(line) + [";"]:
+    for t in tokens(quote_single_data(line)) + [";"]:
         if skip:  # a redirection's target: not an argument
             skip = False
             if t not in SEPARATORS:

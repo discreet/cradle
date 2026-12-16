@@ -670,6 +670,19 @@ EOF
 2|timeout $T aws s3 ls --profile acct-b/ReadOnly
 2|timeout 600 sudo aws s3 ls
 2|for p in acct-b/ReadOnly; do timeout 60 aws s3 ls --profile "$p"; done
+0|grep -o 'and `mise x -- terraform apply` is refused' README.md
+0|grep -n -e 'x $(terraform apply) y' -e 'aws s3 rm' notes.md
+0|echo 'a `aws s3 rm s3://x --profile acct-b/Admin` b' > notes.md
+0|grep -c "it's" f && grep -q 'a `terraform destroy` b' f
+2|grep "a `terraform apply` b" f
+2|grep "x $(aws s3 rm s3://x --profile acct-b/Admin)" f
+2|grep 'a'$(terraform apply)'b' f
+2|grep -c 'terraform apply' f; terraform apply
+2|grep -q '`x`' f && aws s3 rm s3://x --profile acct-b/Admin
+2|grep -l 'x $(y)' f | xargs terraform apply
+2|bash -c 'echo $(terraform apply)'
+2|sh -c 'x `aws s3 rm s3://x --profile acct-b/Admin`'
+2|timeout 9 bash -c 'echo $(terraform apply -auto-approve)'
 0|xargs -n1 tflint --chdir terraform
 2|uvx checkov -d terraform; terraform apply
 2|uvx checkov -d terraform && tofu apply -auto-approve
