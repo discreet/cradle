@@ -1041,7 +1041,10 @@ proposed again without a reason. How a decision evolved is in git
   source first, never plain text; one that can't be confirmed is left out
   and reported for the user to give the link. Linking an existing mention
   is mechanical ("IDs and links"). A vault-only note stays "<note>
-  (vault)" (no link to give). In the `notion-editing` skill's "Links to
+  (vault)" (no link to give). A repo deep dive's references to its own
+  repo (pull request numbers, commit hashes, header lines) aren't linked
+  or offered for linking (the user's "1. Unnecessary", 2026-12-16, asked
+  about some 600 of them); another repo's are. In the `notion-editing` skill's "Links to
   other systems", with a sentence in the global instructions' "Notion"
   for the hub's drafts; test `notion_links_rule`.
 - **Every Notion page Claude creates is full width** (the user's rule,

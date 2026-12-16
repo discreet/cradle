@@ -3080,7 +3080,8 @@ notion_links_rule() { # every machine: Notion text links each mention of another
       "Confirm the target exists first, at its source" "never one built from a name or guessed" \
       "leave the mention out of the write and report it" "stays \"<note> (vault)\"" \
       "a link on an existing mention of another system" \
-      "gets its link as its own mechanical change (rules 3 and 7)"; do
+      "gets its link as its own mechanical change (rules 3 and 7)" \
+      "from that deep dive's own repo aren't linked or offered for linking"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: notion-editing lacks \"$want\""; bad=1; }
     done
     t=$(sed -n '/^# Notion$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ' | tr -s ' ')
