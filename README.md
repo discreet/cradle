@@ -839,7 +839,10 @@ or MCP server:
   Drive and Docs for attached notes, private-cradle's tools, and reading
   the skills' own files, such as a skill's mode files; see
   [claude.ai connectors](#claudeai-connectors)), so it writes every
-  section. It needs Full Disk Access for Homebrew's bash (Getting started,
+  section. It can't answer a permission prompt, so its prompt tells it
+  (and any agent it starts) to run one read-only command at a time, each
+  program by its name (`ls`, `grep`, `mirror-edits`; a full path such as
+  `/bin/ls` is refused), and to write files with the Write tool. It needs Full Disk Access for Homebrew's bash (Getting started,
   After bootstrap); without it, the log says so instead of "Nothing
   happened today", and the next session tells you and writes that day's
   summary. It keeps the Mac awake while it runs (`caffeinate`; closing

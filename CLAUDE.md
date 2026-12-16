@@ -141,7 +141,7 @@ and every tag.
 | To add or change | Put it in |
 |---|---|
 | A command-line tool, language server or formatter | `dot_config/mise/config.toml`. Prefer the registry name (`mise registry <name>`), then `github:`/`npm:`/`go:` backends. Use `latest` unless the user wants a pin. Add its bash completion to `run_onchange_after_25-completions.sh.tmpl` if it has one |
-| A tool, or a version, that only one repo needs | Not here: that repo's own `mise.toml` when it keeps one, otherwise a personal `mise.local.toml` at its root, which `dot_config/git/ignore` keeps out of every repo (run `mise trust` there once). Note in it which CI or config file each pin matches. A git worktree kept outside the repo (`<code>/<repo>-<topic>/<worktree>`) doesn't see that file, since mise looks only in the folder and its parents: link it into the worktrees' parent folder once (`ln -s ../<repo>/mise.local.toml <code>/<repo>-<topic>/` and `mise trust` that link), which every worktree there then finds |
+| A tool, or a version, that only one repo needs | Not here: that repo's own `mise.toml` when it keeps one, otherwise a personal `mise.local.toml` at its root, which `dot_config/git/ignore` keeps out of every repo (run `mise trust` there once). Note in it which CI or config file each pin matches. Pin a tool CI also runs to the exact version CI gets, never `latest`: mise reads `latest` as the newest version already installed, so it falls behind a CI that installs fresh (where CI is unpinned, pin today's release and bump it as CI moves). A git worktree kept outside the repo (`<code>/<repo>-<topic>/<worktree>`) doesn't see that file, since mise looks only in the folder and its parents: link it into the worktrees' parent folder once (`ln -s ../<repo>/mise.local.toml <code>/<repo>-<topic>/` and `mise trust` that link), which every worktree there then finds |
 | A GUI app | a `cask` in `Brewfile.tmpl` (a template: a terminal's app goes under its `.terminal` branch) |
 | A Homebrew formula | Nowhere, if mise can install it. Only `bash`, `bash-completion@2` and `mise` are formulae |
 | Shell settings, aliases, env | a file in `dot_config/bash/rc.d/` (loaded in name order) |
@@ -1415,7 +1415,17 @@ proposed again without a reason. How a decision evolved is in git
   `journal-tools` doesn't allow), and the friction report names the
   refused command. The run's
   prompt says to keep other commands to one read-only command with absolute
-  paths. A new mode file's shell needs get the same treatment.
+  paths for files, each program by its name (a rule or the read-only
+  allowance matches `ls` or `mirror-edits`, never `/bin/ls` or
+  `~/.local/bin/mirror-edits`), no `{n,m}` in a pattern, files written
+  with the Write tool (not `mkdir`/`printf`), and these rules passed word
+  for word to any agent it starts (the user's "Might as well fix
+  everything", 2026-12-16, after "absolute paths" was read as program
+  paths, so `mirror-edits --list` and every `ls`, `head` and `grep` were
+  refused, and an agent the run started never saw the prompt). Rejected:
+  allowing `git ls-files` or full-path copies of each rule (`ls` by name
+  already reads the vault). A new mode file's shell needs get the same
+  treatment.
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
   weekdays only, since it acts whatever the day held and would otherwise
   create weekend notes): `obsidian-journal morning`, its own LaunchAgent,

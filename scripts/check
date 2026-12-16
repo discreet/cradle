@@ -2120,7 +2120,7 @@ evening_run() { # the journal (only when there's work to journal), then the back
   local t
   for t in mcp__claude_ai_Slack__slack_search_public_and_private mcp__plugin_slack_slack__slack_read_thread \
     mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Docs__read_doc \
-    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)" "one read-only command with absolute paths"; do
+    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)" "one read-only command with absolute paths for files" "by its name, never its path" "with the Write tool, never mkdir" "Give any agent you start these same rules"; do
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }

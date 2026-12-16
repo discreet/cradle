@@ -275,8 +275,11 @@ elif [[ $mode == morning ]] || grep -q '^## ' <<<"$data"; then
     mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit)
   why=""
   # A headless run can't ask, so a compound command (cd, a loop, a pipe into
-  # sort) is refused even when each part only reads.
-  hint=" This run started at $started; the steps' change checks keep their files in $dir/checks (kept between runs). This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths (no cd, loops, or pipes into other programs; quote a pattern with spaces, never a backslash before a space)."
+  # sort) is refused even when each part only reads. Read-only commands pass
+  # only by their name (`/bin/ls` and `~/.local/bin/mirror-edits` match no
+  # rule), and a `{n,m}` in a pattern needs a prompt (2026-12-16). Agents
+  # the run starts don't see this prompt, so it's passed on.
+  hint=" This run started at $started; the steps' change checks keep their files in $dir/checks (kept between runs). This run can't answer permission prompts: use the commands the steps name, and keep any other shell command to one read-only command with absolute paths for files (no cd, loops, or pipes into other programs; quote a pattern with spaces, never a backslash before a space, and no {n,m} in it). Call each program by its name, never its path (ls, grep, head, mirror-edits; not /bin/ls or ~/.local/bin/mirror-edits), and list a folder with ls or find. Write files with the Write tool, never mkdir, printf or a redirect. Give any agent you start these same rules, word for word."
   if [[ $mode == morning ]]; then
     if ! claude_run "Follow the steps in $steps for today. Don't run vault-sync; this run backs up the vaults after you.$hint" \
       "${tools[@]}" -- "${deny[@]}"; then
