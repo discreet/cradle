@@ -135,14 +135,26 @@ every code owner of the changed paths on its own).
    code owners on every pull request that isn't a draft (a draft, when
    it's marked ready for review), whatever the branch settings say; a
    ruleset or branch protection that requires code owner review only
-   makes their approval required too. Say so in the
-   preview: who would be added, and that you'll remove them, which ends
-   their request but not a required code owner approval, and can't take
-   back the notification GitHub already sent.
+   makes their approval required too. Check that as well (`gh api
+   repos/<owner>/<repo>/rules/branches/<base> --jq '.[] |
+   select(.type == "pull_request") |
+   .parameters.require_code_owner_review'`, and the branch protection's
+   `required_pull_request_reviews.require_code_owner_reviews`).
+   - **Required:** GitHub keeps those code owners' requests. Removing
+     them (`gh pr edit --remove-reviewer`, or the REST `DELETE` on
+     `requested_reviewers`) reports success and changes nothing (setup
+     friction, 2026-12-15: two pull requests kept all four). So the
+     preview says who GitHub will request and that they'll stay, and
+     nothing tries to remove them; the user's named reviewers are
+     requested as well.
+   - **Not required:** say in the preview who would be added and that
+     you'll remove them, which can't take back the notification GitHub
+     already sent.
 3. **Right after opening,** read the requests (`gh pr view <n> --json
-   reviewRequests`), remove everyone the user didn't name (`gh pr edit <n>
-   --remove-reviewer <login>,<org>/<team>`), read them again, and report
-   the final list.
+   reviewRequests`). Where code owner review isn't required, remove
+   everyone the user didn't name (`gh pr edit <n> --remove-reviewer
+   <login>,<org>/<team>`) and read them again; anyone still there stays
+   (don't retry). Report the final list.
 4. **No reviewers named:** requesting the code owners from `CODEOWNERS`
    is fine; GitHub does it anyway, so just report who was requested.
 

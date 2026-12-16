@@ -51,9 +51,10 @@
 # - anywhere in the line: setting AWS key, token, config-file or role
 #   variables, mentioning ~/.aws/credentials, or writing ~/.aws/config.
 # These tools behind another program (sudo, xargs, uvx) are refused, since
-# their arguments can't be checked; `env`, `bash -c '...'`, `find ... -exec`
-# and `mise exec|x [tool@version...] -- <command>` (with -C/--cd) are
-# followed, the command checked as if run directly. A variable holding one
+# their arguments can't be checked; `env`, `bash -c '...'`, `find ... -exec`,
+# `timeout [options] <duration>`, `nohup`, `nice [-n N]` and `mise exec|x
+# [tool@version...] -- <command>` (with -C/--cd) are followed, the command
+# checked as if run directly. A variable holding one
 # of them (TF=~/.local/share/mise/installs/terraform/1.15.8/terraform; $TF
 # plan) is checked as that tool when its value was set on the line; one
 # set from a $(...) or a loop that names an AWS tool (TF=$(mise which
@@ -111,6 +112,14 @@ SUBCOMMAND_RUNNERS = {"mise": {"exec", "x"}, "uv": {"run"}, "op": {"run"},
 # (2026-12-10, after `uvx checkov ... --framework terraform` was refused).
 # Not infracost or terraform-compliance: they run terraform themselves.
 SCANNERS = {"checkov", "trivy", "tfsec", "tflint", "conftest"}
+# Runners that only start the command they're given, with a time limit, a
+# priority or no hangup (2026-12-16, after `timeout 600 aws s3 ls ...` was
+# refused and long listings had to run one at a time): their options (and
+# the values some take), then timeout's duration, then the command, checked
+# as if run directly. Options that don't parse fall back to RUNNERS' refusal.
+PASS_THROUGH = {"timeout": ({"-s", "--signal", "-k", "--kill-after"}, True),
+                "nohup": (set(), False), "nice": ({"-n", "--adjustment"}, False)}
+DURATION = re.compile(r"\d+(\.\d+)?[smhd]?")
 SEPARATORS = {";", "&", "&&", "|", "||", "|&", "(", ")", "\n", ";;"}
 # Redirections, as the tokenizer splits them (2>&1 is "2", ">&", "1").
 REDIRECTIONS = {">", ">>", "<", ">&", "<&", "&>", "&>>", ">|", "<>", "<<", "<<<", "<<-"}
@@ -696,6 +705,23 @@ def runner_program(rest):
     return None
 
 
+def pass_through(name, rest):
+    """Where the command starts after a PASS_THROUGH runner's options (timeout -k 5
+    600 aws ...), or None when they don't parse (a duration in a variable)."""
+    value_opts, duration = PASS_THROUGH[name]
+    j = 0
+    while j < len(rest) and rest[j].startswith("-"):
+        if rest[j] == "--":
+            j += 1
+            break
+        j += 2 if rest[j] in value_opts else 1
+    if duration:
+        if j >= len(rest) or not DURATION.fullmatch(rest[j]):
+            return None
+        j += 1
+    return j if j < len(rest) else None
+
+
 def check_command(cmd, env, depth):
     """Check one simple command; `export`/`unset` change env for the rest of the line."""
     local = dict(env)
@@ -786,6 +812,8 @@ def check_command(cmd, env, depth):
         if folder is not None:
             check_command(["cd", folder], local, depth + 1)
         check_command(run, local, depth + 1)
+    elif name in PASS_THROUGH and pass_through(name, rest) is not None:
+        check_command(rest[pass_through(name, rest):], local, depth + 1)
     elif name in RUNNERS and not (name in SUBCOMMAND_RUNNERS and next(
             (a for a in rest if not a.startswith("-")), "") not in SUBCOMMAND_RUNNERS[name]):
         scanner = runner_program(rest)  # a scanner's own arguments are data

@@ -274,7 +274,15 @@ proposed again without a reason. How a decision evolved is in git
   any `terraform`, `tofu` or `aws` elsewhere on the line, after `;`,
   `&&`, `|` or in `$(...)`, and a line that doesn't parse, are checked as
   before. Not on the list: infracost and terraform-compliance (they run
-  terraform). **`mise x -- terraform` and a tool in a variable are
+  terraform). **`timeout`, `nohup` and `nice` are followed** (the user's
+  "fix all setup friction", 2026-12-16, after `timeout 600 aws s3 ls ...`
+  was refused and long S3 listings ran one at a time in the
+  foreground): the command after their options and timeout's duration is
+  checked as if run directly (the guard's `PASS_THROUGH`); a duration it
+  can't read (a variable) is refused as before, and a run in the
+  background (`&`, a subshell) already passed. A profile from a loop
+  variable stays refused (2026-12-09): several profiles are several
+  literal `aws` commands on one line. **`mise x -- terraform` and a tool in a variable are
   checked, not refused** (the user's "Fix the setup frictions",
   2026-12-11, after a repo agent's `mise x -- terraform version` and
   `TF=<mise install path>/terraform; $TF validate` were refused, so the
@@ -426,7 +434,11 @@ proposed again without a reason. How a decision evolved is in git
   based on CODEOWNERS"): GitHub requests a changed path's code owners on
   its own, so the preview says who it would add and they're removed right
   after opening (`gh pr edit --remove-reviewer`), the final list read
-  back. Code agents don't commit, so the main session applies it. Not
+  back. Where the base branch requires code owner review, GitHub keeps
+  those requests (removal reports success and changes nothing: setup
+  friction, 2026-12-15, two pull requests), so the preview says they'll
+  stay and nothing tries to remove them (the user's "fix all setup
+  friction", 2026-12-16). Code agents don't commit, so the main session applies it. Not
   for this repo or `vault-sync`. Rejected: a separate OK for each step (nine prompts for a
   two-line change), and the Linear issue ID in the branch name
   (2026-12-15). **A pushed branch is one commit with one message**
@@ -1173,7 +1185,10 @@ proposed again without a reason. How a decision evolved is in git
   `obsidian-journal` passes `--disallowedTools` for
   `notion-update-page`, `notion-create-suggested-edit` and (the user's
   "Yes", 2026-12-10) `notion-resolve-suggested-edit` under both names
-  (`scripts/check` asserts it).
+  (`scripts/check` asserts it), and `notion-get-context` (the user's "fix
+  all setup friction", 2026-12-16: Notion's server tells every session
+  to call it first, and two runs on 2026-12-10 were refused it; the steps
+  name the reads they need).
 - **`notion-guard` is a backstop, not the guard** (the user's call,
   2026-12-03): a `PreToolUse` hook on every Notion tool under both names,
   registered in `modify_settings.json` on machines with private-cradle.

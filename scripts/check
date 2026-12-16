@@ -657,6 +657,19 @@ EOF
 0|pipx run checkov -d terraform
 0|npx --yes tfsec terraform
 0|timeout 600 conftest test --parser hcl2 terraform
+0|timeout 600 aws s3 ls s3://b --recursive --profile acct-b/ReadOnly > l.txt
+0|timeout -k 10 --signal=INT 5m aws sts get-caller-identity
+0|nohup aws s3 ls --profile acct-b/ReadOnly > l.txt 2>&1 &
+0|(timeout 900 aws s3 ls s3://b --recursive --profile acct-b/ReadOnly > l.txt) &
+0|nice -n 10 timeout 60 aws s3 ls
+0|timeout 600 terraform plan
+2|timeout 600 aws s3 ls --profile acct-b/Admin
+2|nohup aws s3 ls --profile acct-b/Admin &
+2|nice -n 5 timeout 60 aws s3 ls --profile acct-b/Admin
+2|timeout 600 terraform apply
+2|timeout $T aws s3 ls --profile acct-b/ReadOnly
+2|timeout 600 sudo aws s3 ls
+2|for p in acct-b/ReadOnly; do timeout 60 aws s3 ls --profile "$p"; done
 0|xargs -n1 tflint --chdir terraform
 2|uvx checkov -d terraform; terraform apply
 2|uvx checkov -d terraform && tofu apply -auto-approve
@@ -2120,7 +2133,8 @@ evening_run() { # the journal (only when there's work to journal), then the back
   local t
   for t in mcp__claude_ai_Slack__slack_search_public_and_private mcp__plugin_slack_slack__slack_read_thread \
     mcp__claude_ai_Google_Calendar__list_events mcp__claude_ai_Google_Docs__read_doc \
-    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)" "one read-only command with absolute paths for files" "by its name, never its path" "with the Write tool, never mkdir" "Give any agent you start these same rules"; do
+    mcp__example__read_thing "Bash(git -C $vault diff -- Example/)" "Bash(mirror-edits $vault)" "Read(~/.config/private-cradle/**)" "Read(~/.config/claude/skills/**)" "one read-only command with absolute paths for files" "by its name, never its path" "with the Write tool, never mkdir" "Give any agent you start these same rules" \
+    "mcp__claude_ai_Notion__notion-resolve-suggested-edit mcp__plugin_Notion_notion__notion-get-context mcp__claude_ai_Notion__notion-get-context"; do
     grep -qF -- "$t" "$log" || { echo "evening run lacks $t"; return 1; }
   done
   ! grep -qF -- '# a comment' "$log" || { echo "comment passed as a tool"; return 1; }
@@ -2262,7 +2276,7 @@ morning_run() { # private-cradle's morning steps, whatever the day held, then th
   local t
   for t in mcp__claude_ai_Google_Calendar__list_events mcp__example__read_thing "Read(~/.config/private-cradle/**)" \
     "Read(~/.config/claude/skills/**)" " --model sonnet " "change checks keep their files in $e/state/cradle/journal/checks" \
-    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit'; do
+    '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit mcp__plugin_Notion_notion__notion-get-context mcp__claude_ai_Notion__notion-get-context'; do
     grep -qF -- "$t" "$log" || { echo "morning run lacks $t"; return 1; }
   done
   ! grep -qE 'journal skill|create_|update_|delete_|respond_|send_|submit_' "$log" ||
@@ -3020,9 +3034,12 @@ contribute_reviewers() { # only the reviewers the user names; auto-requested cod
   local f=$home/.config/claude/skills/contribute/SKILL.md
   grep -qF '"Only add reviewers I specify. If I don'"'"'t specify, then you may add' "$f" &&
     grep -qF -- '--remove-reviewer' "$f" && grep -qF 'reviewRequests' "$f" && grep -q '^## Reviewers$' "$f" &&
-    grep -q '^description:.*reviewers' "$f"
+    grep -q '^description:.*reviewers' "$f" &&
+    # Required code owner review: GitHub keeps their requests, so nothing tries to remove them.
+    grep -qF '.parameters.require_code_owner_review' "$f" &&
+    tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF 'reports success and changes nothing'
 }
-check "contribute: requests only the reviewers the user names, removing auto-requested code owners" contribute_reviewers
+check "contribute: requests only the reviewers the user names, removing auto-requested code owners where GitHub lets it" contribute_reviewers
 contribute_added_files() { # the preview names every added file and flags strays (a new file at the root above all)
   local f=$home/.config/claude/skills/contribute/SKILL.md
   tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF "by every file it adds, by path (\`git status --short --untracked-files=all\`" &&
