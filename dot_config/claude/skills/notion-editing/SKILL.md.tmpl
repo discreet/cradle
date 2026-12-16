@@ -1,6 +1,6 @@
 ---
 name: notion-editing
-description: The rules for every Notion write - ownership by ancestry, which changes go in as suggested edits, which are made directly and logged, which need the user's OK (and what counts as one), exact scope, checks before and after, logging, full-width pages. Load before any Notion tool call that changes something (a page's content, properties, title or icon; a suggested edit; creating, moving, duplicating or deleting a page; comments, databases, views), and before proposing such a change.
+description: The rules for every Notion write - ownership by ancestry, which changes go in as suggested edits, which are made directly and logged, which need the user's OK (and what counts as one), exact scope, checks before and after, logging, full-width pages, links for every mention of another system. Load before any Notion tool call that changes something (a page's content, properties, title or icon; a suggested edit; creating, moving, duplicating or deleting a page; comments, databases, views), and before proposing such a change.
 ---
 
 # Editing Notion
@@ -128,7 +128,8 @@ of four kinds; when unsure which, it's the stricter one.
      (owner, status, priority, Linear link, dates): a subagent needs the
      user's words quoted verbatim by its caller, and they go in the log;
    - **IDs and links:** ticket numbers, branch names, Linear and PR links,
-     cross-links (mentions) between the user's own pages;
+     cross-links (mentions) between the user's own pages, a link on an
+     existing mention of another system ("Links to other systems" below);
    - **factual corrections from a verified check** (a repo, Linear, the
      calendar, another of the user's pages), with the source in the log:
      a value that's wrong, not a judgement or a wording choice;
@@ -222,6 +223,27 @@ of four kinds; when unsure which, it's the stricter one.
     allow) and `notion-resolve-suggested-edit` (`--disallowedTools`).
 12. **When in doubt, don't write.** Suggest it, or ask with the exact
     change.
+
+**Links to other systems** (the user's rule, 2026-12-16, about their
+team's Notion pages: "there are references to other systems, Linear for
+example. These references should be accompied by links"). Every text you
+write or change on the user's Notion pages (a suggestion, a direct edit,
+a new page, a property) and every draft of such text shown to the user
+for approval writes a mention of something in another system as a link
+to it, never as plain text: a Linear issue, project or team; a GitHub
+repo or pull request; a Slack channel or message; an Ashby job; another
+Notion page (a mention); a document or dashboard. Confirm the target
+exists first, at its source (Linear by the issue's ID, `gh` for a repo or
+pull request, Slack's search for a channel, a fetch for a Notion page,
+the tool that reads the document), and link the URL that source gave,
+never one built from a name or guessed. When it can't be found or
+confirmed, leave the mention out of the write and report it, with what
+you looked for, for the user to give the link; don't write it as plain
+text. A note that exists only in the work vault has no link and stays
+"<note> (vault)", as the `vault-notes` skill says.
+An unlinked mention you meet on a page you're working on gets its link
+as its own mechanical change (rules 3 and 7), logged with the target you
+confirmed.
 
 Every Notion page you create for the user is full width: pass
 `full_width: true` to `notion-create-pages` for each page in the call. A

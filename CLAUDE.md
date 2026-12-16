@@ -156,7 +156,7 @@ and every tag.
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it, and a `description` of at most 700 bytes, as for agents. A rule only some tasks need goes in a skill, with a one-line pointer in the global instructions, rather than in the global instructions themselves. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions |
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
-| Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion"; the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
+| Rules for writing to Notion | the `notion-editing` skill (`dot_config/claude/skills/notion-editing/`), in generic words, with a short pointer in the global instructions' "Notion" (tests `notion_suggestion_rule`, `notion_links_rule`); the user's declared root pages and their tree in private-cradle's `claude/notion.md`, which its skills and agents point to. The `notion-guard` hook's lists (roots, vault mirror folders, skipped folders) in private-cradle's `claude/notion-guard` |
 | A repo agent's rules that a session in that repo also needs | private-cradle's `claude/repos/<name>.md` (the repo's facts and rules; the agent file keeps only agent-only limits and reads it first) and a line in its `claude/repos/checkouts`; the user's decisions for that repo and its work in flight in `claude/repos/<name>-notes.md` (written in place by sessions, read by the agent next); `run_after_46-private-cradle.sh.tmpl` puts both imports in each listed checkout's and worktree's git-excluded `CLAUDE.local.md` (tests: `private_cradle_links`, `repo_rules_split`) |
 | Keeping two cradle changes apart | the global instructions' first paragraph (every machine), `cradle-maintainer`'s step 3 and "Making a change" step 1; test `cradle_one_change_per_area` |
 | The Notion workspace every Notion call passes | the ID in private-cradle's `claude/notion.md` ("Workspace"), pointed to by the global instructions' "Notion" (with private-cradle); test `notion_workspace_id` |
@@ -1030,6 +1030,20 @@ proposed again without a reason. How a decision evolved is in git
 
 ### Notion
 
+- **Mentions of other systems are links** (the user's rule, 2026-12-16,
+  about their team's Notion pages, word for word but for the team's name:
+  "there are references to other systems, Linear for example. These
+  references should be accompied by links"): all Notion text Claude
+  writes or changes for the user, and every draft of it shown for an OK,
+  writes a mention of a Linear issue, project or team, a GitHub repo or
+  pull request, a Slack channel, an Ashby job, another Notion page, a
+  document or a dashboard as a link to it, the target confirmed at its
+  source first, never plain text; one that can't be confirmed is left out
+  and reported for the user to give the link. Linking an existing mention
+  is mechanical ("IDs and links"). A vault-only note stays "<note>
+  (vault)" (no link to give). In the `notion-editing` skill's "Links to
+  other systems", with a sentence in the global instructions' "Notion"
+  for the hub's drafts; test `notion_links_rule`.
 - **Every Notion page Claude creates is full width** (the user's rule,
   2026-12-03): `full_width: true` on create, or through `notion-update-page`
   for pages made another way; existing pages kept full width. In the

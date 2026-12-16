@@ -3070,6 +3070,28 @@ notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a
   return "$bad"
 }
 check "Claude: notion-editing says how to suggest inside a list item, read each diff, resolve only agents' own suggestions on the user's word, and write text approved in chat directly" notion_suggestion_rule
+notion_links_rule() { # every machine: Notion text links each mention of another system to a confirmed target, never plain text; the global instructions say so for the hub's drafts
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/skills/notion-editing/SKILL.md" | tr -s ' ')
+    for want in "**Links to other systems**" "These references should be accompied by links" \
+      "every draft of such text shown to the user for approval" \
+      "writes a mention of something in another system as a link to it, never as plain text" \
+      "Confirm the target exists first, at its source" "never one built from a name or guessed" \
+      "leave the mention out of the write and report it" "stays \"<note> (vault)\"" \
+      "a link on an existing mention of another system" \
+      "gets its link as its own mechanical change (rules 3 and 7)"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: notion-editing lacks \"$want\""; bad=1; }
+    done
+    t=$(sed -n '/^# Notion$/,/^# [A-Z]/p' "$h/.config/claude/CLAUDE.md" | tr '\n' ' ' | tr -s ' ')
+    for want in "a hub's draft included, links each mention of another system" \
+      "to its confirmed target, never plain text"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global Notion section lacks \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: Notion text links every mention of another system to a confirmed target, never plain text" notion_links_rule
 check "Claude: agents' gh refuses writes to listed owners, no session prints the token, fails closed" gh_read_only
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
