@@ -188,7 +188,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   local h=$tmp/home-personal f bad=0
   for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
-    .local/bin/template-drift Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
+    .local/bin/template-drift .local/bin/setup-usage Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
     Library/LaunchAgents/local.obsidian-morning.plist \
     Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
@@ -208,7 +208,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
 no_obsidian() {
   local h=$tmp/home-selfhosted bad=0 f
   # vault-sync and its agent are there only for private-cradle's backup (private_cradle_backup).
-  for f in .local/bin/journal-data .local/bin/daily-archive .local/bin/template-drift Library/LaunchAgents/local.daily-archive.plist; do
+  for f in .local/bin/journal-data .local/bin/daily-archive .local/bin/template-drift .local/bin/setup-usage Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a vault: $f"; bad=1; }
   done
   ! grep -q Obsidian "$h/.config/claude/CLAUDE.md" || { echo "CLAUDE.md mentions Obsidian"; bad=1; }
@@ -1686,7 +1686,13 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   echo '{"folder":"Daily"}' >"$vault/.obsidian/daily-notes.json"
   note=$vault/Daily/$today.md old=$vault/Daily/$day.md
   rm -f "$note" "$old"
-  run() { echo "{\"cwd\":\"$1\"}" | XDG_STATE_HOME=$st "$hook"; }
+  # The weekly setup review is offered at the week's first check; until its own
+  # tests below, each check counts it as done this week, so it stays out of the way.
+  local quiet_review=1
+  run() {
+    [[ -z $quiet_review ]] || { mkdir -p "$st/cradle/journal" && touch "$st/cradle/journal/setup-review-$(date +%G-W%V)"; }
+    echo "{\"cwd\":\"$1\"}" | XDG_STATE_HOME=$st "$hook"
+  }
   says() { # says <text that must be in the offer>... ; then -- <text that must not>...
     local c
     c=$(run /somewhere | jq -r .hookSpecificOutput.additionalContext) || return 1
@@ -1782,10 +1788,12 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   [[ -z $(run /somewhere) ]] || { echo "morning failure told twice"; return 1; }
   printf '2026-01-05\tthe Claude run failed\n' >"$st/cradle/journal/morning-failed"
   [[ -z $(run /somewhere) && ! -e $st/cradle/journal/morning-failed ]] || { echo "an old morning failure was raised"; return 1; }
-  # Setup friction in the past week's notes. On a Monday the first check puts a
-  # "Setup review" block in the day plan, without asking (Open when there's none);
-  # later in a week whose Monday had no check, the review is offered (asked, not
-  # done), once a week; no friction, no offer.
+  quiet_review=""
+  # The weekly setup review. On a Monday the first check puts a "Setup review"
+  # block in the day plan, without asking, every week: the week's use of the
+  # setup, and the days whose notes list setup friction, or none; later in a
+  # week whose Monday had no check, the review is offered (asked, not done),
+  # once a week, friction or not.
   local fri='## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n- **Setup friction:**\n  - a read was refused\n## Slack\n- Nothing.\n'
   local calm='## Meetings\n%%%% journal %%%%\n## Terminal\n- did things\n## Slack\n- Nothing.\n'
   fresh() { rm -rf "$st"; mkdir -p "$st/cradle/journal"
@@ -1793,25 +1801,82 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   # shellcheck disable=SC2059 # the fixtures are printf formats
   printf "$fri" >"$old"
   fresh; export JOURNAL_CHECK_WEEKDAY=1
-  says "Setup review\" block in today's day plan" "$day" "09:45-10:15" "cradle-maintainer" "without asking" -- "offer the user" || return 1
+  says "Setup review\" block in today's day plan" "$day" "09:45-10:15" "cradle-maintainer" "without asking" \
+    "how the setup was used (agents, skills, agentdb, procedures)" -- "offer the user" "Open" || return 1
   fresh; run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "Monday's setup review block given twice"; return 1; }
   # shellcheck disable=SC2059
   printf "$calm" >"$old"
   fresh
-  says "Setup review\" block" "no setup friction was noted" "Open" -- "offer the user" || return 1
+  says "Setup review\" block" "no setup friction was noted" "how the setup was used" "cradle-maintainer" -- "offer the user" "Open" || return 1
   # shellcheck disable=SC2059
   printf "$fri" >"$old"
   fresh; export JOURNAL_CHECK_WEEKDAY=3
-  says "Setup review" "Monday's setup review block didn't happen" "$day" "offer the user" "cradle-maintainer" -- "without asking" || return 1
+  says "Setup review" "Monday's setup review block didn't happen" "$day" "offer the user" "cradle-maintainer" \
+    "the week's use of the setup" -- "without asking" || return 1
   fresh; run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "setup review offered twice in a week"; return 1; }
   # shellcheck disable=SC2059
   printf "$calm" >"$old"
   fresh
-  [[ -z $(run /somewhere) ]] || { echo "setup review offered without friction"; return 1; }
+  says "Setup review" "didn't happen" "no setup friction was noted" "offer the user" -- "without asking" || return 1
   unset JOURNAL_CHECK_WEEKDAY
   rm -rf "$st"
+}
+setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and writes since a day
+  local c=$tmp/setup-usage/claude now old out
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  old=$(date -u -v-9d +%Y-%m-%dT%H:%M:%SZ)
+  mkdir -p "$c/projects/p/s1/subagents" "$c/skills/journal" "$c/skills/workflow" "$c/agents"
+  touch "$c/skills/journal/SKILL.md" "$c/skills/workflow/SKILL.md" "$c/agents/linear.md" "$c/agents/team.md"
+  use() { # use <id> <tool> <input json>
+    echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"$1\",\"name\":\"$2\",\"input\":$3}]}}"
+  }
+  {
+    echo "{\"type\":\"user\",\"timestamp\":\"$old\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":\"last month\"}}"
+    echo "{\"type\":\"assistant\",\"timestamp\":\"$old\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"o1\",\"name\":\"Skill\",\"input\":{\"skill\":\"workflow\"}}]}}"
+    echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":\"plan my day\"}}"
+    echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":\"<command-name>/clear</command-name>\"}}"
+    use s1 Skill '{"skill":"journal"}'
+    use a1 Agent '{"subagent_type":"linear","prompt":"x"}'
+    use m1 SendMessage '{"to":"linear","message":"x"}'
+    use e1 Edit '{"file_path":"/Users/t/Work/a.md"}'
+    use n1 mcp__plugin_Notion_notion__notion-update-page '{"page_id":"x"}'
+    use l1 mcp__plugin_linear_linear__list_issue_labels '{}'
+    use r1 mcp__agentdb__reflexion_store '{"critique":"Do this next time. Lessons used: none."}'
+    echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/Users/t/Work\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"n1\",\"is_error\":true,\"content\":\"refused\"}]}}"
+    echo '{"type":"user","cwd":"/Users/t/Work","message":{"content":"cut off' # skipped alone
+  } >"$c/projects/p/s1.jsonl"
+  {
+    use g1 mcp__agentdb-work__reflexion_retrieve '{"task":"x"}'
+    use g2 mcp__agentdb-work__agentdb_get '{"id":1}'
+    use g3 mcp__agentdb-work__reflexion_store '{"critique":"Nothing new. Lessons used: helped #1."}'
+  } >"$c/projects/p/s1/subagents/agent-a1.jsonl"
+  echo '{"agentType":"linear","model":"claude-sonnet-4-6","finished":true}' >"$c/projects/p/s1/subagents/agent-a1.meta.json"
+  echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/private/tmp/probe\",\"message\":{\"content\":\"a test run\"}}" >"$c/projects/p/t.jsonl"
+  out=$(CLAUDE_CONFIG_DIR=$c "$home/.local/bin/setup-usage") || { echo "setup-usage failed: $out"; return 1; }
+  local want bad=0
+  for want in "/Users/t/Work: 1 sessions, 1 prompts" "/clear 1" "linear: 1 runs, 1 on Sonnet, 0 unfinished, 0 failed" \
+    "/Users/t/Work → linear ×1" "Installed but not run: team" "(SendMessage) from main sessions: 1" \
+    "/Users/t/Work: Edit 1 / 0" "notion-update-page 0 / 1" "- journal ×1" "Slash commands typed: /clear ×1" \
+    "Installed skills not used either way: workflow" \
+    "1 runs: 0 searched lessons, 0 read one in full, 1 stored a lesson, 0 stored only feedback (Nothing new.), 1 stored a lesson before any search" \
+    "1 runs: 1 searched lessons, 1 read one in full, 0 stored a lesson, 1 stored only feedback (Nothing new.), 0 stored a lesson before any search" \
+    "mcp__plugin_Notion_notion__notion-update-page ×1"; do
+    [[ $out == *"$want"* ]] || { echo "missing: $want"; bad=1; }
+  done
+  for want in /private/tmp "workflow ×" list_issue_labels "last month"; do
+    [[ $out != *"$want"* ]] || { echo "shouldn't list: $want"; bad=1; }
+  done
+  ((bad)) && echo "$out"
+  ! "$home/.local/bin/setup-usage" yesterday >/dev/null 2>&1 || { echo "a bad day was accepted"; bad=1; }
+  # The review that reads it says so, and so does the agenda's block.
+  if ! grep -q 'setup-usage <that Monday>' "$repo/dot_config/claude/agents/cradle-maintainer.md.tmpl" ||
+    ! grep -q 'how the setup' "$repo/dot_config/claude/skills/journal/SKILL.md"; then
+    echo "the setup review doesn't read setup-usage, or the agenda doesn't say what it reviews"; bad=1
+  fi
+  rm -rf "$tmp/setup-usage"
+  return "$bad"
 }
 journal_data() { # today's work sessions and commits only, without the evening run's own
   local j=$tmp/journal today now yesterday out status
@@ -3195,6 +3260,7 @@ check "Obsidian: the evening run journals first, then backs up" evening_run
 check "Obsidian: the weekday morning run follows private-cradle's morning steps, then backs up" morning_run
 check "Obsidian: mirror-edits finds edits to mirror notes since their last sync" mirror_edits
 check "Obsidian: sessions catch up missing summaries and add today's agenda, once each" journal_check
+check "Obsidian: setup-usage counts the week's agents, skills, agentdb habits and writes" setup_usage
 check "JSON settings parse" jq empty "$repo"/obsidian/*.json "$home/.config/claude/settings.json" \
   "$home/.docker/config.json" "$repo/.claude/settings.json"
 

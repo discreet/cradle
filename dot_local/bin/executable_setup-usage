@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Prints how Claude Code was used since a day, for cradle-maintainer's weekly
+# setup review: counts only, read from Claude Code's transcripts, never the
+# conversations themselves.
+# - main sessions by folder: sessions, prompts, transcript size, /clear and
+#   /compact typed (the hub's history);
+# - agents run, by type: runs, how many on Sonnet, unfinished, failed or
+#   refused tool calls, the folders that started them; installed agents
+#   not run; follow-up messages to agents;
+# - writes made in main sessions (edits and connector writes), by folder:
+#   work an agent may own;
+# - skills loaded (the Skill tool) and slash commands typed; installed
+#   skills used neither way;
+# - agentdb habits, for main sessions and agents apart: runs that searched
+#   lessons, read one in full, stored a lesson or only feedback
+#   ("Nothing new."), stored before any search, or ran long without storing;
+#   procedure (agentdb skill) calls;
+# - the tools most often refused or failed.
+# Usage: setup-usage [YYYY-MM-DD]  (default: 7 days ago). Read-only. Exits 1
+# when jq is missing or fails, so a broken run isn't read as a quiet week.
+set -euo pipefail
+
+command -v jq >/dev/null || { echo "setup-usage: jq not found" >&2; exit 1; }
+
+since=${1:-$(date -v-7d +%F)}
+[[ $since =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "usage: setup-usage [YYYY-MM-DD]" >&2; exit 1; }
+start=$(date -u -r "$(date -j -f '%Y-%m-%d %H:%M:%S' "$since 00:00:00" +%s)" +%Y-%m-%dT%H:%M:%SZ)
+config="${CLAUDE_CONFIG_DIR:-$HOME/.config/claude}"
+projects="$config/projects"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# One summary object per transcript with activity since the day.
+summarise() { # summarise <file> <kind: main|agent> <agent type> <model> <finished>
+  jq -cRs --arg s "$start" --arg kind "$2" --arg type "$3" --arg model "$4" \
+    --arg finished "$5" --argjson bytes "$(stat -f %z "$1")" '
+    [split("\n")[] | fromjson? | objects] as $all |
+    [$all[] | select(.timestamp? and .timestamp >= $s)] as $in |
+    if ($in | length) == 0 then empty else
+    ($all | map(select(.type? == "user") | .message.content? | arrays | .[] |
+      select(.type? == "tool_result" and .is_error == true) | {key: .tool_use_id, value: true})
+      | from_entries) as $err |
+    [$in[] | select(.type? == "assistant") | .message.content[]? |
+      select(.type? == "tool_use" and (.name | type) == "string")] as $uses |
+    [$in[] | select(.type? == "user") | .message.content? | strings] as $texts |
+    {kind: $kind, type: $type, model: $model, finished: ($finished == "true"), bytes: $bytes,
+     cwd: ([$in[] | .cwd? | strings][0] // ""),
+     prompts: ([$texts[] | select(startswith("<") | not)] | length),
+     commands: [$texts[] | capture("<command-name>/?(?<c>[^<]+)</command-name>")? | .c],
+     tools: [$uses[] | {n: .name, e: ($err[.id] // false),
+       skill: (if .name == "Skill" then .input.skill? else null end),
+       agent: (if .name == "Agent" or .name == "Task" then (.input.subagent_type? // "general-purpose") else null end),
+       nothing: (if (.name | test("__reflexion_store$")) then ((.input.critique? // "") | startswith("Nothing new.")) else null end)}]}
+    end' "$1" || { echo "setup-usage: jq failed on $1" >&2; exit 1; }
+}
+
+while IFS= read -r f; do
+  [[ -r $f ]] || continue # removed since find listed it
+  summarise "$f" main "" "" true >>"$tmp/runs"
+done < <(find "$projects" -name '*.jsonl' -not -path '*/subagents/*' -newermt "$since 00:00:00" 2>/dev/null)
+while IFS= read -r f; do
+  [[ -r $f ]] || continue
+  meta=${f%.jsonl}.meta.json
+  IFS=$'\t' read -r type model finished < <(jq -r '[.agentType // "unknown", .model // "", (.finished // false | tostring)] | @tsv' "$meta" 2>/dev/null ||
+    printf 'unknown\t\tfalse\n')
+  summarise "$f" agent "$type" "$model" "$finished" >>"$tmp/runs"
+done < <(find "$projects" -path '*/subagents/*' -name '*.jsonl' -newermt "$since 00:00:00" 2>/dev/null)
+
+installed() { # installed <dir> <glob>: names, as a JSON array
+  local d=$1 p
+  for p in "$d"/$2; do [[ -e $p ]] && basename "${p%/SKILL.md}" .md; done | jq -Rsc 'split("\n") | map(select(. != ""))'
+}
+skills=$(installed "$config/skills" '*/SKILL.md')
+agents=$(installed "$config/agents" '*.md')
+
+touch "$tmp/runs"
+jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argjson agents "$agents" '
+  def short: if startswith($home) then "~" + .[($home | length):] else . end;
+  def counts: group_by(.) | map({k: .[0], n: length}) | sort_by(-.n, .k);
+  def line(f): map("- " + f) | if length == 0 then ["- None."] else . end | .[];
+  def adb: test("^mcp__agentdb(-work|-personal)?__");
+  def writes: test("^(Edit|Write|NotebookEdit)$") or (test("^mcp__") and (sub("^.*__"; "") | sub("^(notion|slack)[-_]"; "") |
+    test("^(create|update|save|delete|move|duplicate|send|post|resolve|respond|trash|label|unlabel|reply|forward|upload|share|merge|add|remove|set|mark|copy|insert|append|apply|schedule)")));
+  # Temporary folders are test runs, not the setup in use.
+  map(select(.cwd | test("^(/private)?/(tmp|var)/") | not)) as $runs |
+  ($runs | map(select(.kind == "main"))) as $main |
+  ($runs | map(select(.kind == "agent"))) as $sub |
+  def agentdb($rs): $rs | map(.tools as $all | ($all | map(select(.n | adb) | (.n | sub("^.*__"; "")))) as $t |
+    ($t | index("reflexion_retrieve")) as $r | ($t | index("reflexion_store")) as $w |
+    {searched: ($r != null), read: ($t | index("agentdb_get") != null),
+     lesson: ([$all[] | select(.nothing == false)] | length > 0),
+     feedback: ([$all[] | select(.nothing == true)] | length > 0),
+     early: ($w != null and ($r == null or $w < $r) and ([$all[] | select(.nothing == false)] | length > 0)),
+     silent: (($all | length) >= 40 and $w == null),
+     procs: ($t | map(select(startswith("skill_"))) | length)}) as $a |
+    "- \($rs | length) runs: \($a | map(select(.searched)) | length) searched lessons, \($a | map(select(.read)) | length) read one in full, \($a | map(select(.lesson)) | length) stored a lesson, \($a | map(select(.feedback)) | length) stored only feedback (Nothing new.), \($a | map(select(.early)) | length) stored a lesson before any search, \($a | map(select(.silent)) | length) ran 40+ tool calls without storing; \($a | map(.procs) | add // 0) procedure calls";
+  "# Setup usage since \($since)",
+  "",
+  "## Main sessions by folder (sessions, prompts, transcript MB, /clear, /compact)",
+  ($main | group_by(.cwd) | map({cwd: .[0].cwd, s: length, p: (map(.prompts) | add),
+     mb: ((map(.bytes) | add) / 1048576 * 10 | round / 10),
+     clear: ([.[].commands[] | select(. == "clear")] | length),
+     compact: ([.[].commands[] | select(. == "compact")] | length)}) | sort_by(-.mb)
+   | line("\(.cwd | short): \(.s) sessions, \(.p) prompts, \(.mb) MB, /clear \(.clear), /compact \(.compact)")),
+  "",
+  "## Agents run (runs, on Sonnet, unfinished, failed or refused tool calls; started from)",
+  ($sub | group_by(.type) | map({t: .[0].type, r: length,
+     sonnet: (map(select(.model | test("sonnet"))) | length),
+     open: (map(select(.finished | not)) | length),
+     err: ([.[].tools[] | select(.e)] | length)}) | sort_by(-.r)
+   | line("\(.t): \(.r) runs, \(.sonnet) on Sonnet, \(.open) unfinished, \(.err) failed or refused calls")),
+  "Started from: " + ([$main[] | .cwd as $c | .tools[] | select(.agent) | "\($c | short) → \(.agent)"] | counts
+    | map("\(.k) ×\(.n)") | join("; ") | if . == "" then "nothing" else . end),
+  "Installed but not run: " + (($agents - [$sub[].type]) | join(", ") | if . == "" then "none" else . end),
+  "Follow-up messages to agents (SendMessage) from main sessions: \([$main[].tools[] | select(.n == "SendMessage")] | length)",
+  "",
+  "## Writes in main sessions (made / refused or failed): work an agent may own",
+  ($main | group_by(.cwd) | map(.[0].cwd as $c | [.[].tools[] | select(.n | writes)] | group_by(.n)
+     | map({c: $c, n: .[0].n, ok: (map(select(.e | not)) | length), bad: (map(select(.e)) | length)})) | flatten
+   | sort_by(-(.ok + .bad)) | line("\(.c | short): \(.n) \(.ok) / \(.bad)")),
+  "",
+  "## Skills loaded (the Skill tool, sessions and agents)",
+  ([$runs[].tools[] | .skill | strings] | counts | line("\(.k) ×\(.n)")),
+  "Slash commands typed: " + ([$runs[].commands[]] | counts | map("/\(.k) ×\(.n)") | join(", ")
+    | if . == "" then "none" else . end),
+  "Installed skills not used either way: " + (($skills - ([$runs[].tools[] | .skill | strings] + [$runs[].commands[]])) | join(", ")
+    | if . == "" then "none" else . end),
+  "",
+  "## agentdb",
+  "Main sessions:", agentdb($main),
+  "Agents:", agentdb($sub),
+  "",
+  "## Tools most often refused or failed",
+  ([$runs[].tools[] | select(.e) | .n] | counts | .[:10] | line("\(.k) ×\(.n)"))
+' "$tmp/runs" || { echo "setup-usage: jq failed" >&2; exit 1; }

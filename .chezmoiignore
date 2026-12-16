@@ -25,6 +25,7 @@ scripts
 .local/bin/mirror-edits
 .local/bin/daily-archive
 .local/bin/template-drift
+.local/bin/setup-usage
 .local/bin/net-wait
 Library/LaunchAgents/local.obsidian-journal.plist
 Library/LaunchAgents/local.obsidian-journal-retry.plist

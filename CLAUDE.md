@@ -162,6 +162,7 @@ and every tag.
 | The Notion workspace every Notion call passes | the ID in private-cradle's `claude/notion.md` ("Workspace"), pointed to by the global instructions' "Notion" (with private-cradle); test `notion_workspace_id` |
 | Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
+| The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
@@ -668,15 +669,34 @@ proposed again without a reason. How a decision evolved is in git
   Monday's first `journal-check` has `/journal agenda` put a "Setup
   review" block in the day plan, 09:45–10:15 by default (30 minutes,
   the user's default length; they can move it), listing the past
-  week's days with such lines, or saying there are none, when the block
-  is Open; in it `cradle-maintainer`'s "Setup review" groups them by
-  cause with `agentdb-recall --stats` and proposes expected-behavior
-  fixes, each made by the agent that owns it after the user's OK. The
-  weekly offer stays only as the fallback for a week whose Monday had
-  no session: the week's first check offers the review (asked, not
-  done), covering the days back to the previous Monday. Rejected: a
-  separate tracker or improvement note (the daily note and the journal
-  are the user's places), fixing the setup in passing.
+  week's days with such lines, or saying there are none; in it
+  `cradle-maintainer`'s "Setup review" proposes expected-behavior
+  fixes, each made by the agent that owns it after the user's OK.
+  **It reviews how the user works with the setup, not only its
+  friction** (the user's words, 2026-12-16: "I'd like the Monday review
+  to also focus on broader improvements and efficiencies. Continue to
+  learn and improve my workflow and use of this setup. This includes
+  agent usage, skills, agentdb usage, procedures, etc."): agent use
+  (which ran, how hand-offs went, hub work an agent owns or the
+  reverse), skills (used, unused, misfired, missing), agentdb (lesson
+  quality, store and search habits, stale or unhelpful lessons) and
+  procedures and workflow efficiencies. Its sources: `setup-usage`
+  (counts from Claude Code's transcripts since the last review, never
+  their text; tested by `setup_usage`), the daily notes' friction lines
+  and Terminal sections, `agentdb-recall --stats`, both databases'
+  procedures, and a transcript only to settle an unclear item. So the
+  block happens every week, never Open, and the fallback offer comes
+  with or without friction. It fits the 30 minutes: one ranked table
+  of at most about eight items, the rest named for next week; when a
+  week needs more, the review proposes a longer block instead of
+  changing it. Lessons and procedures still change only through the
+  60-day lesson review's tools, with the user's OK. The weekly offer
+  stays only as the fallback for a week whose Monday had no session:
+  the week's first check offers the review (asked, not done), covering
+  the days back to the previous Monday. Rejected: a separate tracker or
+  improvement note (the daily note and the journal are the user's
+  places), fixing the setup in passing, proposing again a fix the user
+  declined unless something changed.
 - **Only your own changes are committed** (the user's call, 2026-12-09:
   "fix it", after a docs commit made with `git commit -a` swept another
   session's half-finished guard change into `main` and pushed it, while

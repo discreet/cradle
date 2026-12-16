@@ -236,26 +236,68 @@ when it's handed to you:
 
 Every Monday the hub's day plan has a "Setup review" block (from
 `journal-check` and `/journal agenda`; in a week with no Monday session,
-`journal-check` offers it instead) for the past week's setup friction
-(the journal's `**Setup friction:**` lines in Terminal, from refusals,
-hook blocks, approvals a headless run couldn't get, the journal log's
-failures and the "Setup friction:" lines sessions and agents reported).
-When it's handed to you:
+`journal-check` offers it instead): a weekly review of how the user works
+with the setup, for its friction and for broader improvements and
+efficiencies (CLAUDE.md's Decisions, "The setup review is a fixed block
+every Monday morning"). When it's handed to you, fit it in the block's 30
+minutes:
 
-1. Read those lines in the daily notes since the last review
-   (`daily-archive --path <day>` finds each), the matching transcripts or logs when a line is
-   unclear, and `~/.local/bin/agentdb-recall --stats` for lessons shown
-   or read often and never helpful.
-2. Drop what's already fixed (check the repo and private-cradle) and what
-   worked as intended (a guard refusing a real write). Group the rest by
+1. Gather, since the last review (the previous Monday):
+   - `~/.local/bin/setup-usage <that Monday>`: main sessions by folder
+     (transcript size, `/clear`), agents run (on Sonnet, unfinished,
+     failed or refused calls, which folder started them), installed agents
+     not run, follow-ups, writes made in main sessions, skills loaded and
+     slash commands typed, installed skills unused, agentdb habits for
+     sessions and agents apart, and the tools most often refused. Main
+     sessions get lessons from the `agentdb-recall` hook, so their
+     "searched" count is 0 by design;
+   - the `**Setup friction:**` lines in the daily notes (`daily-archive
+     --path <day>` finds each), from refusals, hook blocks, approvals a
+     headless run couldn't get, the journal log's failures and the
+     "Setup friction:" lines sessions and agents reported, and the rest of
+     each day's Terminal section for what the work was;
+   - `~/.local/bin/agentdb-recall --stats` (lessons shown or read often
+     and never helpful) and `skill_list` on both databases (procedures
+     added or changed this week, near-copies);
+   - a transcript or log only to settle an item that's unclear, at most
+     three.
+2. Look past the friction at how the setup is used:
+   - **Agents:** work an agent owns done in a main session (writes from
+     the hub's folder: Notion, Linear, a repo's code), or the reverse, an
+     agent run for what the hub does in a line; unfinished runs and runs
+     with many failed calls; follow-ups that show a hand-off missing
+     something (the task, an OK not relayed word for word); routine runs
+     not on Sonnet; agents not run for weeks (lean: offer to remove).
+   - **Skills:** used, unused (remove, or fix a description that should
+     have triggered it), misfired (loaded for the wrong task) or missing (a
+     procedure repeated across sessions that belongs in a skill or mode
+     file).
+   - **agentdb:** lesson quality (near-copies, one-off detail, rules kept
+     as lessons), habits (agents not searching before real work, long runs
+     storing nothing, lessons stored before a search), stale or unhelpful
+     lessons and procedures ready to fold. Flag what the week shows; the
+     full sort stays with the 60-day "Lesson review".
+   - **Procedures and workflow:** the hub's history size and `/clear` use
+     (Decisions, "Token budget"), steps the user repeats by hand, an OK
+     asked twice, a slow path with a shorter expected one.
+3. Drop what's already fixed (check the repo and private-cradle), what
+   worked as intended (a guard refusing a real write), and what the user
+   already declined or rejected (CLAUDE.md's Decisions, private-cradle's
+   README), unless something changed: then say what. Group the rest by
    cause, not by occurrence.
-3. Return a table (item, days seen, cause, proposed fix, where it lives,
-   who makes it) and change nothing yet. The fix is expected behavior, not
-   a workaround: a missing permission or command, a rule written where the
+4. Return one table (item, kind: friction or improvement, evidence: days
+   or counts, cause, proposed fix, where it lives, who makes it), ranked
+   by payoff, at most about eight rows, the rest named in one line for
+   next week, and change nothing yet. When the week holds more than 30
+   minutes can decide, say so and propose a longer block or a split;
+   don't change the block. The fix is expected behavior, not a
+   workaround: a missing permission or command, a rule written where the
    next session looks, a check in `scripts/check`. Fixes to this repo or
    private-cradle are yours; a repo's code goes to that repo's agent;
    Notion to the `projects` or `notion` agent; anything owned by someone
-   else is the user's to raise, never a to-do for a colleague.
-4. When messaged back with the user's choices, make your fixes through
+   else is the user's to raise, never a to-do for a colleague. Lessons
+   and procedures change only through the "Lesson review" steps
+   (`agentdb-lesson`, the deletes), with the user's OK naming them.
+5. When messaged back with the user's choices, make your fixes through
    "Making a change" (stopping before `chezmoi apply`), and list the ones
    for other agents with the exact change, for the hub to hand off.

@@ -18,11 +18,12 @@
 #   private-cradle's morning steps for today, once;
 # - on a weekday, adds today's meetings to today's daily note (as headings to
 #   take notes under), if they aren't there yet;
-# - on Monday, puts a "Setup review" block in the day plan, listing the
-#   past week's days whose notes have setup friction (the journal's
-#   **Setup friction:** lines), or saying there's none (the block is then
-#   Open); in a week whose Monday had no session, the week's first check
-#   offers the review through cradle-maintainer instead, which asks first.
+# - on Monday, puts a "Setup review" block in the day plan: the week's
+#   review of how the setup was used (agents, skills, agentdb, procedures)
+#   and of the days whose notes have setup friction (the journal's
+#   **Setup friction:** lines), which it lists, or says there's none; in a
+#   week whose Monday had no session, the week's first check offers the
+#   review through cradle-maintainer instead, which asks first.
 # Each day is checked once, so later prompts return after two file tests. The
 # evening run itself is left alone, and while a scheduled run writes the
 # daily note nothing is offered (the next prompt checks again).
@@ -113,11 +114,13 @@ if [[ ! -e $state/checked-$day ]]; then
   fi
 fi
 
-# Setup friction the journal noted since last Monday's review (the past 7
-# days on a Monday, back to the previous Monday later in the week). Monday's
-# first check puts a fixed "Setup review" block in the day plan (the user's
-# call, 2026-12-11); a week whose Monday had no check gets the offer instead
-# (the user decides; declined, it comes back next week).
+# The weekly setup review: how the setup was used since last Monday's
+# review, and the setup friction the journal noted (the past 7 days on a
+# Monday, back to the previous Monday later in the week). Monday's first
+# check puts a fixed "Setup review" block in the day plan (the user's call,
+# 2026-12-11), every week, since there's always use to review (2026-12-16);
+# a week whose Monday had no check gets the offer instead (the user
+# decides; declined, it comes back next week).
 offer=""
 if [[ -n $review ]]; then
   touch "$state/setup-review-$week"
@@ -127,13 +130,13 @@ if [[ -n $review ]]; then
     if has "$(note "$d")" Terminal '[*][*]Setup friction:[*][*]'; then days+=("$d"); fi
   done
   if ((rweekday == 1)); then
-    if ((${#days[@]})); then
-      tasks+=("put a \"Setup review\" block in today's day plan (the journal skill's agenda mode, step 3; 09:45-10:15 unless the user moves it): the daily notes for ${days[*]} list setup friction, which the block reviews through the cradle-maintainer agent (its \"Setup review\" section)")
-    else
-      tasks+=("put a \"Setup review\" block in today's day plan (the journal skill's agenda mode, step 3): no setup friction was noted in the past week, so the block says so and is Open")
-    fi
-  elif ((${#days[@]})); then
-    offer="Setup review: Monday's setup review block didn't happen this week, and the daily notes for ${days[*]} list setup friction (the **Setup friction:** lines in their Terminal sections). In your reply, offer the user in one line to review them now through the cradle-maintainer agent (its \"Setup review\" section); if they decline, Monday's block covers them."
+    friction="no setup friction was noted in the past week"
+    ((${#days[@]})) && friction="the daily notes for ${days[*]} list setup friction"
+    tasks+=("put a \"Setup review\" block in today's day plan (the journal skill's agenda mode, step 3; 09:45-10:15 unless the user moves it): the week's review of how the setup was used (agents, skills, agentdb, procedures) through the cradle-maintainer agent (its \"Setup review\" section); $friction")
+  else
+    friction="no setup friction was noted"
+    ((${#days[@]})) && friction="the daily notes for ${days[*]} list setup friction (the **Setup friction:** lines in their Terminal sections)"
+    offer="Setup review: Monday's setup review block didn't happen this week; $friction. In your reply, offer the user in one line to review the week's use of the setup and its friction now through the cradle-maintainer agent (its \"Setup review\" section); if they decline, next Monday's block covers it."
   fi
 fi
 

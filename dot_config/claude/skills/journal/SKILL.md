@@ -65,11 +65,14 @@ or remove their text. It looks like this:
    today's plan, unless it has one: 09:45–10:15 by default (30 minutes),
    or the next free 30 minutes after it; with no plan yet, start one
    (the `**Plan for <Ddd> YYYY-MM-DD**` line and a Time | Block table) at
-   the top of today's `## Notes`. `journal-check` names the past week's
-   days with `**Setup friction:**` lines; with none, the block reads
-   `Setup review: no setup friction last week (Open)`. When the block
-   comes, hand the review to `cradle-maintainer` ("Setup review": grouped
-   by cause, fixes proposed for the user's OK). The user can move it.
+   the top of today's `## Notes`. It's the week's review of how the setup
+   was used (agents, skills, agentdb, procedures) and of its friction:
+   `journal-check` names the past week's days with `**Setup friction:**`
+   lines, which the block lists, or it reads `Setup review: no setup
+   friction last week, usage only`. When the block comes, hand the review
+   to `cradle-maintainer` ("Setup review": friction and improvements
+   grouped by cause, fixes proposed for the user's OK). The user can move
+   it.
 4. **Day:** today. Skip steps 5 and 6 if Google Calendar tools
    (`mcp__claude_ai_Google_Calendar__*`) aren't available, and say so.
 5. List today's events (see "Which events" below).

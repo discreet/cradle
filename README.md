@@ -364,6 +364,7 @@ The commands behind what Claude does, for reference:
 | Update Neovim plugins | `:Lazy update` in Neovim, then `chezmoi re-add ~/.config/nvim/lazy-lock.json` (the lock file pins every machine to the same versions) |
 | Update a pinned skill | open the history link above its entry in `.chezmoiexternal.toml`, read what changed, put the new commit in its `url`, then `chezmoi apply` |
 | Archive past daily notes now | `daily-archive` (the 04:00 run logs to `~/Library/Logs/daily-archive.log`) |
+| See how Claude was used this week (agents, skills, agentdb) | `setup-usage` (or `setup-usage YYYY-MM-DD` for since a day); the Monday setup review reads it |
 | Back up the Obsidian vaults now | `vault-sync` (`--help` says what it does), with no arguments; a vault's or private-cradle's path is accepted and changes nothing (it backs them all up), any other argument is refused. It names any step that failed, ends with `vault-sync: all backed up` or `vault-sync: FAILED for <folder>`, exits 0 only when everything went through, and logs every run, from wherever it was started, to `~/Library/Logs/vault-sync.log` (the evening run also to `obsidian-journal.log`) |
 | Use AWS in a terminal | `assume` (pick a profile) or `assume <account>/<role>`; `assume -c <profile>` opens the console. When Granted's sign-in lapses (Claude's read-only profiles stop working; a notification on weekday mornings says so), `assume` any profile in a terminal to renew it |
 | Refresh GitHub's SSH host keys | only if GitHub rotates them (ssh then refuses to connect): regenerate `private_dot_ssh/known_hosts.github` from the `ssh_keys` list at https://api.github.com/meta |
@@ -521,7 +522,7 @@ the `superlogical` MCP server.
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
 | `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research, 1-1) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
-| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_template-drift.tmpl`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); `~/.local/bin/template-drift` lists the vault templates that differ from private-cradle's master copies, for the journal's setup friction; installed only when a work vault is set |
+| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_template-drift.tmpl`, `dot_local/bin/executable_setup-usage`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); `~/.local/bin/template-drift` lists the vault templates that differ from private-cradle's master copies, for the journal's setup friction; `~/.local/bin/setup-usage [YYYY-MM-DD]` counts the agents, skills, agentdb calls and main-session writes since a day (7 days ago by default), for the weekly setup review; installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, each with its last sync and the commits since, ignoring escape-only changes (`\$` against `$`); `--stat` lists the edited notes with counts instead of diffs, and naming notes shows only them, so a headless run never needs `git log` or a search of saved output (`--list`: every mirror note's path, `synced` and `source`, which the headless sync matches Notion's changed pages against), from the vault's git history (a note moved unchanged, in a commit of its own, keeps its last sync; the `vault-notes` skill says to move mirror notes that way; for an older date-only `synced`, a second sync pass that day isn't counted), so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network (Claude's API, and github.com over HTTPS and SSH for the backups) before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_mcp-auth-check`, `private_Library/LaunchAgents/local.mcp-auth-check.plist.tmpl` | At login and every two hours, posts a macOS notification when an MCP server that signs in (Superlogical's) needs `/mcp` again; once a day while it stays signed out, never just for being offline. Log: `~/Library/Logs/mcp-auth-check.log` |
@@ -927,11 +928,19 @@ or MCP server:
   with `**Setup friction:**` lines for what got in the way that day (not
   blocks that worked as intended). Every Monday, `/journal agenda` puts a
   "Setup review" block in the day plan (09:45–10:15 unless you move it),
-  listing last week's days with friction, or Open when there was none.
-  In it `cradle-maintainer` groups them by cause and proposes fixes
-  (expected behavior, not workarounds), each made by the agent that owns
-  it after you OK it. A week with no session on Monday gets the review
-  offered at its first session instead.
+  listing last week's days with friction, or saying there was none. In
+  it `cradle-maintainer` reviews the week's friction and how the setup
+  was used: agents (which ran, how hand-offs went, hub work an agent
+  should have had), skills (used, unused, misfired, missing), agentdb
+  (lesson quality, search and store habits) and workflow efficiencies.
+  It reads `~/.local/bin/setup-usage` (counts from Claude Code's
+  transcripts since a day, never their text), the daily notes and
+  `agentdb-recall --stats`, and returns one ranked table of at most
+  about eight fixes and improvements (expected behavior, not
+  workarounds), each made by the agent that owns it after you OK it;
+  a week that needs more than the block gets a longer one proposed. A
+  week with no session on Monday gets the review offered at its first
+  session instead.
 
 ## What changed from the old setup
 
