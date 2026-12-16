@@ -859,6 +859,9 @@ proposed again without a reason. How a decision evolved is in git
   edits to an existing milestone, 2026-12-10, since the guard can't
   place a milestone by its own id without asking Linear: `linear-admin`
   asks, and changes it only inside the named project of a listed team,
+  its place in the project's order included (`--before`/`--after`
+  another of that project's milestones, read back; setup friction,
+  2026-12-16, after a reorder the user accepted was left to drag),
   and an issue's milestone, set or cleared and read back, since the
   connector can't clear one, and an issue's plain link attachments,
   retitled or removed, since the connector can only add one: the

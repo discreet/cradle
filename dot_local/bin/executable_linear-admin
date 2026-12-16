@@ -28,6 +28,7 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin milestones list --project P-KEY-n
   linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
                                              [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
+                                             [--before MILESTONE-UUID | --after MILESTONE-UUID]
 
 Milestones: an existing milestone of a project led by a listed team (KEY in
 P-KEY-n), updated after Linear confirms the milestone is in that project
@@ -37,6 +38,10 @@ its own id, since it never asks Linear). `issues milestone` moves an issue
 of a listed team into a milestone of its own project, or out of its
 milestone (it stays in the project), and reads the issue back to confirm:
 the connector can't clear one (null is refused, "" changes nothing).
+`milestones list` gives them in the project's order (Linear's sortOrder);
+--before/--after moves one next to another milestone of the same project
+(it sets its sortOrder between that one and its neighbour) and reads the
+order back to confirm.
 
 Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
@@ -543,8 +548,12 @@ def milestones(a):
     proj = project(a.project)
     if a.action == "list":
         q = ("query($id: String!) { project(id: $id) { id name projectMilestones { nodes { id name "
-             "description targetDate status } } } }")
-        show(gql(q, {"id": a.project.strip()}))
+             "description targetDate status sortOrder } } } }")
+        data = gql(q, {"id": a.project.strip()})
+        nodes = ((data.get("project") or {}).get("projectMilestones") or {}).get("nodes")
+        if nodes:
+            nodes.sort(key=lambda n: n.get("sortOrder") or 0)
+        show(data)
         return
     if not a.id:
         raise Refuse("--id (the milestone's UUID, from milestones list) is required to update")
@@ -570,11 +579,66 @@ def milestones(a):
             inp["targetDate"] = a.target_date
         else:
             raise Refuse("--target-date takes YYYY-MM-DD or none")
+    place = None
+    if a.before or a.after:
+        if a.before and a.after:
+            raise Refuse("give --before or --after, not both")
+        place = ("before", a.before) if a.before else ("after", a.after)
+        sort = placed(a, place)
+        if sort is not None:
+            inp["sortOrder"] = sort
     if not inp:
+        if place:
+            say("Already: milestone %r is %s %s (nothing to change)" % (m.get("name"), place[0], place[1]))
+            return
         raise Refuse("nothing to change")
     change(a, "update milestone %r (%s) in %s" % (m.get("name"), a.id, a.project.strip()),
            "mutation($id: String!, $input: ProjectMilestoneUpdateInput!) { projectMilestoneUpdate(id: $id, input: $input) { success } }",
            {"id": a.id, "input": inp})
+    if place and "sortOrder" in inp and not a.dry_run:
+        order = [n["id"] for n in project_milestones(a.project)]
+        i = order.index(a.id) if a.id in order else -1
+        want = place[1]
+        ok = i >= 0 and ((place[0] == "before" and i + 1 < len(order) and order[i + 1] == want)
+                         or (place[0] == "after" and i > 0 and order[i - 1] == want))
+        if not ok:
+            raise Refuse("Linear confirmed the change but the order is now %s" % ", ".join(order))
+        say("Checked: the order is now %s" % ", ".join(order))
+
+
+def project_milestones(ident):
+    """The project's milestones in Linear's order (sortOrder)."""
+    q = "query($id: String!) { project(id: $id) { projectMilestones { nodes { id name sortOrder } } } }"
+    nodes = (((gql(q, {"id": ident.strip()}).get("project") or {}).get("projectMilestones") or {})
+             .get("nodes") or [])
+    return sorted(nodes, key=lambda n: n.get("sortOrder") or 0)
+
+
+def placed(a, place):
+    """The sortOrder that puts milestone a.id right before or after another of
+    the same project, or None when it's there already."""
+    side, other = place
+    if other == a.id:
+        raise Refuse("a milestone can't go %s itself" % side)
+    nodes = project_milestones(a.project)
+    if other not in [n["id"] for n in nodes]:
+        raise Refuse("milestone %s isn't in project %s" % (other, a.project.strip()))
+    rest = [n for n in nodes if n["id"] != a.id]
+    j = next(k for k, n in enumerate(rest) if n["id"] == other)
+    ids = [n["id"] for n in nodes]
+    i = ids.index(a.id) if a.id in ids else -1
+    if i >= 0 and ((side == "before" and i + 1 < len(ids) and ids[i + 1] == other)
+                   or (side == "after" and i > 0 and ids[i - 1] == other)):
+        return None
+    here = float(rest[j].get("sortOrder") or 0)
+    k = j - 1 if side == "before" else j + 1
+    if 0 <= k < len(rest):
+        there = float(rest[k].get("sortOrder") or 0)
+        if there == here:
+            raise Refuse("milestones %s and %s share a sortOrder, so nothing fits between them"
+                         % (rest[k]["id"], other))
+        return (here + there) / 2
+    return here - 1 if side == "before" else here + 1
 
 
 ISSUE_MS = ("query($id: String!) { issue(id: $id) { id identifier updatedAt team { id key } "
@@ -672,6 +736,8 @@ def main():
             s.add_argument("--project")
             s.add_argument("--description-file")
             s.add_argument("--target-date")
+            s.add_argument("--before")
+            s.add_argument("--after")
         if area == "attachments":
             s.add_argument("--issue")
             s.add_argument("--title")
