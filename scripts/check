@@ -417,6 +417,16 @@ gh_read_only() { # agents read any repo with gh, listed owners' repos refuse the
 0|work|echo "PR: $(gh pr view 1 --json title --jq ".title")"
 2|work|echo "done: $(gh pr merge 1 --body "ok")"
 2|work|echo "a $(echo "b $(gh pr close 1)")"
+0|work|grep -o 'a `gh pr merge 1` b' README.md
+0|work|grep -n -e 'x $(gh pr close 1) y' -e 'gh api -X POST' notes.md
+0|work|echo 'run `gh pr merge 1` later' > notes.md
+2|work|grep "a `gh pr merge 1` b" f
+2|work|grep "x $(gh pr close 1)" f
+2|work|grep 'a'$(gh pr merge 1)'b' f
+2|work|grep -c 'gh pr merge' f; gh pr merge 1
+2|work|grep -l '$(x)' f | xargs gh pr close
+2|work|bash -c 'echo $(gh pr merge 1)'
+2|work|sh -c 'x `gh pr close 1`'
 2|work|bash -c 'gh pr close 1'
 2|work|G=gh; $G pr merge 1
 2|work|'g'h workflow run x

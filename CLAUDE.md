@@ -273,6 +273,8 @@ proposed again without a reason. How a decision evolved is in git
   "$(aws ...)"` runs it), and a line with a here-document or a `$'...'`
   string keeps every one checked. Rejected: making grep's pattern data
   (a double-quoted pattern's `$(...)` runs; the quoting was the bug).
+  `gh-read-only` reads single quotes the same way (the user's "Apply and
+  fix gh too", 2026-12-16).
   **Static IaC scanners take `terraform`
   as an argument** (the user's "Fix this setup friction", 2026-12-10,
   after `uvx checkov ... --framework terraform` was refused and an agent
