@@ -3191,6 +3191,39 @@ projects_ad_hoc() { # the projects skill makes ad hoc projects a normal path bes
   return "$bad"
 }
 check "Claude: the projects skill makes ad hoc projects, keeps break-out for research, and adopts rather than recreates" projects_ad_hoc
+meet_skill() { # /meet: typed only, sends with skill-scoped tools, no Calendar event, no Slack send allowed anywhere else
+  # private-cradle is checked where it's cloned; it isn't in this repo.
+  local f=$pcdir/claude/skills/meet/SKILL.md fm t tools want s bad=0
+  [[ -f $f ]] || return 0
+  fm=$(sed -n '2,/^---$/p' "$f")
+  grep -qx 'disable-model-invocation: true' <<<"$fm" || { echo "meet: Claude could start it (and send) by itself"; bad=1; }
+  tools=$(sed -n 's/^allowed-tools: *//p' <<<"$fm" | tr ',' ' ')
+  for want in mcp__plugin_slack_slack__slack_send_message mcp__claude_ai_Slack__slack_send_message \
+    mcp__plugin_slack_slack__slack_create_conversation mcp__claude-in-chrome__navigate mcp__claude-in-chrome__tabs_close_mcp; do
+    grep -qw -- "$want" <<<"$tools" || { echo "meet: allowed-tools lacks $want"; bad=1; }
+  done
+  for s in $tools; do # Slack: only finding people, opening the DM and sending; nothing from Calendar
+    [[ $s != *[Ss]lack__* || $s =~ __slack_(search_users|read_user_profile|create_conversation|send_message)$ ]] ||
+      { echo "meet: allowed-tools has another Slack tool: $s"; bad=1; }
+    [[ $s != *Calendar* ]] || { echo "meet: allowed-tools has a Calendar tool: $s"; bad=1; }
+  done
+  t=$(tr '\n' ' ' <"$f" | tr -s ' ')
+  # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+  for want in "I don't want a calendar event, I just want a new Google Meet link for an adhoc meeting" \
+    "Send right away (Recommended)" '`<topic>? Join here: <link>`' "**No Calendar event, ever.**" \
+    "https://meet.google.com/new?authuser=<work email>" "with any query string cut off" \
+    "**More than one match:** ask" "**If Chrome isn't connected**" "say so and stop" \
+    "one group DM with all of them" "never by a settings allow rule"; do
+    grep -qF -- "$want" <<<"$t" || { echo "meet skill lacks \"$want\""; bad=1; }
+  done
+  # The send stays scoped to the skill: no settings file allows a Slack send.
+  for s in "$repo/dot_config/claude/modify_settings.json" "$pcdir/claude/settings.json"; do
+    [[ -f $s ]] || continue
+    ! grep -q 'slack_send_message' "$s" || { echo "${s##*/}: a settings rule allows Slack sends outside /meet"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: /meet runs only when typed, sends with its own allowed tools, makes no Calendar event and asks on ambiguity" meet_skill
 journal_on_sonnet() { # the journal skill runs on Sonnet wherever it's invoked: /journal agenda, close and journal-check's catch-ups
   sed -n '2,/^---$/p' "$home/.config/claude/skills/journal/SKILL.md" | grep -qx 'model: sonnet'
 }
