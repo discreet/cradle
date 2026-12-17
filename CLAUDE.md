@@ -1032,9 +1032,10 @@ proposed again without a reason. How a decision evolved is in git
   24-hour clock, `HH:MM` (never "12:49 PM"), in chat replies, notes,
   to-dos, Notion and Linear text and agent reports; a weekday beside the
   date and a time zone label where one matters are fine. In the global
-  instructions on every machine; test `date_time_rule`. It covers what
-  Claude writes, not the user's own displays (tmux's status line, git
-  aliases).
+  instructions on every machine; test `date_time_rule`. The user's
+  displays follow it too (the user's "3. Yes", 2026-12-17): tmux's
+  status line and the `git my-commits` alias show `%a %F %H:%M`; test
+  `clock_formats`.
 - **Claude edits only what the user owns, with their approval** (the user's
   rule, 2026-12-02, global instructions on every machine): never what
   someone else owns, even when access allows (a colleague's document, a

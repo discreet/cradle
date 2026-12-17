@@ -2589,6 +2589,16 @@ else
 fi
 
 check "git reads its config" git config --file "$home/.config/git/config" --list
+clock_formats() { # the tmux clock and git my-commits show YYYY-MM-DD and the 24-hour clock
+  local bad=0
+  grep -q 'status-right .*%F %H:%M"$' "$home/.config/tmux/tmux.conf" || { echo "tmux clock isn't %F %H:%M"; bad=1; }
+  git config --file "$home/.config/git/config" alias.my-commits | grep -qF -- "--date=format:'%a %F %H:%M'" ||
+    { echo "git my-commits isn't %F %H:%M"; bad=1; }
+  grep -nE '%[pIlrbBD]' "$home/.config/tmux/tmux.conf" && bad=1
+  git config --file "$home/.config/git/config" --get-regexp '^alias\.' | grep -E "format:'[^']*%[pIlrbBD]" && bad=1
+  return "$bad"
+}
+check "tmux and git show dates as YYYY-MM-DD and times on the 24-hour clock" clock_formats
 check "git: personal repo uses the personal identity" identity "$home" \
   git@github.com:someone/repo.git personal@example.com "~/.ssh/id_ed25519.pub"
 check "git: work org repo (SSH) uses the work identity and key" identity "$home" \

@@ -54,7 +54,7 @@
   l = log --graph --pretty=line
   la = log --graph --all --pretty=line
   lf = log --first-parent --oneline
-  my-commits = "!git log --author=\"$(git config user.email)\" --author-date-order --date=format:'%a %b %d %r' --format='%h | %ad | %s'"
+  my-commits = "!git log --author=\"$(git config user.email)\" --author-date-order --date=format:'%a %F %H:%M' --format='%h | %ad | %s'"
 {{- if .workEmail }}
 
 # Repos whose remote is on the work host (under the work orgs, if any) use the
