@@ -462,6 +462,24 @@ proposed again without a reason. How a decision evolved is in git
   (in a stack, each branch one commit on the one below), with the tree
   hash checked equal before and after and a backup branch kept until the
   user drops it. The preview's message is the squashed commit's.
+- **Separate pull requests unless the order matters** (the user's rule,
+  2026-12-17, word for word: "Can we not stack additional PRs that way I
+  can merge as needed with approvals?" and, on scope, "This rule should
+  be situational based. Sometimes stacking makes sense when work has to
+  follow a specific order. When work is not required to follow a
+  specific order, it doesn't make sense", after a stacked pull request
+  was squash-merged into the branch below it instead of the default
+  branch, losing its own commit and approval): independent work goes in
+  separate pull requests based on the default branch, each merging on
+  its own approval in any order, an open one rebased after a merge only
+  when it conflicts or the repo requires it (the push can dismiss its
+  approvals); a stack only when a pull request needs another's code or
+  has to land after it, merged from the bottom up, each retargeted to
+  the default branch and rebased once the one below merges (a stacked
+  pull request merged first lands in the branch below). In the `contribute` skill's
+  "Separate pull requests unless the order matters"; test
+  `contribute_stacking`. Rejected: stacking by default, and never
+  stacking (the user: "situational").
 - **PR comments wait for the user's review** (the user's rule,
   2026-12-15, word for word: "Don't make any comments on PRs until I
   review them." and, on scope, "This goes for all code agents", after a

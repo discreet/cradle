@@ -1,12 +1,13 @@
 ---
 name: contribute
-description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, when to commit, push or open a pull request, which reviewers to request, and showing PR comments before posting. Use before creating a branch, committing, pushing, opening a pull request or posting a comment or review on one in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
+description: The user's rules for contributing to a code repo - branch names, commit messages, sign-off and signing, when to commit, push or open a pull request, when to stack pull requests, which reviewers to request, and showing PR comments before posting. Use before creating a branch, committing, pushing, opening a pull request or posting a comment or review on one in any repo except cradle (the chezmoi repo has its own flow), including when the user asks for "a PR" or "a branch with the change".
 ---
 
 # Contributing to a repo
 
 The user's rules (set 2026-12-03, simplified 2026-12-04; one commit per
-pushed branch and tests in every preview 2026-12-09). Code agents don't
+pushed branch and tests in every preview 2026-12-09; separate pull
+requests unless the order matters 2026-12-17). Code agents don't
 commit, push or change branches; the main session does, with these rules.
 Not for the cradle repo (its CLAUDE.md's "Making a change") or scheduled
 backup commits such as `vault-sync`'s.
@@ -59,6 +60,38 @@ gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
 - git signs every commit already (`commit.gpgsign`, an SSH key per
   identity). After committing, check `git log -1 --format='%G? %(trailers)'`:
   `G` and the sign-off line. If it isn't `G`, stop and report it.
+
+## Separate pull requests unless the order matters
+
+"Can we not stack additional PRs that way I can merge as needed with
+approvals?" and "This rule should be situational based. Sometimes
+stacking makes sense when work has to follow a specific order. When work
+is not required to follow a specific order, it doesn't make sense" (the
+user's rule, 2026-12-17, after a stacked pull request was squash-merged
+into the branch below it instead of the default branch, so its own
+commit and its own approval were lost).
+
+- **Independent work: separate pull requests on the default branch.**
+  Each branch starts from the default branch and its pull request
+  targets it, so each merges on its own approval, in any order. After
+  one merges, rebase an open one onto the updated default branch
+  (`git fetch`, then `git rebase origin/<default>`) only when it
+  conflicts or the repo requires branches to be up to date, and push it
+  with `--force-with-lease` when the user's answer covers it: the push
+  can dismiss approvals it already has, so the preview says so.
+- **Stack only when the order is required:** a pull request needs
+  another's code (to build, run or pass its tests), or has to land after
+  it. The preview says what it's stacked on and why; when it's unclear
+  whether the order matters, it asks.
+- **A stacked pull request targets the branch below it,** so merging it
+  before the one below merges it into that branch, not the default
+  branch, folding its commit and approval into the pull request below.
+  Merge a stack from the bottom up: once the one below merges, the next
+  must target the default branch (GitHub retargets it when the merged
+  branch is deleted; check `gh pr view <n> --json baseRefName`, and
+  `gh pr edit <n> --base <default>` if not) and be rebased onto it
+  (`git rebase --onto origin/<default> <old below> <branch>`) before it
+  merges. The preview and the report give the merge order.
 
 ## One commit per branch when it's pushed
 

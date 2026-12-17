@@ -3177,6 +3177,22 @@ contribute_added_files() { # the preview names every added file and flags strays
     tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF "a new file at the repo root above all; a stray file isn't committed"
 }
 check "contribute: the preview lists every added file and flags any outside the change's folders" contribute_added_files
+contribute_stacking() { # independent work in separate PRs on the default branch; a stack only when the order is required
+  local t want bad=0
+  t=$(tr '\n' ' ' <"$home/.config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  for want in "## Separate pull requests unless the order matters" \
+    "Can we not stack additional PRs that way I can merge as needed with approvals?" \
+    "This rule should be situational based. Sometimes stacking makes sense when work has to follow a specific order. When work is not required to follow a specific order, it doesn't make sense" \
+    "**Independent work: separate pull requests on the default branch.**" \
+    "**Stack only when the order is required:**" \
+    "**A stacked pull request targets the branch below it,**" \
+    "Merge a stack from the bottom up" "when to stack pull requests" \
+    "only when it conflicts or the repo requires branches to be up to date"; do
+    grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
+  done
+  return "$bad"
+}
+check "contribute: separate pull requests unless the order matters; a stack merges from the bottom up" contribute_stacking
 check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
 notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a list item; read each suggestion's diff; the user rejects a malformed one; empty leftovers are mechanical
   local h t want bad=0
