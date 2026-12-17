@@ -2966,6 +2966,19 @@ validate_rule() { # every machine: check what a note or to-do says against the l
   return "$bad"
 }
 check "Claude: every machine checks a note's or to-do's claim at the live source before the user acts on it" validate_rule
+date_time_rule() { # every machine: dates as YYYY-MM-DD and times on the 24-hour clock
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "All times given should follow the international date format and the 24hr clock" \
+      "dates as ISO 8601 \`YYYY-MM-DD\`" "times on the 24-hour clock, \`HH:MM\`, never \"12:49 PM\"" \
+      "chat replies, notes, to-dos, Notion and Linear text, and agent reports"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine writes dates as YYYY-MM-DD and times on the 24-hour clock" date_time_rule
 pr_comment_rule() { # every machine: no PR comment or review goes out before the user has seen its exact text
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do

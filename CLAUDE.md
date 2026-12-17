@@ -165,6 +165,7 @@ and every tag.
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
+| How Claude writes dates and times for the user | the global instructions' paragraph after "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `date_time_rule`. A skill or agent that sets an output format uses `YYYY-MM-DD` and `HH:MM` |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
 | Which model a scheduled or routine run uses | `obsidian-journal`'s `--model sonnet` (tested in `evening_run` and `morning_run`); a skill's `model:` frontmatter (the `journal` skill, tested by `journal_on_sonnet`; private-cradle's `linkedin`); the hub's hand-offs, in the global instructions |
 | Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; the backstop hook `dot_local/bin/executable_linkedin-guard`, registered on every machine in `modify_settings.json`, and its test `linkedin_guard`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
@@ -1024,6 +1025,16 @@ proposed again without a reason. How a decision evolved is in git
   source query or the page's last edit time, not a fetch alone, and says
   when it can't check instead of presenting it as fact. Test:
   `validate_rule`.
+- **Dates and times the international way** (the user's rule,
+  2026-12-17, word for word: "All times given should follow the
+  international date format and the 24hr clock"): dates as ISO 8601
+  `YYYY-MM-DD` (never "24 Dec", "Dec 24" or "12/24") and times on the
+  24-hour clock, `HH:MM` (never "12:49 PM"), in chat replies, notes,
+  to-dos, Notion and Linear text and agent reports; a weekday beside the
+  date and a time zone label where one matters are fine. In the global
+  instructions on every machine; test `date_time_rule`. It covers what
+  Claude writes, not the user's own displays (tmux's status line, git
+  aliases).
 - **Claude edits only what the user owns, with their approval** (the user's
   rule, 2026-12-02, global instructions on every machine): never what
   someone else owns, even when access allows (a colleague's document, a

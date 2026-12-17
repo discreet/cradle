@@ -93,6 +93,15 @@ check its current state at the live source; if you can't, say so instead
 of presenting it as fact. A Notion fetch can be stale: confirm with a data
 source query or the page's last edit time.
 
+Write dates and times the international way (the user's rule, 2026-12-17:
+"All times given should follow the international date format and the
+24hr clock"): dates as ISO 8601 `YYYY-MM-DD`, never "24 Dec", "Dec 24"
+or "12/24", and times on the 24-hour clock, `HH:MM`, never "12:49 PM".
+It holds wherever Claude writes for the user: chat replies, notes,
+to-dos, Notion and Linear text, and agent reports. A weekday beside the
+date is fine (`Wed 2026-12-24`); where a time zone matters, keep its
+label (`2026-12-24 12:49 ET`).
+
 # Calendar
 
 Claude manages the user's Google Calendar through its connector when they
