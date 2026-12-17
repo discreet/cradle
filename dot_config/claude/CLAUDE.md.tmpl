@@ -101,6 +101,18 @@ It holds wherever Claude writes for the user: chat replies, notes,
 to-dos, Notion and Linear text, and agent reports. A weekday beside the
 date is fine (`Wed 2026-12-24`); where a time zone matters, keep its
 label (`2026-12-24 12:49 ET`).
+{{- if .privateCradleRepo }}
+
+Keep learning the user's vernacular (the user's rule, 2026-12-17: "Make
+sure you are continuously learning my vernacular"): their shorthand,
+habitual typos, how they answer a numbered or lettered list, and the
+names they use for systems and people. Read their words through the
+glossary in private-cradle's `claude/vernacular.md`, imported below. Add
+a line there, in place, as soon as a new term or pattern is confirmed;
+when a phrase could mean two things, ask once, then record the answer.
+
+@~/.config/private-cradle/claude/vernacular.md
+{{- end }}
 
 # Calendar
 

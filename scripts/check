@@ -2989,6 +2989,26 @@ date_time_rule() { # every machine: dates as YYYY-MM-DD and times on the 24-hour
   return "$bad"
 }
 check "Claude: every machine writes dates as YYYY-MM-DD and times on the 24-hour clock" date_time_rule
+vernacular_rule() { # with private-cradle, every session imports the user's vernacular glossary and adds to it
+  local h t bad=0
+  for h in "$home" "$home2" "$home3"; do
+    [[ -f $h/.config/claude/CLAUDE.md ]] || continue
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    if grep -qF "never in cradle: read its README" <<<"$t"; then
+      grep -qF "Make sure you are continuously learning my vernacular" <<<"$t" ||
+        { echo "${h##*/}: global instructions lack the vernacular rule"; bad=1; }
+      grep -qx '@~/.config/private-cradle/claude/vernacular.md' "$h/.config/claude/CLAUDE.md" ||
+        { echo "${h##*/}: global instructions don't import the glossary"; bad=1; }
+    else
+      grep -qF 'vernacular' <<<"$t" && { echo "${h##*/}: vernacular rule on a machine without private-cradle"; bad=1; }
+    fi
+  done
+  if [[ -d $pcdir/claude ]]; then
+    [[ -f $pcdir/claude/vernacular.md ]] || { echo "private-cradle has no claude/vernacular.md"; bad=1; }
+  fi
+  return "$bad"
+}
+check "Claude: with private-cradle, every session imports the user's vernacular and adds to it" vernacular_rule
 pr_comment_rule() { # every machine: no PR comment or review goes out before the user has seen its exact text
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do
