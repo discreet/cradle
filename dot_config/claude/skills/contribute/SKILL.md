@@ -44,8 +44,18 @@ When the work has a Linear issue, the message carries it as a
 contribute skill are accurate. The linear ID should be linked as part of
 the body.", the user's rule, 2026-12-15). Use the issue's ID as it is
 now: after triage moves an issue to another team, its new one (e.g.
-`INFRA-3`, not the original `ISE-` one). Footers go in this order:
-`Refs:`, then `Signed-off-by:`, then any `Co-Authored-By:`.
+`INFRA-3`, not the original `ISE-` one).
+
+**Footer order doesn't matter; content and context do** ("I don't know
+if I care much about the order, I mostly care that the information is
+there.", 2026-12-15, and "Update the guides to match the rule. I don't
+care about order, I care about context and content", 2026-12-17, the
+user's rules). Footers may come in any order. What counts is that each
+one is there and right: the `Refs:` line with the issue's current ID, a
+sign-off matching the commit's author, and the attribution lines the
+session gives. The body gives the context: why the change is made, not
+only what it does. Only a repo whose own commit lint enforces an order
+gets that order.
 
 Check the repo's history for its scopes and for which type a kind of change
 gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
@@ -53,13 +63,14 @@ gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
 
 ## Sign-off and signing
 
-- Write the `Signed-off-by: <name> <email>` line (`git config user.name`
-  and `user.email` in that repo) into the message yourself, after any
-  `Refs:` footer and before `Co-Authored-By`; `git commit -s` would put
-  it after them.
+- Every commit carries a `Signed-off-by: <name> <email>` line matching
+  its author (`git config user.name` and `user.email` in that repo).
+  `git commit -s` or a line written into the message by hand are both
+  fine, wherever it lands among the footers.
 - git signs every commit already (`commit.gpgsign`, an SSH key per
   identity). After committing, check `git log -1 --format='%G? %(trailers)'`:
-  `G` and the sign-off line. If it isn't `G`, stop and report it.
+  `G`, the sign-off with the author's name and email, and the `Refs:`
+  line when there's an issue. If it isn't `G`, stop and report it.
 
 ## Separate pull requests unless the order matters
 

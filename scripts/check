@@ -2985,22 +2985,25 @@ pr_comment_rule() { # every machine: no PR comment or review goes out before the
   return "$bad"
 }
 check "Claude: every machine shows a PR comment or review word for word and posts it only after the user's OK" pr_comment_rule
-contribute_linear_refs() { # a Linear issue goes in a Refs: footer before the sign-off, never in the branch; build and ci both allowed
+contribute_linear_refs() { # a Linear issue goes in a Refs: footer, never in the branch; footers in any order; build and ci both allowed
   local t want bad=0
   t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')
   for want in "\`<type>/<short-kebab-description>\`, with no issue ID in them." \
     "\`Refs: <ISSUE-ID>\` footer, never in the branch name" \
     "Branch names in my contribute skill are accurate. The linear ID should be linked as part of the body." \
     "\`INFRA-3\`, not the original \`ISE-\` one" \
-    "Footers go in this order: \`Refs:\`, then \`Signed-off-by:\`, then any \`Co-Authored-By:\`." \
-    "after any \`Refs:\` footer and before \`Co-Authored-By\`" \
+    "Footers may come in any order." "I don't care about order, I care about context and content" \
+    "a sign-off matching the commit's author" "\`git commit -s\` or a line written into the message by hand are both fine" \
+    "The body gives the context: why the change is made" \
     "Allow ci and build, those are two distinct parts of shipping code"; do
     grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
   done
-  grep -qF 'before any other trailer' <<<"$t" && { echo "contribute skill still puts the sign-off before every trailer"; bad=1; }
+  # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+  grep -qE 'before any other trailer|Footers go in this order|before `Co-Authored-By`|`git commit -s` would put' <<<"$t" &&
+    { echo "contribute skill still fixes the footer order"; bad=1; }
   return "$bad"
 }
-check "Claude: contribute puts a Linear issue in a Refs: footer before the sign-off, not the branch" contribute_linear_refs
+check "Claude: contribute puts a Linear issue in a Refs: footer, not the branch, footers in any order" contribute_linear_refs
 gh_stdout_only() { # every machine: gh's output is read from stdout alone, since gh prints agent hints on stderr
   local h t bad=0
   for h in "$home" "$home2" "$home3"; do

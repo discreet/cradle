@@ -434,10 +434,19 @@ proposed again without a reason. How a decision evolved is in git
   so it loads only for branches, commits, pushes and PRs. The repo's
   contributing guide, else Conventional Commits for branches and messages;
   branches `<type>/<short-kebab-description>` with no issue ID, and a
-  Linear issue as a `Refs: <ISSUE-ID>` footer (its ID after triage)
-  before the user's `Signed-off-by` and any `Co-Authored-By` (the user's
-  rule, 2026-12-15: "Branch names in my contribute skill are accurate.
-  The linear ID should be linked as part of the body."); `build` and `ci`
+  Linear issue as a `Refs: <ISSUE-ID>` footer (its ID after triage; the
+  user's rule, 2026-12-15: "Branch names in my contribute skill are
+  accurate. The linear ID should be linked as part of the body.");
+  **footers in any order, content and context checked** (the user's
+  rules, 2026-12-15, "I don't know if I care much about the order, I
+  mostly care that the information is there.", and 2026-12-17, word for
+  word: "Update the guides to match the rule. I don't care about order,
+  I care about context and content"): the `Refs:` ID, a sign-off
+  matching the author (`git commit -s` or by hand) and the attribution
+  lines must be there and right, and the body says why; a repo's own
+  commit lint that enforces an order still wins (test
+  `contribute_linear_refs`; rejected: a fixed `Refs:`, sign-off,
+  `Co-Authored-By` order, 2026-12-15 to 12-17); `build` and `ci`
   both allowed, as distinct types ("Allow ci and build, those are two
   distinct parts of shipping code"); signing is git's config, checked
   after; one preview (branch, diff, message = the PR's title and
