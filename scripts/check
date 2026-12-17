@@ -3177,6 +3177,23 @@ contribute_added_files() { # the preview names every added file and flags strays
     tr '\n' ' ' <"$f" | tr -s ' ' | grep -qF "a new file at the repo root above all; a stray file isn't committed"
 }
 check "contribute: the preview lists every added file and flags any outside the change's folders" contribute_added_files
+contribute_backup_tag() { # the squash backup is a lightweight tag updateRefs can't move, never a branch or a pushed tag
+  local t want bad=0
+  t=$(tr '\n' ' ' <"$home/.config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  for want in "git tag --no-sign backup/<branch>-<YYYY-MM-DD> HEAD" \
+    "the global \`rebase.updateRefs\` moves every branch" "never push it" \
+    "restore from the backup tag"; do
+    grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
+  done
+  ! grep -qF "git branch backup/" <<<"$t" || { echo "contribute skill still makes backup branches"; bad=1; }
+  # the lightweight form survives tag.gpgsign and isn't pushed by followTags
+  local r=$tmp/backup-tag
+  git init -q "$r" && git -C "$r" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -q --allow-empty -m x &&
+    GIT_EDITOR=false git -C "$r" -c tag.gpgsign=true tag --no-sign backup/b-2026-01-01 HEAD &&
+    [[ $(git -C "$r" cat-file -t backup/b-2026-01-01) == commit ]] || { echo "git tag --no-sign didn't make a lightweight tag"; bad=1; }
+  return "$bad"
+}
+check "contribute: the squash backup is an unpushed lightweight tag, which rebase.updateRefs can't move" contribute_backup_tag
 contribute_stacking() { # independent work in separate PRs on the default branch; a stack only when the order is required
   local t want bad=0
   t=$(tr '\n' ' ' <"$home/.config/claude/skills/contribute/SKILL.md" | tr -s ' ')

@@ -460,8 +460,17 @@ proposed again without a reason. How a decision evolved is in git
   commit and single commit message before being pushed"): local work
   commits are fine; before the push the branch is squashed onto its base
   (in a stack, each branch one commit on the one below), with the tree
-  hash checked equal before and after and a backup branch kept until the
-  user drops it. The preview's message is the squashed commit's.
+  hash checked equal before and after and a backup kept until the user
+  drops it. The preview's message is the squashed commit's. **The backup
+  is a lightweight tag** (the user's call, 2026-12-17, word for word:
+  "Go with the recommendation", after the global `rebase.updateRefs`
+  dragged a restack's `backup/*` branches forward with the rebase,
+  emptying them): `git tag --no-sign backup/<branch>-<YYYY-MM-DD>
+  HEAD`, since updateRefs never moves tags; `--no-sign` because
+  `tag.gpgsign` would make a signed annotated tag that `push.followTags`
+  pushes. `rebase.updateRefs` stays on: it restacks a stack in one
+  rebase. Test `contribute_backup_tag`. Rejected: turning updateRefs off
+  globally, or only in the affected clone.
 - **Separate pull requests unless the order matters** (the user's rule,
   2026-12-17, word for word: "Can we not stack additional PRs that way I
   can merge as needed with approvals?" and, on scope, "This rule should

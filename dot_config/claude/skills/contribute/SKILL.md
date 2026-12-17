@@ -101,17 +101,25 @@ of the branch below it.
 
 Before pushing a branch with more than one commit of its own:
 
-1. Note its tree and keep a backup ref:
+1. Note its tree and keep a backup ref, a lightweight tag:
    `git rev-parse HEAD^{tree}` and
-   `git branch backup/<branch> HEAD`. The backup stays until the user says
-   to drop it; mention it when reporting the push.
+   `git tag --no-sign backup/<branch>-<YYYY-MM-DD> HEAD`. A tag, not a
+   branch: the global `rebase.updateRefs` moves every branch that points
+   at a commit being rebased, which emptied backup branches in a restack
+   (2026-12-17), and it never moves tags. Lightweight (`--no-sign`, never
+   `-a`, `-s` or `-m`): the global `tag.gpgsign` would otherwise make it
+   a signed annotated tag, which `push.followTags` pushes with the
+   branch; never push it (`git push --tags`). The backup stays until the
+   user says to drop it (`git tag -d <tag>`); mention it when reporting
+   the push.
 2. Squash onto its base (the default branch, or the branch below it in a
    stack): `git reset --soft <base>`, then one commit with the previewed
    message (below). With Graphite-tracked branches, `gt squash` does the
    same and restacks the branches above.
 3. Prove nothing changed: `git rev-parse HEAD^{tree}` must equal the tree
    from step 1, and the commit must be signed and signed off (above). If
-   the tree differs, stop, restore from the backup and report it.
+   the tree differs, stop, restore from the backup tag (`git reset
+   --hard <tag>`) and report it.
 4. In a stack, squash from the bottom up, rebasing each branch onto the
    squashed one below it (`git rebase --onto <new below> <old below>
    <branch>`) before squashing it, each with its own tree check.
