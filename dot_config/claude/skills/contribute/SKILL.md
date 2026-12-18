@@ -81,8 +81,14 @@ don't render markdown in a commit, so no headings or bold.
 5. **Footers come last** (`Refs:`, `Signed-off-by:`, `Co-Authored-By:`).
 6. **Aim for about 25 lines of body.** The commit says what changed and
    why, and doesn't repeat what the diff shows. The exhaustive inventory
-   (every file touched, every reworded comment, edge cases) goes in the
-   pull request's description, where markdown renders.
+   (every file touched, every reworded comment, edge cases) never goes
+   in the commit. For a large change it goes in the pull request's
+   description, where markdown renders, as a reference for reviewers'
+   due diligence; an everyday change has none ("For large scale changes
+   like PR #62 the full inventory is useful in the description, but
+   should still be kept out of the commit. It is more of a reference
+   point for reviewers to do their due dilligence. It is overkill for
+   your every day changes.", the user's rule, 2026-12-17).
 
 ```
 chore: remove undeployed cloud and cluster code
@@ -212,8 +218,9 @@ commit), then show everything in one message and wait:
    commits it's the message of the single squashed commit, and the
    squash happens after the answer, just before the push;
 5. when a pull request may be opened, its description: the commit
-   body's why, sections and tests in markdown, plus the exhaustive
-   inventory the commit leaves out.
+   body's why, sections and tests in markdown, and, for a large change
+   only, an inventory section for reviewers (point 6 of "Commit
+   body").
 
 Leave out what the user gave exactly. Ask how far to go: commit; commit and
 push; or commit, push and open the pull request. Do exactly that much.

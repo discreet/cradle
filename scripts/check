@@ -3065,7 +3065,8 @@ commit_body_format() { # every repo's commit body is structured: why, labelled b
     t=$(tr '\n' ' ' <"$f" | tr -s ' ')
     for want in "the format is unappealing" "Hand it off and make it stick." \
       "\`Removed:\`, \`Changed:\`, \`Kept:\`" "\`Not changed:\`" "indented two spaces" \
-      "about 25 lines" "pull request's description, where markdown renders"; do
+      "about 25 lines" "where markdown renders" "never goes in the commit" \
+      "It is more of a reference point for reviewers to do their due dilligence. It is overkill for your every day changes."; do
       grep -qF -- "$want" <<<"$t" || { echo "${f#"$repo"/} lacks \"$want\""; bad=1; }
     done
   done

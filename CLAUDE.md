@@ -126,13 +126,20 @@ be missing on the next machine. When one turns up there, move it here.
   `Recovery: ...`), not inside a paragraph; (4) `Tests:` always a
   bulleted list, one bullet per suite or check with its result (here,
   `scripts/check`); (5) footers last; (6) about 25 lines of body, saying
-  what changed and why without repeating the diff, while the exhaustive
-  inventory (every file, every reworded comment, edge cases) goes in the
-  pull request's description, where markdown renders. The `contribute`
-  skill's "Commit body" has an example. `.githooks/commit-msg` checks
-  the mechanical part: a section label alone on its line with a bullet
-  under it, and a bullet's wrapped lines indented. Rejected: a body of
-  plain paragraphs (the format before 2026-12-17).
+  what changed and why without repeating the diff. The exhaustive
+  inventory (every file, every reworded comment, edge cases) never goes
+  in the commit; only a large change's pull request description, where
+  markdown renders, carries it, as a reference for reviewers' due
+  diligence, and an everyday one has none (the user, 2026-12-17, word
+  for word: "For large scale changes like PR #62 the full inventory is
+  useful in the description, but should still be kept out of the commit.
+  It is more of a reference point for reviewers to do their due
+  dilligence. It is overkill for your every day changes."). The
+  `contribute` skill's "Commit body" has an example.
+  `.githooks/commit-msg` checks the mechanical part: a section label
+  alone on its line with a bullet under it, and a bullet's wrapped lines
+  indented. Rejected: a body of plain paragraphs (the format before
+  2026-12-17).
 - **Every commit and tag is signed** (SSH, `commit.gpgsign`/`tag.gpgsign`);
   never turn signing off.
 - **Releases are annotated, signed SemVer tags only:** `vMAJOR.MINOR.PATCH`,
@@ -473,7 +480,8 @@ proposed again without a reason. How a decision evolved is in git
   distinct parts of shipping code"); signing is git's config, checked
   after; one preview (branch, diff, the message,
   whose summary is the PR's title, and the PR's description: the
-  body's content in markdown plus the full inventory) and one answer on how far to go; a PR only when asked. **Only the
+  body's content in markdown, plus an inventory for reviewers on a
+  large change only) and one answer on how far to go; a PR only when asked. **Only the
   reviewers the user names** (the user's rule, 2026-12-14: "Only add
   reviewers I specify. If I don't specify, then you may add reviewers
   based on CODEOWNERS"): GitHub requests a changed path's code owners on
