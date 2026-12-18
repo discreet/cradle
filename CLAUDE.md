@@ -114,6 +114,25 @@ be missing on the next machine. When one turns up there, move it here.
   72-character summary limit (signed history isn't rewritten). Never
   bypass it with `--no-verify`. private-cradle has no hook: the same rule
   by hand, except `vault-sync`'s own "Vault backup" commits.
+- **The body is structured, not paragraphs of prose** (the user's rule,
+  2026-12-17, word for word: "the commit messages are good in terms on
+  information and content, but the format is unappealing", then, on the
+  format below, "Hand it off and make it stick."), in every repo. Plain
+  text, since git and GitHub don't render markdown in a commit: (1) a
+  first paragraph of 2–3 lines saying why; (2) labelled sections as
+  needed, `Removed:`, `Changed:`, `Kept:`, `Not changed:`, each alone on
+  its line and holding `- ` bullets whose wrapped lines are indented two
+  spaces; (3) one-line facts on their own labelled line (`Plan: ...`,
+  `Recovery: ...`), not inside a paragraph; (4) `Tests:` always a
+  bulleted list, one bullet per suite or check with its result (here,
+  `scripts/check`); (5) footers last; (6) about 25 lines of body, saying
+  what changed and why without repeating the diff, while the exhaustive
+  inventory (every file, every reworded comment, edge cases) goes in the
+  pull request's description, where markdown renders. The `contribute`
+  skill's "Commit body" has an example. `.githooks/commit-msg` checks
+  the mechanical part: a section label alone on its line with a bullet
+  under it, and a bullet's wrapped lines indented. Rejected: a body of
+  plain paragraphs (the format before 2026-12-17).
 - **Every commit and tag is signed** (SSH, `commit.gpgsign`/`tag.gpgsign`);
   never turn signing off.
 - **Releases are annotated, signed SemVer tags only:** `vMAJOR.MINOR.PATCH`,
@@ -161,6 +180,7 @@ and every tag.
 | Keeping two cradle changes apart | the global instructions' first paragraph (every machine), `cradle-maintainer`'s step 3 and "Making a change" step 1; test `cradle_one_change_per_area` |
 | The Notion workspace every Notion call passes | the ID in private-cradle's `claude/notion.md` ("Workspace"), pointed to by the global instructions' "Notion" (with private-cradle); test `notion_workspace_id` |
 | Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
+| How commit messages are written (summary, structured body) | "Commits and releases" above (this repo and the rule's quotes), the `contribute` skill's "Names and messages" and "Commit body" (every other repo), a one-line pointer in the global instructions' "Git changes", and a line in a repo agent's file that spells out the format for its proposed messages (private-cradle); `.githooks/commit-msg` checks this repo's; tests `commit_msg_hook` and `commit_body_format` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
@@ -451,8 +471,9 @@ proposed again without a reason. How a decision evolved is in git
   `Co-Authored-By` order, 2026-12-15 to 12-17); `build` and `ci`
   both allowed, as distinct types ("Allow ci and build, those are two
   distinct parts of shipping code"); signing is git's config, checked
-  after; one preview (branch, diff, message = the PR's title and
-  body) and one answer on how far to go; a PR only when asked. **Only the
+  after; one preview (branch, diff, the message,
+  whose summary is the PR's title, and the PR's description: the
+  body's content in markdown plus the full inventory) and one answer on how far to go; a PR only when asked. **Only the
   reviewers the user names** (the user's rule, 2026-12-14: "Only add
   reviewers I specify. If I don't specify, then you may add reviewers
   based on CODEOWNERS"): GitHub requests a changed path's code owners on

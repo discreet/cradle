@@ -5,6 +5,10 @@
 # one of the types below, the summary line at most 50 characters (type and
 # scope included), a blank line before any body, and every body and footer
 # line at most 72 characters, except a line with no spaces (a long URL).
+# The body's structure (CLAUDE.md, "Commits and releases") is checked where
+# it's mechanical: a section label (`Removed:`, `Changed:`, `Kept:`,
+# `Not changed:`, `Tests:`) stands alone on its line with a `- ` bullet
+# under it, and a bullet's wrapped lines are indented two spaces.
 # The summary's description is in the imperative mood: its first word may
 # not be a past, third-person or -ing form (or an irregular one) of a
 # common verb in `verbs` below; other verbs are left to the
@@ -45,6 +49,19 @@ elif [[ $(sed -n 2p <<<"$msg") =~ [^[:space:]] ]]; then
   problem="leave a blank line between the summary line and the body"
 elif long=$(tail -n +3 <<<"$msg" | awk 'length > 72 && / / { print NR + 2; exit }') && [[ -n $long ]]; then
   problem="line $long is over 72 characters; wrap the body at 72"
+elif shape=$(tail -n +3 <<<"$msg" | awk '
+  function bad(why) { print NR + 2 ": " why; label = ""; exit }
+  label != "" { if ($0 !~ /^- /) bad("put a \"- \" bullet under " label); label = "" }
+  /^(Removed|Changed|Kept|Not changed|Tests):/ {
+    if ($0 !~ /:[[:space:]]*$/) bad("put " substr($0, 1, index($0, ":")) " alone on its line, its items as \"- \" bullets below")
+    label = substr($0, 1, index($0, ":")); list = 0; next
+  }
+  /^- / { list = 1; next }
+  /^[[:space:]]*$/ { list = 0; next }
+  list && !/^  / { bad("indent a bullet'"'"'s wrapped lines two spaces, or leave a blank line after the list") }
+  END { if (label != "") print NR + 2 ": put a \"- \" bullet under " label }
+') && [[ -n $shape ]]; then
+  problem="line $shape"
 fi
 
 if [[ -n $problem ]]; then

@@ -61,6 +61,54 @@ Check the repo's history for its scopes and for which type a kind of change
 gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
 `chore`).
 
+## Commit body
+
+The body is structured, not paragraphs of prose ("the commit messages
+are good in terms on information and content, but the format is
+unappealing", then, on the format below, "Hand it off and make it
+stick.", the user's rule, 2026-12-17). It's plain text: git and GitHub
+don't render markdown in a commit, so no headings or bold.
+
+1. **The first paragraph says why,** in 2–3 lines.
+2. **Labelled sections follow, as needed:** `Removed:`, `Changed:`,
+   `Kept:` and `Not changed:`, each alone on its line, holding `- `
+   bullets. A bullet's wrapped lines are indented two spaces.
+3. **One-line facts go on their own labelled line,** such as
+   `Plan: no changes (...)` or `Recovery: ...`, not in the middle of a
+   paragraph.
+4. **`Tests:` is always a bulleted list,** one bullet per suite or check
+   with its result.
+5. **Footers come last** (`Refs:`, `Signed-off-by:`, `Co-Authored-By:`).
+6. **Aim for about 25 lines of body.** The commit says what changed and
+   why, and doesn't repeat what the diff shows. The exhaustive inventory
+   (every file touched, every reworded comment, edge cases) goes in the
+   pull request's description, where markdown renders.
+
+```
+chore: remove undeployed cloud and cluster code
+
+Only the AWS dev environment is deployed. The second cloud's tree,
+the token service and the cluster-era modules deploy nothing but cost
+every PR 6 of 17 test jobs and a lint baseline.
+
+Removed:
+- the second cloud's tree, the token service and its module
+- cluster-era modules: the cluster, its load balancer controller
+  and the apps that ran on it
+
+Kept:
+- the dev box module: its security group is live
+
+Plan: no changes (the .tf edits are comments and descriptions only).
+
+Tests:
+- tests/docs (new): links resolve, removed code stays gone
+- the test runner 7/7, tflint and actionlint pass
+
+Refs: ABC-5
+Signed-off-by: A Person <person@example.com>
+```
+
 ## Sign-off and signing
 
 - Every commit carries a `Signed-off-by: <name> <email>` line matching
@@ -159,10 +207,13 @@ commit), then show everything in one message and wait:
    result; for changed code with no new test, why one can't be written.
    Changed code without tests, or a failing run, means no commit: fix it
    first;
-4. the full commit message, which is also the pull request's title (the
-   subject) and body (the rest, nothing added). On a branch with work
+4. the full commit message, its body structured as "Commit body" says.
+   Its subject is also the pull request's title. On a branch with work
    commits it's the message of the single squashed commit, and the
-   squash happens after the answer, just before the push.
+   squash happens after the answer, just before the push;
+5. when a pull request may be opened, its description: the commit
+   body's why, sections and tests in markdown, plus the exhaustive
+   inventory the commit leaves out.
 
 Leave out what the user gave exactly. Ask how far to go: commit; commit and
 push; or commit, push and open the pull request. Do exactly that much.

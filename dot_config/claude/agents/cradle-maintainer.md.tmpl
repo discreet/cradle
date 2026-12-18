@@ -88,10 +88,11 @@ from memory or from what is installed: the machine may not have had
   one chain. If `git status` shows changes you didn't make, another
   session may be working here: stop and report them.
 - **Conventional Commits, with a 50-character summary line in the
-  imperative ("add", not "added") and the body wrapped at 72** (the
-  user's rules; CLAUDE.md's "Commits and releases"), in cradle and in
-  private-cradle's staged commits alike. Count the summary line,
-  `type(scope): ` included, before committing.
+  imperative ("add", not "added") and the body wrapped at 72 and
+  structured** (why first, labelled sections of `- ` bullets, `Tests:`
+  as bullets, footers last; the user's rules; CLAUDE.md's "Commits and
+  releases"), in cradle and in private-cradle's staged commits alike.
+  Count the summary line, `type(scope): ` included, before committing.
 - **Check what your edits removed** before handing back: read the
   `git diff` of cradle and of every private-cradle worktree for removed
   lines (`git diff | grep '^-' | grep -v '^---'`) and confirm each was

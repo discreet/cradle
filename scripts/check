@@ -2494,7 +2494,12 @@ commit_msg_hook() { # the hook takes a good message and refuses each kind of bad
     try no "fix: made it work" &&
     try ok "fix: process the queue" &&
     try no "fix: a thing\nno blank line" &&
-    try no "fix: a thing\n\n$long"
+    try no "fix: a thing\n\n$long" &&
+    try ok "chore: drop old code\n\nWhy it goes.\n\nRemoved:\n- a module\n- another, whose line\n  wraps\n\nPlan: no changes.\n\nTests:\n- the suite passes\n\nRefs: ABC-5" &&
+    try no "fix: a thing\n\nWhy.\n\nTests: the suite passes" &&
+    try no "fix: a thing\n\nWhy.\n\nTests:\nthe suite passes" &&
+    try no "fix: a thing\n\nWhy.\n\nKept:" &&
+    try no "fix: a thing\n\nWhy.\n\nChanged:\n- a line that\nwraps unindented"
 }
 signed_commits() { # looks for the signature itself; verifying needs allowed_signers
   local sha bad=0
@@ -3047,6 +3052,37 @@ contribute_linear_refs() { # a Linear issue goes in a Refs: footer, never in the
   return "$bad"
 }
 check "Claude: contribute puts a Linear issue in a Refs: footer, not the branch, footers in any order" contribute_linear_refs
+commit_body_format() { # every repo's commit body is structured: why, labelled bullet sections, Tests: as bullets, footers last
+  local h t f want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "the body wrapped at 72 and structured, not prose" "\`Tests:\` always bullets, footers last" \
+      "the \`contribute\` skill's \"Commit body\""; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+    t=$(tr '\n' ' ' <"$f" | tr -s ' ')
+    for want in "the format is unappealing" "Hand it off and make it stick." \
+      "\`Removed:\`, \`Changed:\`, \`Kept:\`" "\`Not changed:\`" "indented two spaces" \
+      "about 25 lines" "pull request's description, where markdown renders"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${f#"$repo"/} lacks \"$want\""; bad=1; }
+    done
+  done
+  grep -qF "structured** (why first" "$home/.config/claude/agents/cradle-maintainer.md" ||
+    { echo "cradle-maintainer lacks the structured body"; bad=1; }
+  f=$repo/dot_config/claude/skills/contribute/SKILL.md
+  grep -qF "message = PR text" "$repo/README.md" && { echo "README still says the commit message is the PR text"; bad=1; }
+  grep -qF "nothing added" "$f" && { echo "contribute still makes the PR body the commit body"; bad=1; }
+  # the skill's example passes the hook and has every part
+  awk '/^## Commit body/ { s = 1 } s && /^```$/ { if (c++) exit; next } s && c == 1' "$f" >"$tmp/example-msg"
+  "$repo/.githooks/commit-msg" "$tmp/example-msg" || { echo "contribute's example fails the commit-msg hook"; bad=1; }
+  for want in "^Removed:$" "^Kept:$" "^Plan: " "^Tests:$" "^Refs: "; do
+    grep -qE "$want" "$tmp/example-msg" || { echo "contribute's example lacks $want"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: commit bodies are structured (why, bullet sections, Tests: as bullets) in every repo" commit_body_format
 gh_stdout_only() { # every machine: gh's output is read from stdout alone, since gh prints agent hints on stderr
   local h t bad=0
   for h in "$home" "$home2" "$home3"; do

@@ -188,9 +188,10 @@ piped results. Add `2>/dev/null` only when the hint gets in the way.
 
 Every commit, in every repo, follows Conventional Commits: a summary line
 of at most 50 characters in the imperative mood ("add", not "added"), and
-the body wrapped at 72 (the user's rules, quoted in cradle's CLAUDE.md,
-"Commits and releases", which with the `contribute` skill gives the
-details).
+the body wrapped at 72 and structured, not prose: why first, then
+labelled sections of `- ` bullets, `Tests:` always bullets, footers last
+(the user's rules, quoted in cradle's CLAUDE.md, "Commits and releases",
+which with the `contribute` skill's "Commit body" gives the details).
 {{- if .privateCradleRepo }}
 
 # Repo sessions and repo agents
