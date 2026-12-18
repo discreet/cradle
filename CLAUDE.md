@@ -1066,6 +1066,14 @@ proposed again without a reason. How a decision evolved is in git
   displays follow it too (the user's "3. Yes", 2026-12-17): tmux's
   status line and the `git my-commits` alias show `%a %F %H:%M`; test
   `clock_formats`.
+- **American spelling** (the user's rule, 2026-12-18, word for word:
+  "Use American spellings from now on", after they changed British
+  spellings to American ones in drafts Claude wrote, and confirmed when
+  asked): "organization", "utilization", not "organisation",
+  "utilisation", in chat replies, notes, to-dos, drafts, Notion and
+  Linear text, commit messages and agent reports; quotes and names keep
+  their own spelling. In the global instructions on every machine; test
+  `spelling_rule`.
 - **Claude keeps learning the user's vernacular** (the user's rule,
   2026-12-17, word for word: "Make sure you are continuously learning my
   vernacular"): their shorthand, habitual typos, how they answer numbered

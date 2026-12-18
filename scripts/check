@@ -2994,6 +2994,18 @@ date_time_rule() { # every machine: dates as YYYY-MM-DD and times on the 24-hour
   return "$bad"
 }
 check "Claude: every machine writes dates as YYYY-MM-DD and times on the 24-hour clock" date_time_rule
+spelling_rule() { # every machine: American spelling in everything Claude writes for the user
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "Use American spellings from now on" "never \"organisation\", \"utilisation\"" \
+      "drafts, Notion and Linear text, commit messages and agent reports" "Quotes and names keep their own spelling"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine spells the American way" spelling_rule
 vernacular_rule() { # with private-cradle, every session imports the user's vernacular glossary and adds to it
   local h t bad=0
   for h in "$home" "$home2" "$home3"; do
