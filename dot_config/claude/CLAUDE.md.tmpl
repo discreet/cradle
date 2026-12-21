@@ -288,6 +288,13 @@ your reply (an agent: its report) with one line per problem,
 `Setup friction: <what happened> → <the fix you'd suggest>`. Bash's
 `child setpgid … Operation not permitted` notice isn't one: the command
 still ran, and it comes from Claude Code's sandbox, not the setup.
+When the user asks for something a written rule (a skill, an agent, a
+CLAUDE.md, private-cradle) forbids, do what the user asked, say so in the
+reply, and end it with `Setup friction: <request> conflicts with <rule> →
+<exception or rule change>`, every time, so the rule gets its exception
+or its change instead of being broken quietly (the user's "Approved
+both", 2026-12-21, after agents edited the user's notes on request for a
+week against a recruiting rule and nobody reported it).
 {{- if .workVault }} The journal
 collects these lines, with the day's refusals and failures it finds by
 itself, under the daily note's Terminal section, and a weekly setup review

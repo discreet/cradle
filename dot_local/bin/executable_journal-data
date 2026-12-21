@@ -139,11 +139,12 @@ while IFS= read -r f; do
       .message.content? | arrays | .[] | select(.type? == "text" and (.text | type) == "string") |
       .text | split("\n")[] |
       # Not the rule quoted in a code span or quotes, and not its
-      # placeholder form (<what happened> → <the fix>), which explaining
-      # the rule writes; a real report names the problem itself.
+      # placeholder forms (<what happened> → <the fix>, <request> conflicts
+      # with <rule> → <change>), which explaining the rule writes; a real
+      # report names the problem itself.
       select(test("Setup friction:") and (test("[`\"\u201c\u2018]\\s*Setup friction:") | not)) |
       sub("^.*Setup friction:\\s*"; "") |
-      select(test("^`?\\s*<[^<>]+>\\s*(→|->)\\s*<[^<>]+>") | not) |
+      select(test("^`?\\s*<[^<>]+>[^→]*(→|->)\\s*<[^<>]+>") | not) |
       "\($c)\treported: \(.[:200])"
     else empty end' "$f") || { echo "journal-data: jq failed on $f" >&2; exit 1; }
   [[ -n $lines ]] || continue

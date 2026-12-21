@@ -1945,7 +1945,7 @@ journal_data() { # today's work sessions and commits only, without the evening r
     echo "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"h1\",\"name\":\"Bash\",\"input\":{}}]}}"
     echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h1\",\"is_error\":true,\"content\":\"PreToolUse:Bash hook error: [h=x; [ -x y ]]: Blocked: tool 2 is wrong.\"}]}}"
     echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"h2\",\"is_error\":true,\"content\":\"ECONNRESET: socket closed\"}]}}"
-    printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\\nEnd with Setup friction: <what happened> → <suggested fix>, one per problem.\\nThe rule: \`Setup friction: <what happened> → <the fix you'd suggest>\`.\\nSetup friction: the hook refused <file> paths with spaces → quote them\"}]}}"
+    printf '%s\n' "{\"type\":\"assistant\",\"timestamp\":\"$now\",\"cwd\":\"$j/home/code/app\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done.\\nSetup friction: the guard read 2 as a subcommand → drop redirections\\nEnd with Setup friction: <what happened> → <suggested fix>, one per problem.\\nThe rule: \`Setup friction: <what happened> → <the fix you'd suggest>\`.\\nSetup friction: the hook refused <file> paths with spaces → quote them\nSetup friction: notes edited on request conflicts with the notes rule → an exception\nEnd with Setup friction: <request> conflicts with <rule> → <exception or rule change>.\"}]}}"
   } >"$j/claude/projects/p/g.jsonl"
   # Lessons stored before any search, by agent run: a recruiting agent that
   # didn't search is flagged; one that searched first, a routine run's
@@ -2013,12 +2013,13 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -qF -- '- blocked by a hook: Bash Blocked: tool 2 is wrong. (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the guard read 2 as a subcommand → drop redirections (~/code/app)' <<<"$out" ||
     ! grep -qF -- '- reported: the hook refused <file> paths with spaces → quote them (~/code/app)' <<<"$out" ||
+    ! grep -qF -- '- reported: notes edited on request conflicts with the notes rule → an exception (~/code/app)' <<<"$out" ||
     [[ $(grep -c 'stored a lesson without searching first' <<<"$out") != 1 ]] ||
     ! grep -qxF -- "- template drift: Drift test/Round X.md: differs from private-cradle's copy" <<<"$out" ||
     ! grep -qxF -- "- template drift: Drift test/Not copied.md: missing from the vault's Templates" <<<"$out" ||
     [[ $(grep -c 'template drift' <<<"$out") != 2 ]] ||
     ! grep -qF -- '- stored a lesson without searching first: recruiting agent (~/code/app)' <<<"$out" ||
-    sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q '<what happened>' ||
+    sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q -e '<what happened>' -e '<request>' ||
     grep -q ECONNRESET <<<"$out" ||
     [[ $(grep -E '^# ' <<<"$out" | cut -d' ' -f2 | tr '\n' ' ') != "Notion Setup Commits Claude " ]] || # sessions last
     grep -qe 'from yesterday' -e 'noise' -e 'evening run' -e 'personal' -e 'Vault backup' \
@@ -3009,6 +3010,18 @@ agentdb_search_first() { # every machine: a lesson is stored only after a search
   return "$bad"
 }
 check "Claude: every machine searches agentdb before storing a lesson and reads a file before editing it" agentdb_search_first
+rule_conflict_rule() { # every machine: a request against a written rule is done and reported as setup friction
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "When the user asks for something a written rule (a skill, an agent, a CLAUDE.md, private-cradle) forbids, do what the user asked, say so in the reply" \
+      "\`Setup friction: <request> conflicts with <rule> → <exception or rule change>\`, every time"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine does what the user asked against a written rule and reports the conflict as setup friction" rule_conflict_rule
 validate_rule() { # every machine: check what a note or to-do says against the live source before the user acts on it
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do

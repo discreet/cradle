@@ -734,7 +734,14 @@ proposed again without a reason. How a decision evolved is in git
   Sessions and agents end a reply with `Setup friction: <what> → <fix>`
   lines instead of working around a refusal, a wrong block, a missing
   tool or a failed scheduled step (global instructions, "Improving the
-  setup"). `journal-data` adds `# Setup friction`: refusals, hook blocks
+  setup"). **A request against a written rule is done and reported**
+  (the user's "Approved both", 2026-12-21, after agents edited the
+  user's notes on request for a week against a recruiting rule and no
+  one flagged it, so the rule never got the exception the user wanted):
+  Claude does what the user asked, says so, and ends with `Setup
+  friction: <request> conflicts with <rule> → <exception or rule
+  change>`, which `journal-data` collects like any reported line; test
+  `rule_conflict_rule`. `journal-data` adds `# Setup friction`: refusals, hook blocks
   and approvals nobody could give in the day's work sessions, subagents
   and headless runs (grouped, network drops left out), those reported
   lines, and the journal log's failures, plus the previous day's headless
