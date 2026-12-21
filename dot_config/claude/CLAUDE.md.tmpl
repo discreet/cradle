@@ -318,7 +318,11 @@ started in, so never pick or mention a database.
   (what worked, what didn't, what to do differently next time) ending with
   one line on the lessons you were given or retrieved: `Lessons used:
   helped #12, #29; not relevant #95.` (`Lessons used: none.` when there
-  were none), which the hook ranks lessons by. A task that taught nothing
+  were none), which the hook ranks lessons by. When you followed a
+  procedure (an agentdb skill, from `skill_get` or the hook), end the same
+  line with `procedures used: #31.` (`work#31` across databases): it's the
+  only record of a procedure's use, which the lesson review counts. A
+  procedure you read but didn't follow isn't listed. A task that taught nothing
   new (a routine run that went as expected) gets just `Nothing new.` and
   that line: the feedback still counts, and it's never shown as a lesson.
 - A store always comes after a search: when a task begun as a quick

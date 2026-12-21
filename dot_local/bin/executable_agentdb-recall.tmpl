@@ -19,7 +19,7 @@
 #   The same prompts also bring up the closest procedure agents saved as
 #   agentdb skills (similarity 0.55 or more, from agentdb-skill-match), one
 #   per prompt, never twice. Each lesson shown is logged (shown.log: date,
-#   db:id) for the review.
+#   db:id; a procedure as db:skill:id) for the review.
 # - reads: `agentdb-recall --log-read`, a PostToolUse hook on agentdb_get,
 #   logs each lesson a session or its agents read in full (shown.log: date,
 #   db:id, "read", session or session/agent), so lessons agents find for
@@ -29,7 +29,8 @@
 #   `agentdb-recall --reviewed` records a finished review; the first run
 #   starts the clock. `agentdb-recall --stats` prints, per lesson, how often
 #   the hook showed it, in how many sessions it was read, and how often it
-#   was marked helpful or not relevant, for the review.
+#   was marked helpful or not relevant, and per procedure how often the
+#   hook brought it up and a critique's "procedures used:" named it.
 # Skipped in the evening journal's headless run. It only ever adds context;
 # it never blocks or fails a prompt.
 set -uo pipefail
@@ -43,25 +44,34 @@ if [[ ${1:-} == --reviewed ]]; then
   exit 0
 fi
 
-# feedback <db name>...: "db:id helped not-relevant" for every lesson a
-# critique's "Lessons used:" line names, across those databases. The line
-# ends at its first ". " (so a PR number later in the critique isn't read).
-feedback() {
+# marks <db name>...: "db:id h|x|p" for every id a critique's "Lessons
+# used:" line names, across those databases: h a lesson that helped, x one
+# that wasn't relevant, p a procedure (agentdb skill) followed, from the
+# line's closing "procedures used: #31". The line ends at its first ". " (so
+# a PR number later in the critique isn't read).
+marks() {
   local db file
   for db in "$@"; do
     file=$HOME/.local/share/agentdb/$db.db
     [[ -s $file ]] || continue
     sqlite3 -readonly "$file" "select replace(replace(critique, char(10), ' '), char(13), ' ') from episodes where critique like '%Lessons used:%'" 2>/dev/null |
-      awk -v db="$db" '{
+      awk -v db="$db" '
+        function ids(str, kind,   t) {
+          while (match(str, /(work|personal)?#[0-9]+/)) { t = substr(str, RSTART, RLENGTH); str = substr(str, RSTART + RLENGTH)
+            if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, kind }
+        }
+        {
         s = substr($0, index($0, "Lessons used:") + 13)
         e = index(s, ". "); if (e) s = substr(s, 1, e)
+        p = index(s, "procedures used"); u = p ? substr(s, p) : ""; if (p) s = substr(s, 1, p - 1)
         n = index(s, "not relevant"); h = n ? substr(s, 1, n - 1) : s; x = n ? substr(s, n) : ""
-        while (match(h, /(work|personal)?#[0-9]+/)) { t = substr(h, RSTART, RLENGTH); h = substr(h, RSTART + RLENGTH)
-          if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, "h" }
-        while (match(x, /(work|personal)?#[0-9]+/)) { t = substr(x, RSTART, RLENGTH); x = substr(x, RSTART + RLENGTH)
-          if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, "x" }
+        ids(h, "h"); ids(x, "x"); ids(u, "p")
       }'
-  done | awk '{ k[$1]; if ($2 == "h") h[$1]++; else x[$1]++ } END { for (i in k) print i, h[i] + 0, x[i] + 0 }'
+  done
+}
+# feedback <db name>...: "db:id helped not-relevant" for every lesson named.
+feedback() {
+  marks "$@" | awk '$2 != "p" { k[$1]; if ($2 == "h") h[$1]++; else x[$1]++ } END { for (i in k) print i, h[i] + 0, x[i] + 0 }'
 }
 
 if [[ ${1:-} == --stats ]]; then
@@ -80,6 +90,21 @@ if [[ ${1:-} == --stats ]]; then
           END { print s + 0, r + 0 }' <<<"$seen")
         read -r h x < <(awk -v k="$db:$id" '$1 == k { print $2, $3; f = 1 } END { if (!f) print 0, 0 }' <<<"$fb")
         printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$id" "$hook" "$read" "$h" "$x" "$task"
+      done
+  done
+  # Per procedure (agentdb skill): times the hook brought it up and times a
+  # critique's "procedures used:" named it. agentdb's own uses counter isn't
+  # kept (nothing calls skill_feedback), so these are the review's counts.
+  used=$(marks personal work | awk '$2 == "p" { n[$1]++ } END { for (i in n) print i, n[i] }')
+  for db in personal work; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    echo "== $db procedures (id hook used name)"
+    sqlite3 -readonly -separator $'\t' "$file" "select id, name from skills order by id" 2>/dev/null |
+      while IFS=$'\t' read -r id name; do
+        hook=$(awk -v k="$db:skill:$id hook" '$1 " " $2 == k { print $3 }' <<<"$seen")
+        u=$(awk -v k="$db:$id" '$1 == k { print $2 }' <<<"$used")
+        printf '%s\t%s\t%s\t%s\n' "$id" "${hook:-0}" "${u:-0}" "$name"
       done
   done
   exit 0
@@ -180,6 +205,7 @@ if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* &
       done | head -1)
     [[ $id =~ ^[0-9]+$ ]] || continue
     echo "$db:skill:$id" >>"$marker"
+    echo "$today $db:skill:$id" >>"$state/shown.log"
     procedures+=$(sqlite3 -readonly "$file" \
       "select '- [$db skill #' || id || '] ' || name || ': ' || coalesce(description, '') || ' Steps: ' || replace(replace(coalesce(code, ''), char(10), ' '), char(13), ' ') from skills where id = $id" 2>/dev/null)$'\n'
   done

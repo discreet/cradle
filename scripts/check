@@ -1856,7 +1856,8 @@ setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and 
   {
     use g1 mcp__agentdb-work__reflexion_retrieve '{"task":"x"}'
     use g2 mcp__agentdb-work__agentdb_get '{"id":1}'
-    use g3 mcp__agentdb-work__reflexion_store '{"critique":"Nothing new. Lessons used: helped #1."}'
+    use g4 mcp__agentdb-work__skill_get '{"id":4}'
+    use g3 mcp__agentdb-work__reflexion_store '{"critique":"Nothing new. Lessons used: helped #1; procedures used: #4."}'
   } >"$c/projects/p/s1/subagents/agent-a1.jsonl"
   echo '{"agentType":"linear","model":"claude-sonnet-4-6","finished":true,"toolUseId":"a1"}' >"$c/projects/p/s1/subagents/agent-a1.meta.json"
   # A resumed session's copy of the same run counts once.
@@ -1878,6 +1879,7 @@ setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and 
     "Installed skills not used either way: workflow" \
     "1 runs: 0 searched lessons, 0 read one in full, 1 stored a lesson, 0 stored only feedback (Nothing new.), 1 stored a lesson before any search" \
     "1 runs: 1 searched lessons, 1 read one in full, 0 stored a lesson, 1 stored only feedback (Nothing new.), 0 stored a lesson before any search" \
+    "1 procedure calls (1 skill_get), 1 named a procedure used" "0 procedure calls (0 skill_get), 0 named a procedure used" \
     "mcp__plugin_Notion_notion__notion-update-page ×1" "## Days with Setup friction (daily notes)"$'\n'"- $fday"; do
     [[ $out == *"$want"* ]] || { echo "missing: $want"; bad=1; }
   done
@@ -2713,9 +2715,15 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
     ! grep -qx "$(date +%F) personal:8 read r2/a1" "$log"; then
     echo "reads logged: $(<"$log")"; return 1
   fi
+  # A procedure followed is named at the line's end ("procedures used:"): it
+  # counts for the procedure, never as a lesson that wasn't relevant.
+  sqlite3 "$h/.local/share/agentdb/personal.db" "insert into episodes values
+    (14, 'Used a procedure', 'Done. Lessons used: helped #10; not relevant #8; procedures used: #3.', 0.9, 1)"
   out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats) || return 1
-  if ! grep -qE $'^10\t[0-9]+\t1\t3\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t3\t0\t1\t' <<<"$out" ||
-    ! grep -qE $'^7\t[1-9][0-9]*\t0\t0\t0\t' <<<"$out"; then
+  if ! grep -qE $'^10\t[0-9]+\t1\t4\t0\t' <<<"$out" || ! grep -qE $'^8\t0\t3\t0\t2\t' <<<"$out" ||
+    ! grep -qE $'^7\t[1-9][0-9]*\t0\t0\t0\t' <<<"$out" ||
+    ! grep -qxF $'3\t1\t1\toil-the-widget' <<<"$(sed -n '/^== personal procedures/,/^==/p' <<<"$out")" ||
+    grep -qE $'^3\t[0-9]+\t[0-9]+\t[0-9]+\t[1-9]' <<<"$(sed '/procedures/,$d' <<<"$out")"; then
     echo "--stats: $out"
     return 1
   fi
@@ -2993,7 +3001,8 @@ agentdb_search_first() { # every machine: a lesson is stored only after a search
     t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
     for want in "A store always comes after a search" \
       "before \`reflexion_store\`, so the lesson isn't a near-copy" \
-      "Read a file with the Read tool before you Edit or Write over it"; do
+      "Read a file with the Read tool before you Edit or Write over it" \
+      "end the same line with \`procedures used: #31.\`" "A procedure you read but didn't follow isn't listed"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
   done

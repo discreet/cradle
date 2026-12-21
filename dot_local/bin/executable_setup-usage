@@ -15,7 +15,8 @@
 # - agentdb habits, for main sessions and agents apart: runs that searched
 #   lessons, read one in full, stored a lesson or only feedback
 #   ("Nothing new."), stored before any search, or ran long without storing;
-#   procedure (agentdb skill) calls;
+#   procedure (agentdb skill) calls, skill_get reads, and runs whose
+#   critique named a procedure used ("procedures used: #31");
 # - the tools most often refused or failed;
 # - the days whose daily notes have **Setup friction:** lines.
 # Usage: setup-usage [YYYY-MM-DD]  (default: 7 days ago). Read-only. Exits 1
@@ -52,7 +53,8 @@ summarise() { # summarise <file> <kind: main|agent> <agent type> <model> <finish
      tools: [$uses[] | {n: .name, e: ($err[.id] // false),
        skill: (if .name == "Skill" then .input.skill? else null end),
        agent: (if .name == "Agent" or .name == "Task" then (.input.subagent_type? // "general-purpose") else null end),
-       nothing: (if (.name | test("__reflexion_store$")) then ((.input.critique? // "") | startswith("Nothing new.")) else null end)}]}
+       nothing: (if (.name | test("__reflexion_store$")) then ((.input.critique? // "") | startswith("Nothing new.")) else null end),
+       used: (if (.name | test("__reflexion_store$")) then ((.input.critique? // "") | test("procedures used: *(work|personal)?#[0-9]")) else null end)}]}
     end' "$1" || { echo "setup-usage: jq failed on $1" >&2; exit 1; }
 }
 
@@ -102,8 +104,10 @@ jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argj
      feedback: ([$all[] | select(.nothing == true)] | length > 0),
      early: ($w != null and ($r == null or $w < $r) and ([$all[] | select(.nothing == false)] | length > 0)),
      silent: (($all | length) >= 40 and $w == null),
-     procs: ($t | map(select(startswith("skill_"))) | length)}) as $a |
-    "- \($rs | length) runs: \($a | map(select(.searched)) | length) searched lessons, \($a | map(select(.read)) | length) read one in full, \($a | map(select(.lesson)) | length) stored a lesson, \($a | map(select(.feedback)) | length) stored only feedback (Nothing new.), \($a | map(select(.early)) | length) stored a lesson before any search, \($a | map(select(.silent)) | length) ran 40+ tool calls without storing; \($a | map(.procs) | add // 0) procedure calls";
+     procs: ($t | map(select(startswith("skill_"))) | length),
+     gets: ($t | map(select(. == "skill_get")) | length),
+     used: ([$all[] | select(.used == true)] | length > 0)}) as $a |
+    "- \($rs | length) runs: \($a | map(select(.searched)) | length) searched lessons, \($a | map(select(.read)) | length) read one in full, \($a | map(select(.lesson)) | length) stored a lesson, \($a | map(select(.feedback)) | length) stored only feedback (Nothing new.), \($a | map(select(.early)) | length) stored a lesson before any search, \($a | map(select(.silent)) | length) ran 40+ tool calls without storing; \($a | map(.procs) | add // 0) procedure calls (\($a | map(.gets) | add // 0) skill_get), \($a | map(select(.used)) | length) named a procedure used";
   "# Setup usage since \($since)",
   "",
   "## Main sessions by folder (sessions, prompts, transcript MB, /clear, /compact)",

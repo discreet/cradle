@@ -697,6 +697,18 @@ proposed again without a reason. How a decision evolved is in git
     closest procedure (similarity 0.55+, one per prompt, never twice;
     `agentdb-skill-match` scores them, since agentdb's own search doesn't
     print a similarity), marked as unreviewed, with written rules winning.
+    **A procedure's use is recorded in the `Lessons used:` line** (the
+    user's "implement the skill fix", 2026-12-21, after all 9 work
+    procedures showed 0 uses while agents made 80 procedure calls in a
+    week: 67 searches, most returning unrelated or no matches, and one
+    `skill_get`): a run that followed one ends the line with `procedures
+    used: #31`; `agentdb-recall --stats` counts it and the hook's
+    showings (logged as `db:skill:id`), and `setup-usage` counts
+    `skill_get` reads and such runs, so the 60-day review can tell a used
+    procedure from a dead one. Rejected: `skill_feedback` (a write tool
+    in five agents' lists plus an allow rule for auto mode, and a
+    separate call agents forget more easily than a line they already
+    write); agentdb's `uses` counter stays 0.
     agentdb hides its delete tools unless the server allows them
     (`AGENTDB_MCP_ALLOW`); only `cradle-maintainer`'s own servers allow
     `agentdb_delete` and `skill_delete`, for the review and that cleanup.
