@@ -6,7 +6,8 @@
 #   /compact typed (the hub's history);
 # - agents run, by type: runs, how many on Sonnet, unfinished, failed or
 #   refused tool calls, the folders that started them; installed agents
-#   not run; follow-up messages to agents;
+#   not run; follow-up messages to agents (each run once, though a resumed
+#   session copies its agents' transcripts);
 # - writes made in main sessions (edits and connector writes), by folder:
 #   work an agent may own;
 # - skills loaded (the Skill tool) and slash commands typed; installed
@@ -15,7 +16,8 @@
 #   lessons, read one in full, stored a lesson or only feedback
 #   ("Nothing new."), stored before any search, or ran long without storing;
 #   procedure (agentdb skill) calls;
-# - the tools most often refused or failed.
+# - the tools most often refused or failed;
+# - the days whose daily notes have **Setup friction:** lines.
 # Usage: setup-usage [YYYY-MM-DD]  (default: 7 days ago). Read-only. Exits 1
 # when jq is missing or fails, so a broken run isn't read as a quiet week.
 set -euo pipefail
@@ -58,11 +60,19 @@ while IFS= read -r f; do
   [[ -r $f ]] || continue # removed since find listed it
   summarise "$f" main "" "" true >>"$tmp/runs"
 done < <(find "$projects" -name '*.jsonl' -not -path '*/subagents/*' -newermt "$since 00:00:00" 2>/dev/null)
+# A resumed or forked session copies its agents' transcripts, so one run can
+# appear under two sessions: each run counts once, by the tool call that
+# started it (toolUseId).
+declare -A seen=()
 while IFS= read -r f; do
   [[ -r $f ]] || continue
   meta=${f%.jsonl}.meta.json
-  IFS=$'\t' read -r type model finished < <(jq -r '[.agentType // "unknown", .model // "", (.finished // false | tostring)] | @tsv' "$meta" 2>/dev/null ||
-    printf 'unknown\t\tfalse\n')
+  IFS=$'\t' read -r type model finished id < <(jq -r '[.agentType // "unknown", .model // "", (.finished // false | tostring), .toolUseId // ""] | @tsv' "$meta" 2>/dev/null ||
+    printf 'unknown\t\tfalse\t\n')
+  if [[ -n $id ]]; then
+    [[ -z ${seen[$id]:-} ]] || continue
+    seen[$id]=1
+  fi
   summarise "$f" agent "$type" "$model" "$finished" >>"$tmp/runs"
 done < <(find "$projects" -path '*/subagents/*' -name '*.jsonl' -newermt "$since 00:00:00" 2>/dev/null)
 
@@ -133,3 +143,16 @@ jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argj
   "## Tools most often refused or failed",
   ([$runs[].tools[] | select(.e) | .n] | counts | .[:10] | line("\(.k) ×\(.n)"))
 ' "$tmp/runs" || { echo "setup-usage: jq failed" >&2; exit 1; }
+
+# The daily notes whose Terminal section has the journal's
+# **Setup friction:** lines, found where daily-archive keeps them.
+echo
+echo "## Days with Setup friction (daily notes)"
+days=() d=$since
+today=$(date +%F)
+while [[ ! $d > $today ]]; do
+  note=$("$(dirname "$0")/daily-archive" --path "$d" 2>/dev/null) || note=""
+  [[ -n $note && -f $note ]] && grep -q '^- \*\*Setup friction:\*\*' "$note" && days+=("$d")
+  d=$(date -j -v+1d -f %F "$d" +%F)
+done
+if ((${#days[@]})); then printf -- '- %s\n' "${days[@]}"; else echo "- None."; fi

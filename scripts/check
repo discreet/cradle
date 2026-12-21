@@ -1801,8 +1801,14 @@ journal_check() { # catches up the last weekday's missing summaries and adds tod
   # shellcheck disable=SC2059 # the fixtures are printf formats
   printf "$fri" >"$old"
   fresh; export JOURNAL_CHECK_WEEKDAY=1
-  says "Setup review\" block in today's day plan" "$day" "09:45-10:15" "cradle-maintainer" "without asking" \
-    "how the setup was used (agents, skills, agentdb, procedures)" -- "offer the user" "Open" || return 1
+  # The time is step 3's to pick around the day's meetings, not the hook's.
+  says "Setup review\" block in today's day plan" "$day" "step 3, which picks its time around today's meetings" \
+    "cradle-maintainer" "without asking" \
+    "how the setup was used (agents, skills, agentdb, procedures)" -- "offer the user" "Open" "09:45" || return 1
+  # By hand, --help says what it is instead of waiting for the hook's input.
+  "$hook" --help | grep -q 'by hand it usually prints nothing' || { echo "journal-check --help doesn't explain itself"; return 1; }
+  grep -q 'first free 30 minutes from 09:45 that no event or' "$repo/dot_config/claude/skills/journal/SKILL.md" ||
+    { echo "the agenda doesn't place the setup review around the day's events"; return 1; }
   fresh; run /somewhere >/dev/null
   [[ -z $(run /somewhere) ]] || { echo "Monday's setup review block given twice"; return 1; }
   # shellcheck disable=SC2059
@@ -1852,7 +1858,17 @@ setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and 
     use g2 mcp__agentdb-work__agentdb_get '{"id":1}'
     use g3 mcp__agentdb-work__reflexion_store '{"critique":"Nothing new. Lessons used: helped #1."}'
   } >"$c/projects/p/s1/subagents/agent-a1.jsonl"
-  echo '{"agentType":"linear","model":"claude-sonnet-4-6","finished":true}' >"$c/projects/p/s1/subagents/agent-a1.meta.json"
+  echo '{"agentType":"linear","model":"claude-sonnet-4-6","finished":true,"toolUseId":"a1"}' >"$c/projects/p/s1/subagents/agent-a1.meta.json"
+  # A resumed session's copy of the same run counts once.
+  mkdir -p "$c/projects/p/s2/subagents"
+  cp "$c/projects/p/s1/subagents/agent-a1.jsonl" "$c/projects/p/s1/subagents/agent-a1.meta.json" "$c/projects/p/s2/subagents/"
+  # A daily note with the journal's Setup friction lines is listed; one without isn't.
+  local fday fnote qday qnote
+  fday=$(date -v-2d +%F) qday=$(date -v-3d +%F)
+  fnote=$("$home/.local/bin/daily-archive" --path "$fday") qnote=$("$home/.local/bin/daily-archive" --path "$qday")
+  mkdir -p "$(dirname "$fnote")" "$(dirname "$qnote")"
+  printf '## Terminal\n- Work.\n- **Setup friction:**\n  - a refusal\n' >"$fnote"
+  printf '## Terminal\n- Work.\n' >"$qnote"
   echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/private/tmp/probe\",\"message\":{\"content\":\"a test run\"}}" >"$c/projects/p/t.jsonl"
   out=$(CLAUDE_CONFIG_DIR=$c "$home/.local/bin/setup-usage") || { echo "setup-usage failed: $out"; return 1; }
   local want bad=0
@@ -1862,10 +1878,11 @@ setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and 
     "Installed skills not used either way: workflow" \
     "1 runs: 0 searched lessons, 0 read one in full, 1 stored a lesson, 0 stored only feedback (Nothing new.), 1 stored a lesson before any search" \
     "1 runs: 1 searched lessons, 1 read one in full, 0 stored a lesson, 1 stored only feedback (Nothing new.), 0 stored a lesson before any search" \
-    "mcp__plugin_Notion_notion__notion-update-page ×1"; do
+    "mcp__plugin_Notion_notion__notion-update-page ×1" "## Days with Setup friction (daily notes)"$'\n'"- $fday"; do
     [[ $out == *"$want"* ]] || { echo "missing: $want"; bad=1; }
   done
-  for want in /private/tmp "workflow ×" list_issue_labels "last month"; do
+  rm -f "$fnote" "$qnote"
+  for want in /private/tmp "workflow ×" list_issue_labels "last month" "- $qday"; do
     [[ $out != *"$want"* ]] || { echo "shouldn't list: $want"; bad=1; }
   done
   ((bad)) && echo "$out"
@@ -2001,6 +2018,7 @@ journal_data() { # today's work sessions and commits only, without the evening r
     ! grep -qF -- '- stored a lesson without searching first: recruiting agent (~/code/app)' <<<"$out" ||
     sed -n '/^# Setup friction/,/^# Commits/p' <<<"$out" | grep -q '<what happened>' ||
     grep -q ECONNRESET <<<"$out" ||
+    [[ $(grep -E '^# ' <<<"$out" | cut -d' ' -f2 | tr '\n' ' ') != "Notion Setup Commits Claude " ]] || # sessions last
     grep -qe 'from yesterday' -e 'noise' -e 'evening run' -e 'personal' -e 'Vault backup' \
       -e cccc3333 -e dddd4444 -e eeee5555 <<<"$out"; then
     echo "$out"
@@ -2959,7 +2977,9 @@ hub_history_rule() { # the hub says where work belongs before starting it, sugge
     "should move to its own session in the repo, and why" \
     "a long series of restacks or multi-PR work handed to agents from the hub is the case to avoid" \
     "Suggest \`/clear\` (or \`/compact\` when work is in flight) at natural boundaries: a block change, a finished workstream, a big agent report digested" \
-    "Hand a routine \`sync\`, \`refresh\` or LinkedIn queue to its agent with \`model: sonnet\`"; do
+    "Hand a routine \`sync\`, \`refresh\` or LinkedIn queue to its agent with \`model: sonnet\`" \
+    "and mechanical record-keeping too (closing, moving or assigning an issue, logging a decision, a merge or an outcome" \
+    "before suggesting it, store the finished workstream's lesson"; do
     grep -qF -- "$want" <<<"$t" || { echo "hub instructions lack \"$want\""; bad=1; }
   done
   # Only the hub has these: a machine without work folders has no hub.
@@ -2967,6 +2987,19 @@ hub_history_rule() { # the hub says where work belongs before starting it, sugge
   return "$bad"
 }
 check "Claude: the hub says where work belongs, suggests /clear at boundaries and hands routine runs to Sonnet" hub_history_rule
+agentdb_search_first() { # every machine: a lesson is stored only after a search; Edit and Write follow a Read
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "A store always comes after a search" \
+      "before \`reflexion_store\`, so the lesson isn't a near-copy" \
+      "Read a file with the Read tool before you Edit or Write over it"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine searches agentdb before storing a lesson and reads a file before editing it" agentdb_search_first
 validate_rule() { # every machine: check what a note or to-do says against the live source before the user acts on it
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do

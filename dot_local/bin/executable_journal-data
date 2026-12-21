@@ -4,8 +4,8 @@
 # shortened), every Notion write Claude called in a work session or its
 # subagents (time, tool, command, page and whether it was made), and the
 # user's commits in the work git repos under the home folder and the work
-# folders, each repo once with its worktrees. is-work decides what's work;
-# personal activity is left out.
+# folders, each repo once with its worktrees; the sessions come last. is-work
+# decides what's work; personal activity is left out.
 # Usage: journal-data [YYYY-MM-DD]  (default: today). Exits 2, after
 # is-work's message, when macOS denies access to a work folder, and 1 when jq
 # is missing or fails, so a broken run isn't mistaken for a quiet day.
@@ -24,8 +24,15 @@ projects="${CLAUDE_CONFIG_DIR:-$HOME/.config/claude}/projects"
 is_work="$(dirname "$0")/is-work"
 skip="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
 
-echo "# Claude Code sessions on $day"
+# The sessions are printed last, after Notion writes, Setup friction and
+# Commits: they're most of the output (over 100 KB on a busy day), and a
+# reader that cuts a long output short must still get the short sections
+# (setup friction, 2026-12-17: the evening run got none of them).
+sessions=$(mktemp "${TMPDIR:-/tmp}/journal-data.XXXXXX")
+trap 'rm -f "$sessions"' EXIT
 cwds=()
+{
+echo "# Claude Code sessions on $day"
 while IFS= read -r f; do
   [[ -r $f ]] || continue # removed since find listed it
   # Line by line (-R, fromjson?), so a malformed line, like one cut off
@@ -50,12 +57,12 @@ while IFS= read -r f; do
   echo "## ${cwd/#$HOME/\~}"
   cut -f2- <<<"$lines"
 done < <(find "$projects" -name '*.jsonl' -not -path '*/subagents/*' -newermt "$day 00:00:00" 2>/dev/null)
+} >"$sessions"
 
 # Notion writes: every call to a Notion tool that creates, updates, moves,
 # deletes, duplicates or restores, in a work session or one of its
 # subagents (where the projects and recruiting agents write), with its
 # result: made, or not made (refused or failed) and why.
-echo
 echo "# Notion writes on $day"
 writes=()
 while IFS= read -r f; do
@@ -229,3 +236,6 @@ done | sort -u | while IFS= read -r repo; do
   echo "## ${repo/#$home_real/\~}"
   echo "$log"
 done
+
+echo
+cat "$sessions"

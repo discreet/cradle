@@ -923,21 +923,28 @@ or MCP server:
   that day's report ran, minus what it already listed), and your commits
   in work git repos up to four folders below home or below a work folder
   (any session's folder too), judged by `is-work`; a worktree's commits
-  come under its main repo, once. Shell history is not used.
+  come under its main repo, once. The sessions are printed last, after
+  the shorter sections, so a reader that cuts a long output short still
+  gets them (2026-12-21). Shell history is not used.
   It skips a malformed session line but fails if jq is missing or fails,
   so the evening log says "journal-data failed" instead of "Nothing
   happened today".
 - **Setup friction and the weekly setup review:** the journal ends Terminal
   with `**Setup friction:**` lines for what got in the way that day (not
   blocks that worked as intended). Every Monday, `/journal agenda` puts a
-  "Setup review" block in the day plan (09:45–10:15 unless you move it),
-  listing last week's days with friction, or saying there was none. In
+  "Setup review" block in the day plan (the first free 30 minutes from
+  09:45, placed around the day's meetings; you can move it), listing
+  last week's days with friction, or saying there was none
+  (`setup-usage <Monday>` lists them too; `journal-check` is a
+  once-a-day hook, so by hand it prints nothing but its `--help`). In
   it `cradle-maintainer` reviews the week's friction and how the setup
   was used: agents (which ran, how hand-offs went, hub work an agent
   should have had), skills (used, unused, misfired, missing), agentdb
   (lesson quality, search and store habits) and workflow efficiencies.
   It reads `~/.local/bin/setup-usage` (counts from Claude Code's
-  transcripts since a day, never their text), the daily notes and
+  transcripts since a day, never their text, each agent run once even
+  when a resumed session copied it, and the days whose notes have
+  friction), the daily notes and
   `agentdb-recall --stats`, and returns one ranked table of at most
   about eight fixes and improvements (expected behavior, not
   workarounds), each made by the agent that owns it after you OK it;

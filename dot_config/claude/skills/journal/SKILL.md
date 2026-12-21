@@ -62,14 +62,18 @@ or remove their text. It looks like this:
    the user asks (global instructions, "Calendar").
    The hub keeps the user to it through the day (global instructions).
 3. **Monday's setup review:** on a Monday, add a `Setup review` block to
-   today's plan, unless it has one: 09:45–10:15 by default (30 minutes),
-   or the next free 30 minutes after it; with no plan yet, start one
-   (the `**Plan for <Ddd> YYYY-MM-DD**` line and a Time | Block table) at
-   the top of today's `## Notes`. It's the week's review of how the setup
-   was used (agents, skills, agentdb, procedures) and of its friction:
-   `journal-check` names the past week's days with `**Setup friction:**`
-   lines, which the block lists, or it reads `Setup review: no setup
-   friction last week, usage only`. When the block comes, hand the review
+   today's plan, unless it has one. Place it after step 5 has listed
+   today's events: the first free 30 minutes from 09:45 that no event or
+   plan block takes (09:45–10:15 when that's free; the user's default
+   length); without Calendar tools, 09:45–10:15, saying it wasn't checked
+   against meetings. With no plan yet, start one (the `**Plan for <Ddd>
+   YYYY-MM-DD**` line and a Time | Block table) at the top of today's
+   `## Notes`. It's the week's review of how the setup was used (agents,
+   skills, agentdb, procedures) and of its friction: the hook's message
+   (`journal-check`, once a day, so not by hand) names the past week's
+   days with `**Setup friction:**` lines, which the block lists, or it
+   reads `Setup review: no setup friction last week, usage only`;
+   `setup-usage <that Monday>` lists the same days at any time. When the block comes, hand the review
    to `cradle-maintainer` ("Setup review": friction and improvements
    grouped by cause, fixes proposed for the user's OK). The user can move
    it.
@@ -147,7 +151,9 @@ ends.
    the setup got in the way (`# Setup friction`: refusals, hook blocks,
    approvals nobody could give, "Setup friction:" lines sessions and agents
    reported, the journal log's failures), and the user's commits in work
-   git repos. Personal sessions
+   git repos. The sessions come last, since they're most of the output:
+   when the output is cut short or saved to a file, the other sections are
+   still read in full. Personal sessions
    and repos are left out on purpose; never add them. The Notion writes
    are for a section that lists them, if private-cradle's steps add one;
    Terminal doesn't repeat them.

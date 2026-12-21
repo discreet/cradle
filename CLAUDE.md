@@ -660,7 +660,16 @@ proposed again without a reason. How a decision evolved is in git
     near-copies): the critique is `Nothing new.` plus the `Lessons used:`
     line, which still ranks lessons, and the hook never shows such an
     entry. `journal-data` lists a real lesson stored before any search in
-    the same session or agent run under Setup friction. Rejected: agentdb's feedback and pattern
+    the same session or agent run under Setup friction. **A store always
+    comes after a search** (the user's "1. Approved", 2026-12-21, after
+    agents kept storing before searching once the rule was in only the
+    repo agents): in the global instructions' "Memory", so every session
+    and agent has it, with no copy in an agent file; a main session's
+    hook lessons count as its search. **Read before Edit** (the user's
+    "4. Approved", 2026-12-21, after 36 Edit calls in a week failed on
+    files read with `cat`): the global instructions' "Tests" section says
+    to read with the Read tool before Edit or Write. Tests
+    `agentdb_search_first`, `hub_history_rule`. Rejected: agentdb's feedback and pattern
     tools (they don't change `reflexion retrieve`'s ranking). Storing
     stays Claude's job, and `mcp__agentdb__reflexion_store` is allowed
     in `modify_settings.json` on every machine, so auto mode doesn't
@@ -734,8 +743,11 @@ proposed again without a reason. How a decision evolved is in git
   (the user's words, 2026-12-11: "Put a fixed block every monday
   morning", reversing the earlier rejection of a fixed review day):
   Monday's first `journal-check` has `/journal agenda` put a "Setup
-  review" block in the day plan, 09:45–10:15 by default (30 minutes,
-  the user's default length; they can move it), listing the past
+  review" block in the day plan, the first free 30 minutes from 09:45
+  around the day's meetings (the agenda places it after listing them, and
+  the hook names no time: the user's "3. Approved", 2026-12-21, after the
+  09:45–10:15 default met a 10:00 meeting; 30 minutes is the user's
+  default length; they can move it), listing the past
   week's days with such lines, or saying there are none; in it
   `cradle-maintainer`'s "Setup review" proposes expected-behavior
   fixes, each made by the agent that owns it after the user's OK.
@@ -893,8 +905,11 @@ proposed again without a reason. How a decision evolved is in git
   sonnet`, so `/journal agenda`, `/journal close` and `journal-check`'s
   catch-ups in the hub run on Sonnet as well (the user's "3. Put on
   Sonnet", 2026-12-15), and the hub hands a routine
-  `sync`, `refresh` or LinkedIn queue to its agent with `model: sonnet`.
-  Opus stays for design work, reviews, the repo agents and
+  `sync`, `refresh` or LinkedIn queue to its agent with `model: sonnet`,
+  and since 2026-12-21 (the user's "5. Approved", after about 12 such runs
+  in a week went on Opus) mechanical record-keeping too: closing, moving
+  or assigning an issue, logging a decision, a merge or an outcome.
+  Drafts, prep and reviews stay on the agent's own model. Opus stays for design work, reviews, the repo agents and
   `cradle-maintainer`. **Diff-first:** the runs give their start time and
   a checks folder kept between runs (`~/.local/state/cradle/journal/checks/`);
   private-cradle's steps check each source cheaply before loading a skill
@@ -913,7 +928,9 @@ proposed again without a reason. How a decision evolved is in git
   from the hub, as on 2026-12-14, is the case to avoid: each report lands
   in the hub's history); and it suggests `/clear` (or `/compact` with work
   in flight) at a block change, a finished workstream or a big agent
-  report digested. This refines "One hub session, specialist agents":
+  report digested, storing the finished workstream's lesson first (the
+  user's "7. Approved", 2026-12-21, after 17 long main-session runs in a
+  week stored none; `/clear` drops what they taught). This refines "One hub session, specialist agents":
   multi-step git work in a repo now goes to a session there even when an
   agent could do it.
 - **Linear: writes only in the user's listed teams** (the user's calls,

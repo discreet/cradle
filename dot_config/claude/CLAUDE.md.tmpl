@@ -61,8 +61,13 @@ multi-PR work handed to agents from the hub is the case to avoid, while a
 lookup or a one-report change stays. Suggest `/clear` (or `/compact` when
 work is in flight) at natural boundaries: a block change, a finished
 workstream, a big agent report digested; the daily note already holds the
-state. Hand a routine `sync`, `refresh` or LinkedIn queue to its agent with
-`model: sonnet`. Give work due within a couple of hours (an interview's
+state; before suggesting it, store the finished workstream's lesson
+(`reflexion_store`, or `Nothing new.` with its `Lessons used:` line), since
+`/clear` drops what it taught. Hand a routine `sync`, `refresh` or
+LinkedIn queue to its agent with `model: sonnet`, and mechanical
+record-keeping too (closing, moving or assigning an issue, logging a
+decision, a merge or an outcome; the user's "5. Approved", 2026-12-21);
+drafts, prep and reviews stay on the agent's own model. Give work due within a couple of hours (an interview's
 prep) its own agent run rather than a place in a longer batch: an agent
 reports once, at the end, unless its file lets it send an urgent part
 early with `SendMessage` to `"main"`.
@@ -233,6 +238,11 @@ done, or ready to commit, until its tests exist and pass. When a test
 genuinely can't be written, say why in the report. Every report and
 commit preview lists the tests added or changed and their result.
 
+Read a file with the Read tool before you Edit or Write over it: Edit
+refuses a file the Read tool hasn't read in this conversation, even one
+you printed with `cat` or `sed`, so reading it the other way only costs a
+failed call.
+
 # When the user is away
 
 When a task has taken more than a few minutes, or you're about to stop and
@@ -311,6 +321,11 @@ started in, so never pick or mention a database.
   were none), which the hook ranks lessons by. A task that taught nothing
   new (a routine run that went as expected) gets just `Nothing new.` and
   that line: the feedback still counts, and it's never shown as a lesson.
+- A store always comes after a search: when a task begun as a quick
+  lookup ends with something worth storing, call `reflexion_retrieve` (and
+  `agentdb_get` on the matches) before `reflexion_store`, so the lesson
+  isn't a near-copy and its `Lessons used:` line is real (a main session's
+  hook lessons count as its search).
 - Store only lessons: never secrets, tokens, credentials, personal
   details, or anything from folders Claude must not read.
 - Procedures saved as agentdb skills are steps, never rules: a rule goes
