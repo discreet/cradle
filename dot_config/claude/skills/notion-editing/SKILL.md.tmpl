@@ -100,7 +100,26 @@ of four kinds; when unsure which, it's the stricter one.
    suggestion next to a pending insertion as overlapping and refuses it,
    so a busy Log takes one new line at a time. Then report the line as
    ready to place once the earlier one is decided; never put it
-   elsewhere, out of order. A whole new
+   elsewhere, out of order.
+   **Placing suggestions** (from agents' lessons, made a rule by the
+   user's "Approved 1-6", 2026-12-21):
+   - a new first item in a list (a Log's newest line): `insert_before` a
+     short unique prefix of the current first item, the new item ending
+     in a newline;
+   - a new last item: `replace` the last item's last plain sentence with
+     that sentence, a newline and `- <new item>`;
+   - a to-do ticked as part of a change: `replace` `- [ ] <text>` with
+     `- [x] <text>`; the diff shows the checkbox, so no direct tick;
+   - suggestions on different blocks can go in one parallel batch; two
+     on the same block go one at a time;
+   - a fetch too big to read lands in a file: find each anchor by script
+     there and check it occurs exactly once; when the anchor is part of a
+     sentence, write out the whole resulting sentence and check its
+     parentheses and quotes still balance;
+   - after the batch, read every diff with `notion-get-suggested-edit`
+     and compare a fresh fetch with the one from before: only the
+     suggestions should differ (rule 9).
+   A whole new
    section is one suggestion, anchored the same way. What a
    suggestion can't express (a database row's select, date or relation
    values, a new page, a block that must move) isn't content: it's
