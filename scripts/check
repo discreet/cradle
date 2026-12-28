@@ -188,7 +188,7 @@ personal_vault_only() { # no journal, hooks or daily notes; the vault is still C
   local h=$tmp/home-personal f bad=0
   for f in .config/claude/skills/journal .config/claude/skills/vault-notes .local/bin/journal-data \
     .local/bin/obsidian-journal .local/bin/journal-check .local/bin/daily-archive .local/bin/net-wait \
-    .local/bin/template-drift .local/bin/setup-usage Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
+    .local/bin/template-drift .local/bin/setup-usage .local/bin/quote-spaces Library/LaunchAgents/local.obsidian-journal.plist Library/LaunchAgents/local.obsidian-journal-retry.plist \
     Library/LaunchAgents/local.obsidian-morning.plist \
     Library/LaunchAgents/local.daily-archive.plist; do
     [[ ! -e $h/$f ]] || { echo "installed without a work vault: $f"; bad=1; }
@@ -1871,14 +1871,24 @@ setup_usage() { # the weekly setup review's counts: agents, skills, agentdb and 
   printf '## Terminal\n- Work.\n- **Setup friction:**\n  - a refusal\n' >"$fnote"
   printf '## Terminal\n- Work.\n' >"$qnote"
   echo "{\"type\":\"user\",\"timestamp\":\"$now\",\"cwd\":\"/private/tmp/probe\",\"message\":{\"content\":\"a test run\"}}" >"$c/projects/p/t.jsonl"
-  out=$(CLAUDE_CONFIG_DIR=$c "$home/.local/bin/setup-usage") || { echo "setup-usage failed: $out"; return 1; }
+  # A session the hook gave lessons to before it stored one searched first;
+  # a headless journal run (which skips agentdb by rule) is left out of the
+  # agentdb habits, its store without a search included.
+  {
+    echo "{\"type\":\"attachment\",\"timestamp\":\"$now\",\"cwd\":\"/Users/t/Work\",\"attachment\":{\"type\":\"hook_additional_context\",\"content\":[\"Lessons from past sessions (agentdb), found by this prompt\"]}}"
+    use r3 mcp__agentdb__reflexion_store '{"critique":"Tag first. Lessons used: helped #7."}'
+  } >"$c/projects/p/s3.jsonl"
+  use r4 mcp__agentdb__reflexion_store '{"critique":"Journal lesson. Lessons used: none."}' |
+    sed 's|"cwd":"/Users/t/Work"|"cwd":"/Users/t/state/cradle/journal"|' >"$c/projects/p/j1.jsonl"
+  out=$(CLAUDE_CONFIG_DIR=$c XDG_STATE_HOME=/Users/t/state "$home/.local/bin/setup-usage") || { echo "setup-usage failed: $out"; return 1; }
   local want bad=0
-  for want in "/Users/t/Work: 1 sessions, 1 prompts" "/clear 1" "linear: 1 runs, 1 on Sonnet, 0 unfinished, 0 failed" \
+  for want in "/Users/t/Work: 2 sessions, 1 prompts" "/clear 1" "linear: 1 runs, 1 on Sonnet, 0 unfinished, 0 failed" \
     "/Users/t/Work → linear ×1" "Installed but not run: team" "(SendMessage) from main sessions: 1" \
     "/Users/t/Work: Edit 1 / 0" "notion-update-page 0 / 1" "- journal ×1" "Slash commands typed: /clear ×1" \
     "Installed skills not used either way: workflow" \
-    "1 runs: 0 searched lessons, 0 read one in full, 1 stored a lesson, 0 stored only feedback (Nothing new.), 1 stored a lesson before any search" \
-    "1 runs: 1 searched lessons, 1 read one in full, 0 stored a lesson, 1 stored only feedback (Nothing new.), 0 stored a lesson before any search" \
+    "Main sessions (the headless journal runs left out: 1 of them, which skip agentdb by rule):" \
+    "2 runs: 0 searched lessons, 1 got lessons from the hook, 0 read one in full, 2 stored a lesson, 0 stored only feedback (Nothing new.), 1 stored a lesson before any search" \
+    "1 runs: 1 searched lessons, 0 got lessons from the hook, 1 read one in full, 0 stored a lesson, 1 stored only feedback (Nothing new.), 0 stored a lesson before any search" \
     "1 procedure calls (1 skill_get), 1 named a procedure used" "0 procedure calls (0 skill_get), 0 named a procedure used" \
     "mcp__plugin_Notion_notion__notion-update-page ×1" "## Days with Setup friction (daily notes)"$'\n'"- $fday"; do
     [[ $out == *"$want"* ]] || { echo "missing: $want"; bad=1; }
@@ -1992,6 +2002,13 @@ journal_data() { # today's work sessions and commits only, without the evening r
   echo new >"$pt/Drift test/Round X.md" && echo old >"$vt/Round X.md"
   echo only >"$pt/Drift test/Not copied.md"
   echo vault >"$vt/Vault only.md"
+  # The day's daily note with a `## Recruiting` added twice (a rerun's) comes
+  # up once; a single `## Notes` and repeated `### HH:MM` meeting headings don't.
+  local dn
+  dn=$("$home/.local/bin/daily-archive" --path "$today") || { echo "daily-archive --path failed"; return 1; }
+  [[ ! -e $dn ]] || { echo "a daily note is already at $dn"; return 1; }
+  mkdir -p "$(dirname "$dn")"
+  printf '%s\n' '## Meetings' '### 09:00' '### 09:00' '## Recruiting' '- one' '## Notes' '## Recruiting ' '- two' >"$dn"
   # A folder find can't read (like ~/Movies/TV or the Photos library) isn't a failure.
   mkdir -p "$j/home/locked" && chmod 000 "$j/home/locked"
   # Run from $j: from inside the real home, mise's jq shim would find the real
@@ -2000,8 +2017,10 @@ journal_data() { # today's work sessions and commits only, without the evening r
   out=$(cd "$j" && HOME=$j/home CLAUDE_CONFIG_DIR=$j/claude XDG_STATE_HOME=$j/home/.local/state \
     "$home/.local/bin/journal-data" "$today") || { chmod 755 "$j/home/locked"; echo "failed on an unreadable folder"; return 1; }
   chmod 755 "$j/home/locked"
-  rm -rf "$vt"
+  rm -rf "$vt" "$dn"
   if ! grep -q '^user: add a login page$' <<<"$out" ||
+    ! grep -qxF -- '- daily note has ## Recruiting more than once: merge into one' <<<"$out" ||
+    [[ $(grep -c 'more than once' <<<"$out") != 1 ]] ||
     ! grep -q '^claude: Added the login page.$' <<<"$out" ||
     ! grep -q '^claude: Done after midnight.$' <<<"$out" ||
     ! grep -q ' feat: login page$' <<<"$out" ||
@@ -2293,6 +2312,9 @@ evening_run() { # the journal (only when there's work to journal), then the back
   # The settings may allow editing a Notion page and suggesting an edit; the run denies both, and resolving one, under both names.
   grep -qF -- '--disallowedTools mcp__plugin_Notion_notion__notion-update-page mcp__claude_ai_Notion__notion-update-page mcp__plugin_Notion_notion__notion-create-suggested-edit mcp__claude_ai_Notion__notion-create-suggested-edit mcp__plugin_Notion_notion__notion-resolve-suggested-edit mcp__claude_ai_Notion__notion-resolve-suggested-edit' "$log" ||
     { echo "evening run doesn't deny Notion edits"; return 1; }
+  # quote-spaces on Bash, through --settings, for these runs only.
+  grep -qF -- "--settings {\"hooks\":{\"PreToolUse\":[{\"matcher\":\"Bash\",\"hooks\":[{\"type\":\"command\",\"command\":\"$e/.local/bin/quote-spaces\"}]}]}} --allowedTools" "$log" ||
+    { echo "evening run lacks the quote-spaces hook:"; cat "$log"; return 1; }
   ! grep -qE 'create_|update_|delete_|respond_|send_|submit_' "$log" ||
     { echo "evening run may write:"; cat "$log"; return 1; }
   # No access to ~/Documents: says so, leaves a marker, still backs up; a good run clears it.
@@ -2968,6 +2990,33 @@ CALLS
   return "$bad"
 }
 check "Claude: every session's browser and computer-use calls refuse LinkedIn, failing closed for LinkedIn only" linkedin_guard
+quote_spaces() { # headless runs: a backslash-escaped space becomes single quotes, with no permission decision; anything it can't keep the same is left alone
+  local h=$home/.local/bin/quote-spaces cmd want got bad=0
+  [[ -x $h ]] || { echo "quote-spaces not installed"; return 1; }
+  run() { jq -n --arg c "$1" '{tool_name: "Bash", tool_input: {command: $c, description: "d"}}' | "$h"; }
+  while IFS=$'\t' read -r cmd want; do
+    got=$(run "$cmd" | jq -r '.hookSpecificOutput.updatedInput.command // empty')
+    [[ $got == "$want" ]] || { echo "[$cmd] gave [$got], not [$want]"; bad=1; }
+  done <<'EOF'
+ls /v/2026-12\ December/Week\ 3	ls '/v/2026-12 December/Week 3'
+grep -r -E "^### x|y" /v/Daily/2026-12\ December	grep -r -E "^### x|y" '/v/Daily/2026-12 December'
+find ~/a\ b -name x.md	find ~/'a b' -name x.md
+EOF
+  # Left alone: already quoted, globs, operators, variables, other escapes, heredocs.
+  # shellcheck disable=SC2016 # the commands are data
+  for cmd in 'ls "/v/a b"' 'ls /v/a\ b*' 'ls a\ b;rm x' 'ls $HOME/a\ b' 'ls a\ b\$c' 'ls ~x\ y' $'cat <<EOF\na\\ b\nEOF' 'ls /v/plain'; do
+    [[ -z $(run "$cmd") ]] || { echo "changed [$cmd]"; bad=1; }
+  done
+  # Only the command changes, the other input stays, and there's never a decision.
+  got=$(run 'ls a\ b')
+  jq -e '.hookSpecificOutput | .hookEventName == "PreToolUse" and .updatedInput.description == "d" and (has("permissionDecision") | not)' <<<"$got" >/dev/null ||
+    { echo "output: $got"; bad=1; }
+  # Bad input or another tool: no output, exit 0 (the call goes on unchanged).
+  [[ -z $(printf 'not json' | "$h") && -z $(jq -n '{tool_name: "Read", tool_input: {command: "a\\ b"}}' | "$h") ]] ||
+    { echo "acted on bad input or another tool"; bad=1; }
+  return "$bad"
+}
+check "Obsidian: the headless runs quote backslash-escaped spaces, leaving the permission decision to their rules" quote_spaces
 check "tags are annotated, signed vMAJOR.MINOR.PATCH" release_tags
 check "ssh reads GitHub's host keys" ssh-keygen -lf "$home/.ssh/known_hosts.github"
 for f in "$home"/Library/LaunchAgents/*.plist; do
@@ -2979,7 +3028,7 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
-hub_history_rule() { # the hub says where work belongs before starting it, suggests /clear at boundaries, and hands routine runs to Sonnet
+hub_history_rule() { # the hub says where work belongs before starting it, suggests /clear at boundaries, hands routine runs to Sonnet, and starts a fresh agent after a connector sign-in
   local t want bad=0
   t=$(tr '\n' ' ' <"$home/.config/claude/CLAUDE.md" | tr -s ' ')
   for want in "Before starting a piece of work, say unprompted whether it fits the hub" \
@@ -2988,7 +3037,9 @@ hub_history_rule() { # the hub says where work belongs before starting it, sugge
     "Suggest \`/clear\` (or \`/compact\` when work is in flight) at natural boundaries: a block change, a finished workstream, a big agent report digested" \
     "Hand a routine \`sync\`, \`refresh\` or LinkedIn queue to its agent with \`model: sonnet\`" \
     "and mechanical record-keeping too (closing, moving or assigning an issue, logging a decision, a merge or an outcome" \
-    "before suggesting it, store the finished workstream's lesson"; do
+    "before suggesting it, store the finished workstream's lesson" \
+    "A connector that shows only its \`authenticate\` tool needs signing in again: before handing off work that uses it, ask the user to reconnect it" \
+    "After a reconnect, start a fresh agent for that work: an agent keeps the tools it started with, so a resumed one still lacks them."; do
     grep -qF -- "$want" <<<"$t" || { echo "hub instructions lack \"$want\""; bad=1; }
   done
   # Only the hub has these: a machine without work folders has no hub.

@@ -282,7 +282,11 @@ this, so it's the cheapest and most consistent way to work.
   have their own agents (private-cradle's README lists them). Several can run
   at once while you keep talking to the hub, and their results and permission
   prompts come back to it. For follow-ups, refer to the agent ("ask the repo
-  agent to also…") so the hub continues it instead of starting over. The
+  agent to also…") so the hub continues it instead of starting over,
+  except after you sign a connector in again: an agent keeps the tools it
+  started with, so the hub starts a fresh one. When a connector shows only
+  its sign-in tool, the hub asks you to reconnect it before handing work
+  off. The
   hub passes your OK on in full, word for word, and gives the agent the
   task, not the method: the agent's own file says how. An agent reports
   once, at the end, so work due within a couple of hours (an interview's
@@ -525,7 +529,7 @@ the `superlogical` MCP server.
 | `Brewfile.tmpl` | Homebrew formulae and apps; a template, so Ghostty is left out on Rex machines |
 | `CLAUDE.md`, `.claude/settings.json` | How Claude Code maintains this repo, and which commands it may run here without asking. Not copied to `~` |
 | `obsidian/` | Obsidian's Daily notes, Templates and core plugin settings, its app settings (`app.json`: readable line length off, so notes use the full pane width), the vault's templates (daily note, meeting, repo review, project, research, 1-1) and its community plugins (`plugins.json`: pinned releases with checksums), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl`. Not copied to `~` |
-| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_template-drift.tmpl`, `dot_local/bin/executable_setup-usage`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); `~/.local/bin/template-drift` lists the vault templates that differ from private-cradle's master copies, for the journal's setup friction; `~/.local/bin/setup-usage [YYYY-MM-DD]` counts the agents, skills, agentdb calls and main-session writes since a day (7 days ago by default), for the weekly setup review; installed only when a work vault is set |
+| `dot_config/claude/skills/journal/`, `dot_local/bin/executable_journal-data`, `dot_local/bin/executable_template-drift.tmpl`, `dot_local/bin/executable_setup-usage`, `dot_local/bin/executable_quote-spaces`, `dot_local/bin/executable_obsidian-journal.tmpl`, `dot_local/bin/executable_journal-check.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-journal-retry.plist.tmpl`, `private_Library/LaunchAgents/local.obsidian-morning.plist.tmpl` | The work vault's journal (18:00, retried at 20:00 if it failed), `/journal close` to end the hub's day, and the weekday morning run (see Obsidian); `~/.local/bin/template-drift` lists the vault templates that differ from private-cradle's master copies, for the journal's setup friction; `~/.local/bin/setup-usage [YYYY-MM-DD]` counts the agents, skills, agentdb calls and main-session writes since a day (7 days ago by default), for the weekly setup review; `~/.local/bin/quote-spaces` quotes backslash-escaped spaces in the headless runs' commands; installed only when a work vault is set |
 | `dot_local/bin/executable_mirror-edits` | Shows your edits to the work vault's mirror notes (notes copied in from elsewhere, such as Notion, with a `synced` property) since each was last synced, each with its last sync and the commits since, ignoring escape-only changes (`\$` against `$`); `--stat` lists the edited notes with counts instead of diffs, and naming notes shows only them, so a headless run never needs `git log` or a search of saved output (`--list`: every mirror note's path, `synced` and `source`, which the headless sync matches Notion's changed pages against), from the vault's git history (a note moved unchanged, in a commit of its own, keeps its last sync; the `vault-notes` skill says to move mirror notes that way; for an older date-only `synced`, a second sync pass that day isn't counted), so a sync doesn't overwrite them; installed only when a work vault is set |
 | `dot_local/bin/executable_net-wait` | Waits up to 5 minutes for the network (Claude's API, and github.com over HTTPS and SSH for the backups) before the evening journal and the morning archive's backup, since launchd starts a run the Mac slept through as it wakes, often before Wi-Fi is back; installed only when a work vault is set |
 | `dot_local/bin/executable_mcp-auth-check`, `private_Library/LaunchAgents/local.mcp-auth-check.plist.tmpl` | At login and every two hours, posts a macOS notification when an MCP server that signs in (Superlogical's) needs `/mcp` again; once a day while it stays signed out, never just for being offline. Log: `~/Library/Logs/mcp-auth-check.log` |
@@ -618,6 +622,10 @@ know:
 - They belong to the claude.ai account, not to a folder, so they don't follow
   the work/personal split: every session, in any repo, sees the same Google
   and Slack accounts.
+- A connector's sign-in can lapse: Claude then sees only its
+  `authenticate` tool. Reconnect it (claude.ai → Settings → Connectors, or
+  `/mcp`); an agent started before that keeps the tools it had, so the
+  hub starts a fresh one for that work.
 - What a connector may do (read only, or also write) is set when you connect
   it, and may be limited by a claude.ai organisation admin or by the service's
   own admin.
@@ -846,7 +854,11 @@ or MCP server:
   section. It can't answer a permission prompt, so its prompt tells it
   (and any agent it starts) to run one read-only command at a time, each
   program by its name (`ls`, `grep`, `mirror-edits`; a full path such as
-  `/bin/ls` is refused), and to write files with the Write tool. It needs Full Disk Access for Homebrew's bash (Getting started,
+  `/bin/ls` is refused), and to write files with the Write tool. A path
+  written with backslash-escaped spaces (`2026-12\ December`) would need
+  an approval, so `quote-spaces`, a hook these runs alone get (through
+  `--settings`), rewrites it in single quotes before the permission check,
+  which then judges the rewritten command as usual. It needs Full Disk Access for Homebrew's bash (Getting started,
   After bootstrap); without it, the log says so instead of "Nothing
   happened today", and the next session tells you and writes that day's
   summary. It keeps the Mac awake while it runs (`caffeinate`; closing
@@ -919,7 +931,8 @@ or MCP server:
   before any search for lessons in the same session or agent run; vault
   templates that differ from private-cradle's master copies (`template-drift`,
   today only, read-only); the journal log's
-  failures; and the previous day's headless runs, for what went wrong after
+  failures; a `## ` heading the day's note has twice, such as a second
+  `## Recruiting` from a rerun; and the previous day's headless runs, for what went wrong after
   that day's report ran, minus what it already listed), and your commits
   in work git repos up to four folders below home or below a work folder
   (any session's folder too), judged by `is-work`; a worktree's commits
@@ -943,7 +956,9 @@ or MCP server:
   (lesson quality, search and store habits) and workflow efficiencies.
   It reads `~/.local/bin/setup-usage` (counts from Claude Code's
   transcripts since a day, never their text, each agent run once even
-  when a resumed session copied it, and the days whose notes have
+  when a resumed session copied it; in agentdb's habits a main session's
+  lessons from the hook count as its search, and the headless journal
+  runs, which skip agentdb, are left out; and the days whose notes have
   friction), the daily notes and
   `agentdb-recall --stats`, and returns one ranked table of at most
   about eight fixes and improvements (expected behavior, not

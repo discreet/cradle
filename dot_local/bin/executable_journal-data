@@ -104,8 +104,9 @@ fi
 # could give (each kind, tool and message once, with a count; network drops
 # aren't friction); every "Setup friction:" line Claude or an agent wrote;
 # lessons stored without a search first; vault templates that drifted from
-# private-cradle's copies (template-drift); and the journal log's failure
-# lines that day. Also the previous day's
+# private-cradle's copies (template-drift); the journal log's failure
+# lines that day; and a `## ` heading the day's daily note has twice. Also
+# the previous day's
 # headless runs: the evening run calls this early on, so what went wrong in
 # it afterwards lands here the next day, minus what that day's report
 # already listed (friction-<day> in the journal's state folder holds the
@@ -201,6 +202,15 @@ if [[ -r $log ]]; then
     /^== / { on = (index($0, "== " d) == 1); next }
     on && /^(The journal run failed|The morning run didn.t run|Network trouble|No access to the work folders|journal-data failed)|^[^ ]+: (couldn.t|no access|conflicts)|^(- )?\*\*Not done:?\*\*/ {
       print substr($0, 1, 200) }' "$log")
+fi
+# A `## ` heading the day's daily note has more than once, whoever added it:
+# a rerun replaces its own section, never adds a second (2026-12-10 and
+# 2026-12-28, a second `## Recruiting`). daily-archive knows where the note is.
+archive=$(dirname "$0")/daily-archive
+if [[ -x $archive ]] && note=$("$archive" --path "$day" 2>/dev/null) && [[ -r $note ]]; then
+  while IFS= read -r heading; do
+    friction+=("daily note has $heading more than once: merge into one")
+  done < <(grep -E '^## ' "$note" | sed 's/[[:space:]]*$//' | sort | uniq -d)
 fi
 if ((${#friction[@]})); then
   printf -- '%s\n' "${friction[@]}" | sort | uniq -c | sed -E 's/^ *1 /- /; s/^ *([0-9]+) /- (×\1) /'

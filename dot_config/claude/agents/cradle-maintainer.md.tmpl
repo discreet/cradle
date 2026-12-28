@@ -253,7 +253,9 @@ minutes:
      slash commands typed, installed skills unused, agentdb habits for
      sessions and agents apart, the tools most often refused, and the days
      whose notes have Setup friction. Main sessions get lessons from the
-     `agentdb-recall` hook, so their "searched" count is 0 by design;
+     `agentdb-recall` hook, so their "searched" count is 0 by design and
+     "got lessons from the hook" counts as their search; the headless
+     journal runs are left out of the agentdb habits;
    - the `**Setup friction:**` lines in those days' notes (`daily-archive
      --path <day>` finds each), from refusals, hook blocks, approvals a
      headless run couldn't get, the journal log's failures and the

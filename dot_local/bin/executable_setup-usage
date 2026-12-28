@@ -13,8 +13,10 @@
 # - skills loaded (the Skill tool) and slash commands typed; installed
 #   skills used neither way;
 # - agentdb habits, for main sessions and agents apart: runs that searched
-#   lessons, read one in full, stored a lesson or only feedback
-#   ("Nothing new."), stored before any search, or ran long without storing;
+#   lessons, got lessons from agentdb-recall's hook, read one in full,
+#   stored a lesson or only feedback ("Nothing new."), stored before any
+#   search (the hook's lessons count as one), or ran long without storing,
+#   leaving out the headless journal runs, which skip agentdb by rule;
 #   procedure (agentdb skill) calls, skill_get reads, and runs whose
 #   critique named a procedure used ("procedures used: #31");
 # - the tools most often refused or failed;
@@ -46,7 +48,16 @@ summarise() { # summarise <file> <kind: main|agent> <agent type> <model> <finish
     [$in[] | select(.type? == "assistant") | .message.content[]? |
       select(.type? == "tool_use" and (.name | type) == "string")] as $uses |
     [$in[] | select(.type? == "user") | .message.content? | strings] as $texts |
-    {kind: $kind, type: $type, model: $model, finished: ($finished == "true"), bytes: $bytes,
+    # A search is reflexion_retrieve or the lessons agentdb-recall adds to a
+    # prompt (as journal-data counts it); a store is a real lesson, not
+    # "Nothing new.". Their first places tell a store made before any search.
+    def hooked: .type? == "attachment" and (.attachment.content? | tostring | contains("Lessons from past sessions (agentdb)"));
+    def called(f): .type? == "assistant" and any(.message.content[]?; .type? == "tool_use" and (.name | type) == "string" and f);
+    ([$in | to_entries[] | select((.value | hooked) or (.value | called(.name | test("__reflexion_retrieve$")))) | .key] | min) as $searched_at |
+    ([$in | to_entries[] | select(.value | called((.name | test("__reflexion_store$")) and ((.input.critique? // "") | startswith("Nothing new.") | not))) | .key] | min) as $stored_at |
+    {kind: $kind, hooked: any($in[]; hooked),
+     early: ($stored_at != null and ($searched_at == null or $stored_at < $searched_at)),
+     type: $type, model: $model, finished: ($finished == "true"), bytes: $bytes,
      cwd: ([$in[] | .cwd? | strings][0] // ""),
      prompts: ([$texts[] | select(startswith("<") | not)] | length),
      commands: [$texts[] | capture("<command-name>/?(?<c>[^<]+)</command-name>")? | .c],
@@ -86,7 +97,8 @@ skills=$(installed "$config/skills" '*/SKILL.md')
 agents=$(installed "$config/agents" '*.md')
 
 touch "$tmp/runs"
-jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argjson agents "$agents" '
+journal="${XDG_STATE_HOME:-$HOME/.local/state}/cradle/journal"
+jq -rs --arg since "$since" --arg home "$HOME" --arg journal "$journal" --argjson skills "$skills" --argjson agents "$agents" '
   def short: if startswith($home) then "~" + .[($home | length):] else . end;
   def counts: group_by(.) | map({k: .[0], n: length}) | sort_by(-.n, .k);
   def line(f): map("- " + f) | if length == 0 then ["- None."] else . end | .[];
@@ -97,17 +109,19 @@ jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argj
   map(select(.cwd | test("^(/private)?/(tmp|var)/") | not)) as $runs |
   ($runs | map(select(.kind == "main"))) as $main |
   ($runs | map(select(.kind == "agent"))) as $sub |
-  def agentdb($rs): $rs | map(.tools as $all | ($all | map(select(.n | adb) | (.n | sub("^.*__"; "")))) as $t |
-    ($t | index("reflexion_retrieve")) as $r | ($t | index("reflexion_store")) as $w |
-    {searched: ($r != null), read: ($t | index("agentdb_get") != null),
+  # The headless journal runs skip agentdb by rule: kept out of its habits.
+  ($main | map(select(.cwd != $journal))) as $interactive |
+  def agentdb($rs): $rs | map(.hooked as $hooked | .early as $early | .tools as $all | ($all | map(select(.n | adb) | (.n | sub("^.*__"; "")))) as $t |
+    ($t | index("reflexion_store")) as $w |
+    {searched: ($t | index("reflexion_retrieve") != null), hooked: $hooked, read: ($t | index("agentdb_get") != null),
      lesson: ([$all[] | select(.nothing == false)] | length > 0),
      feedback: ([$all[] | select(.nothing == true)] | length > 0),
-     early: ($w != null and ($r == null or $w < $r) and ([$all[] | select(.nothing == false)] | length > 0)),
+     early: $early,
      silent: (($all | length) >= 40 and $w == null),
      procs: ($t | map(select(startswith("skill_"))) | length),
      gets: ($t | map(select(. == "skill_get")) | length),
      used: ([$all[] | select(.used == true)] | length > 0)}) as $a |
-    "- \($rs | length) runs: \($a | map(select(.searched)) | length) searched lessons, \($a | map(select(.read)) | length) read one in full, \($a | map(select(.lesson)) | length) stored a lesson, \($a | map(select(.feedback)) | length) stored only feedback (Nothing new.), \($a | map(select(.early)) | length) stored a lesson before any search, \($a | map(select(.silent)) | length) ran 40+ tool calls without storing; \($a | map(.procs) | add // 0) procedure calls (\($a | map(.gets) | add // 0) skill_get), \($a | map(select(.used)) | length) named a procedure used";
+    "- \($rs | length) runs: \($a | map(select(.searched)) | length) searched lessons, \($a | map(select(.hooked)) | length) got lessons from the hook, \($a | map(select(.read)) | length) read one in full, \($a | map(select(.lesson)) | length) stored a lesson, \($a | map(select(.feedback)) | length) stored only feedback (Nothing new.), \($a | map(select(.early)) | length) stored a lesson before any search, \($a | map(select(.silent)) | length) ran 40+ tool calls without storing; \($a | map(.procs) | add // 0) procedure calls (\($a | map(.gets) | add // 0) skill_get), \($a | map(select(.used)) | length) named a procedure used";
   "# Setup usage since \($since)",
   "",
   "## Main sessions by folder (sessions, prompts, transcript MB, /clear, /compact)",
@@ -141,7 +155,7 @@ jq -rs --arg since "$since" --arg home "$HOME" --argjson skills "$skills" --argj
     | if . == "" then "none" else . end),
   "",
   "## agentdb",
-  "Main sessions:", agentdb($main),
+  "Main sessions (the headless journal runs left out: \(($main | length) - ($interactive | length)) of them, which skip agentdb by rule):", agentdb($interactive),
   "Agents:", agentdb($sub),
   "",
   "## Tools most often refused or failed",

@@ -1,0 +1,85 @@
+#!/usr/bin/python3 -I
+# Claude Code PreToolUse hook on Bash, for the headless journal runs only
+# (obsidian-journal passes it with --settings): rewrites a word whose spaces
+# are escaped with backslashes (`/a/2026-12\ December/x.md`) into the same
+# word in single quotes (`'/a/2026-12 December/x.md'`). Claude Code asks for
+# an approval for backslash-escaped whitespace, which no one can give in a
+# headless run, and the run's prompt saying "quote it" didn't hold (setup
+# friction, 2026-12-21 and 2026-12-25).
+#
+# It returns only `updatedInput`, never a permission decision: Claude Code
+# evaluates its permission rules (the run's --allowedTools, deny and ask
+# rules) against the rewritten command, so this changes how a path is
+# written, never what may run. A word it can't rewrite to the same meaning
+# (quotes, `$`, globs, an operator, any other backslash) is left alone, as is
+# a command with a newline or a here-document; then nothing changes and the
+# approval is asked as before. Any error leaves the call unchanged.
+import json
+import sys
+
+SPECIAL = set("'\"$`*?[]{}();|&<>!#\\")
+
+
+def rewrite(word):
+    """The word in single quotes, or None when it can't be the same word."""
+    if "\\ " not in word:
+        return None
+    plain = word.replace("\\ ", " ")
+    if any(c in SPECIAL for c in plain):
+        return None
+    if plain.startswith("~/"):  # keep the tilde outside the quotes
+        return "~/'" + plain[2:] + "'"
+    if plain.startswith("~"):
+        return None
+    return "'" + plain + "'"
+
+
+def words(cmd):
+    """(start, end) of each word split on whitespace outside quotes."""
+    out, start, i, quote = [], None, 0, None
+    while i < len(cmd):
+        c = cmd[i]
+        if start is None and not c.isspace():
+            start = i
+        if quote:
+            if c == quote:
+                quote = None
+            elif c == "\\" and quote == '"':
+                i += 1
+        elif c in "'\"":
+            quote = c
+        elif c == "\\":
+            i += 1
+        elif c.isspace() and start is not None:
+            out.append((start, i))
+            start = None
+        i += 1
+    if start is not None:
+        out.append((start, len(cmd)))
+    return out
+
+
+def main():
+    data = json.load(sys.stdin)
+    if data.get("tool_name") != "Bash":
+        return
+    tool_input = data.get("tool_input") or {}
+    cmd = tool_input.get("command")
+    if not isinstance(cmd, str) or "\\ " not in cmd or "\n" in cmd or "<<" in cmd or "$'" in cmd:
+        return
+    new, last = [], 0
+    for start, end in words(cmd):
+        quoted = rewrite(cmd[start:end])
+        if quoted is not None:
+            new.append(cmd[last:start] + quoted)
+            last = end
+    if not new:
+        return
+    updated = dict(tool_input, command="".join(new) + cmd[last:])
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "updatedInput": updated}}))
+
+
+try:
+    main()
+except Exception:  # never block or change a call on an error
+    pass

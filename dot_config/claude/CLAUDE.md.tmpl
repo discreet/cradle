@@ -40,7 +40,12 @@ to the matching agent, in the background, and keep working with the user
 while it runs: a repo question or deep dive to that repo's agent, the
 machine's setup to `cradle-maintainer`, Notion writes to a Notion agent,
 other areas to their own agents or skills. Continue the same agent for
-follow-ups instead of starting a new one. Record the to-do, point to where
+follow-ups instead of starting a new one. A connector that shows only its
+`authenticate` tool needs signing in again: before handing off work that
+uses it, ask the user to reconnect it (claude.ai's connector settings or
+`/mcp`). After a reconnect, start a fresh agent for that work: an agent
+keeps the tools it started with, so a resumed one still lacks them.
+Record the to-do, point to where
 the work lives and keep indexes and links tidy. Suggest a separate session,
 with a ready prompt, for real code changes in a repo (started inside it),
 multi-step git work there (a series of restacks, several pull requests)

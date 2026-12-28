@@ -164,6 +164,11 @@ morning_failed() {
 # attempts while failures look like the network's; the reason for the
 # last failure is in $why.
 again=" An earlier attempt at this was cut off and may have written part of it: refresh what it wrote in place, and never add a second copy of a section, heading or line."
+# quote-spaces rewrites a backslash-escaped space in a Bash command into
+# single quotes, which needs no approval (these runs can't give one); it sets
+# no permission decision, so the allowed and denied tools still decide.
+hooks=$(jq -cn --arg h "$HOME/.local/bin/quote-spaces" \
+  '{hooks: {PreToolUse: [{matcher: "Bash", hooks: [{type: "command", command: $h}]}]}}')
 claude_run() {
   local prompt=$1 out i allow=() deny=()
   shift
@@ -193,7 +198,7 @@ claude_run() {
       if command -v vault-sync >/dev/null; then vault-sync || true; fi
       [[ $prompt == *"$again" ]] || prompt+=$again
     fi
-    if (cd "$dir" && claude -p "$prompt" --model sonnet --permission-mode acceptEdits \
+    if (cd "$dir" && claude -p "$prompt" --model sonnet --permission-mode acceptEdits --settings "$hooks" \
       --allowedTools "${allow[@]}" --disallowedTools "${deny[@]}") 2>&1 | tee "$out"; then
       rm -f "$out"
       return 0

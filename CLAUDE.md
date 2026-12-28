@@ -200,6 +200,8 @@ and every tag.
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach. They have no `Artifact` or `ArtifactData` tools (artifacts are off with `-p`; checked 2026-12-21), so updating an artifact stays with an interactive session: a scheduled run can only flag it as due |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
 | Team notes (1:1s, baselines, the team matrix) | The 1:1 template in `obsidian/Templates/1-1.md` (its test in `scripts/check`'s Obsidian settings check); everything else, the `team` agent and skill and the layouts, in private-cradle (Decisions, "The team, as hires land") |
+| A hook only the headless journal runs need | `obsidian-journal`'s `--settings` (its `hooks` JSON), the script in `dot_local/bin/` and in `.chezmoiignore`'s `workVault` block and `personal_vault_only`: `quote-spaces` (test `quote_spaces`, asserted in `evening_run`) |
+| How the hub handles a connector that needs signing in again | the global instructions' hub paragraph (work folders only); test `hub_history_rule` |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
 
 ## Decisions
@@ -780,7 +782,11 @@ proposed again without a reason. How a decision evolved is in git
   quality, store and search habits, stale or unhelpful lessons) and
   procedures and workflow efficiencies. Its sources: `setup-usage`
   (counts from Claude Code's transcripts since the last review, never
-  their text; tested by `setup_usage`), the daily notes' friction lines
+  their text; tested by `setup_usage`; its agentdb habits count the hook's
+  lessons as a main session's search, as `journal-data` does, and leave
+  out the headless journal runs, which skip agentdb by rule: the user's
+  "4. Fix", 2026-12-28, after it reported three false stores before a
+  search), the daily notes' friction lines
   and Terminal sections, `agentdb-recall --stats`, both databases'
   procedures, and a transcript only to settle an unclear item. So the
   block happens every week, never Open, and the fallback offer comes
@@ -899,7 +905,18 @@ proposed again without a reason. How a decision evolved is in git
   background agents to report, writes the open items (pending approvals,
   waiting-on items, in-flight work) into today's daily note under
   `## Open items`, backs up and reminds the user to start fresh; the next
-  morning's `/journal agenda` lists them. **A day plan lives in the
+  morning's `/journal agenda` lists them. **A connector that needs
+  signing in again gets a fresh agent** (the user's "1. Fix", 2026-12-28,
+  after a recruiting refresh found no Ashby tools, reported only that
+  Ashby "wasn't reachable", and the agent the hub resumed after the user
+  reconnected failed the same way): an agent keeps the tools it started
+  with, so a resumed one still lacks a connector signed in since. The hub
+  checks first: a connector that shows only its `authenticate` tool needs
+  signing in, so the hub asks the user to reconnect before handing off,
+  and after a reconnect starts a fresh agent instead of continuing one
+  (global instructions; test `hub_history_rule`). The skills' own
+  messages tell a missing connector from a failed call (private-cradle's).
+  **A day plan lives in the
   daily note** (the user's call, 2026-12-08: "Keep this schedule for
   tomorrow though as we work. Your responsibility is to keep me on task
   and on time.", after "No, don't mark them on my calendar."): a
@@ -1625,7 +1642,24 @@ proposed again without a reason. How a decision evolved is in git
   refused, and an agent the run started never saw the prompt). Rejected:
   allowing `git ls-files` or full-path copies of each rule (`ls` by name
   already reads the vault). A new mode file's shell needs get the same
-  treatment.
+  treatment. **A backslash-escaped space is quoted for them** (the
+  user's "3. Fix", 2026-12-28, after the prompt's "never a backslash
+  before a space" failed on 2026-12-21 and 2026-12-25): `quote-spaces`, a
+  `PreToolUse` hook on Bash that `obsidian-journal` passes with
+  `--settings` (these runs only), rewrites such a word into single quotes
+  and returns only `updatedInput`, never a permission decision, so the
+  run's allowed, denied and ask rules are checked against the rewritten
+  command (the hooks reference: "Claude Code evaluates permission rules
+  against the input your hook returns"). A word it can't keep the same
+  (quotes, `$`, globs, an operator, another backslash), a here-document or
+  a multi-line command is left alone; an error changes nothing. Not
+  documented: whether Claude Code's own backslash check runs before or
+  after the hook, so the friction report shows whether it holds. Rejected:
+  denying with a "quote it" reason (still a refusal in the report each
+  time), and the hook in every session (interactive sessions can approve).
+  The steps also name files by their full linked path and past daily
+  notes through `daily-archive --path`, so a run seldom searches
+  (private-cradle's `journal.md`, the same day).
   **A weekday morning run** (the user's call, 2026-12-04, at 09:30;
   weekdays only, since it acts whatever the day held and would otherwise
   create weekend notes): `obsidian-journal morning`, its own LaunchAgent,
@@ -1665,7 +1699,12 @@ proposed again without a reason. How a decision evolved is in git
   leaves its day to the next session (the `failed` or `morning-failed`
   marker); `journal-check` offers no catch-ups while a run writes; the
   journal skill and the recruiting refresh check `obsidian-journal status`
-  (allowed without asking) before writing in a session. Headless runs are
+  (allowed without asking) before writing in a session. **A heading
+  twice is friction** (the user's "2. Fix", 2026-12-28, after two failed
+  refresh runs each added a `## Recruiting`): a writer replaces its own
+  section, never adds a second (the skills' steps, private-cradle's), and
+  `journal-data` lists any `## ` heading the day's note has more than once
+  under Setup friction, whoever wrote it (test `journal_data`). Headless runs are
   told to quote patterns with spaces, never escape them (a backslash before
   a space needs approval). The next session's catch-up stays the last
   resort. **A run never writes the wrong day, and never fails silently**
