@@ -213,11 +213,18 @@ commit), then show everything in one message and wait:
    result; for changed code with no new test, why one can't be written.
    Changed code without tests, or a failing run, means no commit: fix it
    first;
-4. the full commit message, its body structured as "Commit body" says.
+4. the review: what a review of the whole diff, read as the repo's
+   reviewers would, checked, found and fixed, so no surprise comes up in
+   human review (the user's rule, 2026-12-29, for every coding agent and
+   the sessions that commit their work). When a
+   repo agent made the change, it's from the agent's report; otherwise
+   it's yours, done the same way. A finding still open means no commit
+   until it's fixed or the user decides it;
+5. the full commit message, its body structured as "Commit body" says.
    Its subject is also the pull request's title. On a branch with work
    commits it's the message of the single squashed commit, and the
    squash happens after the answer, just before the push;
-5. when a pull request may be opened, its description: the commit
+6. when a pull request may be opened, its description: the commit
    body's why, sections and tests in markdown, and, for a large change
    only, an inventory section for reviewers (point 6 of "Commit
    body").

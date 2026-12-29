@@ -178,7 +178,7 @@ and every tag.
 | A file from someone else's repo | `.chezmoiexternal.toml`, pinned to a commit, with a link to its history above the entry |
 | A Neovim plugin | `dot_config/nvim/lua/plugins/`; then `chezmoi re-add ~/.config/nvim/lazy-lock.json` after it installs. Its language server goes in mise and `vim.lsp.enable` in `plugins/lsp.lua` |
 | Claude Code settings, plugins, MCP servers | see the Claude Code section of README.md |
-| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. Its `description` says when to use it and its key limits in at most 700 bytes (every session loads every description; the rules go in the body; `scripts/check`'s `short_descriptions`, private-cradle's included). The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. An agent may list `SendMessage` only to send an urgent part of its task to the hub (`to: "main"`), and only the `linear` agent lists Linear tools that write (`agent_messages`, 2026-12-15), each under the connector's current name and one `linear-guard` checks (`linear_tool_names`). Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
+| A Claude Code agent | `dot_config/claude/agents/<name>.md`, only when it needs other tools, model or its own context; know-how alone is a skill. A row in README's Claude Code table. Its `description` says when to use it and its key limits in at most 700 bytes (every session loads every description; the rules go in the body; `scripts/check`'s `short_descriptions`, private-cradle's included). The session-start list (`claude-agents`) finds it by itself. A code agent (its description says it "edits code") carries "Tests are part of every code change" (Decisions) as a `**Tests are part of every change**` hard rule, a test step in its verification and a tests line in its report; `scripts/check` looks for the heading. It also carries "Coding agents review their own change before calling it ready" (Decisions) as a `**Review your change before calling it ready**` hard rule and a review line in its report (test `self_review_rule`). An agent may list `SendMessage` only to send an urgent part of its task to the hub (`to: "main"`), and only the `linear` agent lists Linear tools that write (`agent_messages`, 2026-12-15), each under the connector's current name and one `linear-guard` checks (`linear_tool_names`). Slack tools in any agent are search and read only (2026-12-10); `scripts/check` fails on any other Slack tool in an agent's list, private-cradle's included |
 | A Claude Code skill | `dot_config/claude/skills/<name>/SKILL.md`, with longer reference notes in files beside it, and a `description` of at most 700 bytes, as for agents. A rule only some tasks need goes in a skill, with a one-line pointer in the global instructions, rather than in the global instructions themselves. A skill that needs the work vault goes in `.chezmoiignore`'s `workVault` block and `scripts/check`'s `personal_vault_only` list. A row in README's Layout table. Keep employer detail out: the skill finds it at run time and keeps it in the work vault. A work skill or agent goes in private-cradle, never here; see "Work extras" in Decisions. A skill whose typed command is the user's OK to write (send a message, say) sets `disable-model-invocation: true`, so only the user starts it, and lists its write tools in its own `allowed-tools`, never in a settings allow rule, which would reach every session and the headless runs (private-cradle's `meet`, test `meet_skill`) |
 | AWS access for Claude | Read-only role names and Claude's default profile: private-cradle's `claude/aws-read-only`. What the guard checks: `dot_local/bin/executable_aws-read-only` and its test in `scripts/check`; `tf-test-mocked` (`dot_local/bin/executable_tf-test-mocked`) imports its mock check, so change the check there only. The weekday-morning sign-in notification: `dot_local/bin/executable_aws-sign-in-check` and its LaunchAgent, tested in `scripts/check`. Accounts, roles and the SSO start URL never go here |
 | A Claude Code hook | its script in `dot_local/bin/`, registered in `dot_config/claude/modify_settings.json`'s `$hooks` (appended, so others' hooks stay); `scripts/check` asserts each machine's exact SessionStart list |
@@ -189,6 +189,7 @@ and every tag.
 | Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
 | How commit messages are written (summary, structured body) | "Commits and releases" above (this repo and the rule's quotes), the `contribute` skill's "Names and messages" and "Commit body" (every other repo), a one-line pointer in the global instructions' "Git changes", and a line in a repo agent's file that spells out the format for its proposed messages (private-cradle); `.githooks/commit-msg` checks this repo's; tests `commit_msg_hook` and `commit_body_format` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
+| The review a code change gets before it's called ready for a commit, push or pull request | the global instructions' "Repo sessions and repo agents" (its last paragraph), the `contribute` skill's preview point 4, and each code agent's `**Review your change before calling it ready**` hard rule and report line (private-cradle); test `self_review_rule` |
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table. Checking the calendar before giving anything a date or time: the global instructions' "Calendar" itself (same test) |
@@ -575,6 +576,30 @@ proposed again without a reason. How a decision evolved is in git
   it "edits code"; `scripts/check` asserts the rule's heading in each,
   private-cradle's included when it's there). This repo's tests are
   `scripts/check`.
+- **Coding agents review their own change before calling it ready**
+  (the user's rules, 2026-12-29, word for word: "Before saying a commit is ready for push and PR it
+  should validate by giving the code change a review and ensuring that
+  no surprises will come up during human review" and "We need to be just
+  as diligent here", then, on scope, "The rule needs to live for all
+  coding agents", after a reviewer's own agent found issues in our pull
+  requests more than once on one repo, and a reviewer's comment on
+  another forced an amend that dismissed the approval): before reporting
+  a change ready to commit, push or open a pull request, the agent reads
+  its whole diff against the base as the repo's reviewers would
+  (correctness and edge cases, the repo's rules, docs, changelog and
+  tests in step, nothing out of scope or stray, what reviewers flagged
+  on recent pull requests), fixes what it finds, reruns the tests and
+  reports what it checked, fixed and left open; the session calls a
+  change ready only once the report has that review with nothing open,
+  and asks again after the code changes. Where it's carried: the global
+  instructions' "Repo sessions and repo agents" (every coding agent and
+  repo session, with private-cradle), the `contribute` preview's point 4
+  (a session's own review where no agent made the change), and a hard
+  rule and a report line in every code agent (an agent whose description
+  says it "edits code"; `scripts/check` asserts the rule's heading, as
+  for tests). Test `self_review_rule`. A subagent has no `/code-review`
+  (no Skill tool), so the agent's review is its own read, not that
+  skill.
 - **gh is read-only in the work org's repos for every agent; the user's own
   sessions are read/write** (the user's standing rule, 2026-11-27; main
   sessions freed 2026-12-03).

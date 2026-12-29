@@ -3360,6 +3360,34 @@ pr_comment_rule() { # every machine: no PR comment or review goes out before the
   return "$bad"
 }
 check "Claude: every machine shows a PR comment or review word for word and posts it only after the user's OK" pr_comment_rule
+self_review_rule() { # every coding agent reviews its own diff before calling it ready; the session waits for that review (2026-12-29)
+  local f t want bad=0
+  t=$(tr '\n' ' ' <"$home3/.config/claude/CLAUDE.md" | tr -s ' ')
+  for want in "ensuring that no surprises will come up during human review" "We need to be just as diligent here" \
+    "The rule needs to live for all coding agents" \
+    "the agent reads its whole diff against the base as the repo's reviewers would" \
+    "what reviewers have flagged on the repo's recent pull requests (read-only)" \
+    "its report says what the review checked, what it fixed and what is left for the user to decide" \
+    "The session doesn't call a change ready to commit, push or open a pull request until the agent's report has that review with nothing left open"; do
+    grep -qF -- "$want" <<<"$t" || { echo "global instructions lack \"$want\""; bad=1; }
+  done
+  ! grep -qF 'The rule needs to live for all coding agents' "$home2/.config/claude/CLAUDE.md" || { echo "self-review rule without private-cradle"; bad=1; }
+  t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  for want in "4. the review: what a review of the whole diff, read as the repo's reviewers would, checked, found and fixed" \
+    "When a repo agent made the change, it's from the agent's report; otherwise it's yours" \
+    "A finding still open means no commit"; do
+    grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
+  done
+  # private-cradle's agents are checked where it's cloned; it isn't in this repo.
+  for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md; do
+    [[ -f $f ]] || continue
+    sed -n '1,/^---$/{/^description:/p;}' "$f" | grep -q 'edits code' || continue
+    grep -qF -- '- **Review your change before calling it ready**' "$f" || { echo "${f##*/}: edits code but has no self-review rule"; bad=1; }
+    grep -qE '^[0-9]+\. Review:' "$f" || { echo "${f##*/}: its report has no review line"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: every coding agent reviews its own change before calling it ready, and the session waits for that review" self_review_rule
 contribute_linear_refs() { # a Linear issue goes in a Refs: footer, never in the branch; footers in any order; build and ci both allowed
   local t want bad=0
   t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')

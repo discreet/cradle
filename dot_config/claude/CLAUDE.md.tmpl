@@ -258,6 +258,26 @@ conflict that needs judgment goes to the agent once the session has
 stopped at it; the agent resolves the files and runs the tests, and the
 session stages and continues. Taking one side whole, as the user said,
 stays git work. The hub hands the same work to the same agent.
+
+Every coding agent reviews its own change before calling it ready (the
+user's rules, 2026-12-29: "Before saying a commit is ready for push and
+PR it should validate by giving the code change a review and ensuring
+that no surprises will come up during human review", "We need to be
+just as diligent here" and "The rule needs to live for all coding
+agents", after reviewers and their own agents found issues in our pull
+requests more than once). Before reporting a change as ready to commit,
+push or open a pull request, the agent reads its whole diff against the
+base as the repo's reviewers would: correctness and edge cases (a rule
+too strict or too loose, an input that breaks it), the repo's rules,
+docs, changelog, comments and tests in step with the code, nothing out
+of scope or stray, and what reviewers have flagged on the repo's recent
+pull requests (read-only). It fixes what it finds, runs the tests
+again, and its report says what the review checked, what it fixed and
+what is left for the user to decide. The session doesn't call a change
+ready to commit, push or open a pull request until the agent's report
+has that review with nothing left open, and asks for it again whenever
+the code changes after it (a conflict resolved, a reviewer's comment
+addressed).
 {{- end }}
 
 # Tests
