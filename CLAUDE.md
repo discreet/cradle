@@ -1123,7 +1123,9 @@ proposed again without a reason. How a decision evolved is in git
   also gives such work its own agent run rather than a place in a longer
   batch (global instructions). Agents with a Linear tool other than a
   read are only the `linear` agent (the `projects` agent got
-  Linear's read tools the same day). Test: `agent_messages`.
+  Linear's read tools the same day, and the repo agents on 2026-12-29:
+  `SearchEntities`, `RetrieveEntities`, `ListIssues`, after one answered
+  from a stale mirror). Tests: `agent_messages`, `linear_tool_names`.
 - **Validate before the user acts** (the user's rule, 2026-12-15, word for
   word: "Be better about validating what you find. You could have had me
   delete something that wasn't necessary", after the hub sent them to

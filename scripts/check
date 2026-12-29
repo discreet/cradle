@@ -3379,7 +3379,7 @@ agent_messages() { # an agent may message only the hub ("main"), for an urgent p
   return "$bad"
 }
 check "Claude: agents message only the hub, for urgent parts; only the linear agent writes Linear; urgent work gets its own run" agent_messages
-linear_tool_names() { # Linear's tools under their current names (2026-12-29: the old snake_case ones left the linear agent with none); the linear agent's writes are ones linear-guard checks
+linear_tool_names() { # Linear's tools under their current names (2026-12-29: the old snake_case ones left the linear agent with none); repo agents read Linear; the linear agent's writes are ones linear-guard checks
   local f tools short bad=0 writes listed
   for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md "$pcdir"/claude/journal-tools; do
     [[ -f $f ]] || continue
@@ -3396,6 +3396,15 @@ linear_tool_names() { # Linear's tools under their current names (2026-12-29: th
       <(grep -oE '^mcp__claude_ai_Linear__[A-Za-z_]+$' <<<"$tools" | sed 's/^mcp__[A-Za-z_]*__//' | sort) >/dev/null ||
       { echo "${f##*/}: Linear tools differ between the plugin's and the connector's names"; bad=1; }
   done
+  # Repo agents read Linear live, never a mirror (the user's "Fix the setup friction and try again", 2026-12-29).
+  local name
+  while read -r name _; do
+    [[ -z $name || $name == \#* || ! -f $pcdir/claude/agents/$name.md ]] && continue
+    for short in SearchEntities RetrieveEntities; do
+      sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/$name.md" | grep -q "mcp__plugin_linear_linear__$short" ||
+        { echo "repo agent $name can't $short"; bad=1; }
+    done
+  done < <(cat "$pcdir/claude/repos/checkouts" 2>/dev/null)
   [[ -f $pcdir/claude/agents/linear.md ]] || return "$bad"
   writes=$(/usr/bin/python3 -I -c 'import runpy, sys; print("\n".join(sorted(runpy.run_path(sys.argv[1], run_name="check")["WRITES"])))' \
     "$repo/dot_local/bin/executable_linear-guard") || { echo "can't read linear-guard's WRITES"; return 1; }
@@ -3411,7 +3420,7 @@ linear_tool_names() { # Linear's tools under their current names (2026-12-29: th
   done
   return "$bad"
 }
-check "Claude: agents and the journal name Linear's current tools; the linear agent's writes are linear-guard's" linear_tool_names
+check "Claude: agents and the journal name Linear's current tools; repo agents read Linear; the linear agent's writes are linear-guard's" linear_tool_names
 repo_rules_split() { # each listed repo agent reads its shared rules and notes first; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
   # private-cradle is checked where it's cloned; it isn't in this repo.
   local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0 body want t
