@@ -31,7 +31,9 @@ body and footer line at most 72 (a line with no spaces, such as a long
 URL, may run over). The summary's description is in the imperative mood
 ("add", "fix", "remove", not "added" or "adds"). Where the repo's
 contributing guide (`CONTRIBUTING.md` at its root, under `.github/` or `docs/`, or one its README or CLAUDE.md
-points to) or its own commit lint is stricter, follow that. Branches are
+points to) or its own commit lint is stricter, follow that; the preview's
+point 0 ("One preview, one answer") reads them first and names each rule
+that wins. Branches are
 `<type>/<short-kebab-description>`, with no issue ID in them.
 
 `build` (the build system, packaging, dependencies) and `ci` (pipelines
@@ -66,8 +68,14 @@ gets (a repo's CLAUDE.md or its agent may say, e.g. membership changes are
 The body is structured, not paragraphs of prose ("the commit messages
 are good in terms on information and content, but the format is
 unappealing", then, on the format below, "Hand it off and make it
-stick.", the user's rule, 2026-12-17). It's plain text: git and GitHub
-don't render markdown in a commit, so no headings or bold.
+stick.", the user's rule, 2026-12-17). The same text is the pull
+request's description (preview point 6), so it's plain-text-friendly
+markdown: `- ` bullets, backticks for code, paths and check names,
+labelled lines, and a blank line between labelled one-line facts so
+GitHub doesn't run them together; no headings or bold, which `git log`
+shows as clutter ("I still want the markdown formatting because it
+makes it easier to read for the reviewers.", the user's rule,
+2026-12-29).
 
 1. **The first paragraph says why,** in 2–3 lines.
 2. **Labelled sections follow, as needed:** `Removed:`, `Changed:`,
@@ -82,13 +90,16 @@ don't render markdown in a commit, so no headings or bold.
 6. **Aim for about 25 lines of body.** The commit says what changed and
    why, and doesn't repeat what the diff shows. The exhaustive inventory
    (every file touched, every reworded comment, edge cases) never goes
-   in the commit. For a large change it goes in the pull request's
-   description, where markdown renders, as a reference for reviewers'
-   due diligence; an everyday change has none ("For large scale changes
+   in the commit. For a large change it follows the body in the pull
+   request's description, where markdown renders, in addition to the
+   body, never in place of it, as a reference for reviewers' due
+   diligence; an everyday change has none ("For large scale changes
    like PR #62 the full inventory is useful in the description, but
    should still be kept out of the commit. It is more of a reference
    point for reviewers to do their due dilligence. It is overkill for
-   your every day changes.", the user's rule, 2026-12-17).
+   your every day changes.", the user's rule, 2026-12-17; "For larger
+   PRs the PR description should also include a markdown inventory
+   list; that should be in addition to, not replacing.", 2026-12-29).
 
 ```
 chore: remove undeployed cloud and cluster code
@@ -103,13 +114,13 @@ Removed:
   and the apps that ran on it
 
 Kept:
-- the dev box module: its security group is live
+- `modules/dev-box`: its security group is live
 
-Plan: no changes (the .tf edits are comments and descriptions only).
+Plan: no changes (the `.tf` edits are comments and descriptions only).
 
 Tests:
-- tests/docs (new): links resolve, removed code stays gone
-- the test runner 7/7, tflint and actionlint pass
+- `tests/docs` (new): links resolve, removed code stays gone
+- the test runner 7/7, `tflint` and `actionlint` pass
 
 Refs: ABC-5
 Signed-off-by: A Person <person@example.com>
@@ -197,8 +208,24 @@ only when the user's answer covers it.
 
 Make the change and its tests (the global instructions' "Tests": the
 repo's tests run and pass, new or changed code covered, in the same
-commit), then show everything in one message and wait:
+commit), then show everything in one message and wait.
 
+**Read the repo's contributing guide first, every time,** before writing
+the commit message or the pull request description: `CONTRIBUTING.md`
+at the root, under `.github/` or `docs/`, or one the README or CLAUDE.md
+points to, and its commit-lint config if it has one (a commitlint file,
+a commit or PR-title check under `.github/workflows/`, a commit-msg
+hook). Its rules win where they're stricter than this skill's ("Make
+sure that does not happen again.", the user's rule, 2026-12-29, after a
+session never read a repo's guide, which says the squash-merged pull
+request description is the commit body, and opened one whose reworded
+description dropped the sign-off and failed the repo's commit check).
+
+0. the contributing guide: the file read, by path (and the lint config,
+   if any), and each of its rules that overrides this skill's defaults,
+   for example "PR description = commit body", trailers required in the
+   description, "title = subject"; or that the repo has none. A preview
+   without this point isn't ready;
 1. the branch name;
 2. the diff (`git diff`, or a summary with the key hunks for a long one;
    for a branch with work commits, its whole diff against the base), led
@@ -224,10 +251,20 @@ commit), then show everything in one message and wait:
    Its subject is also the pull request's title. On a branch with work
    commits it's the message of the single squashed commit, and the
    squash happens after the answer, just before the push;
-6. when a pull request may be opened, its description: the commit
-   body's why, sections and tests in markdown, and, for a large change
-   only, an inventory section for reviewers (point 6 of "Commit
-   body").
+6. when a pull request may be opened, its description: the commit body
+   exactly as committed, every line and footer, nothing reworded and
+   nothing added, so a squash merge puts the approved message on the
+   default branch. The body is written to read well both ways:
+   plain-text-friendly markdown (`- ` bullets, backticks for code,
+   labelled lines; no headings or bold), so GitHub renders it for
+   reviewers. For a large change only, a markdown inventory for
+   reviewers follows the body (point 6 of "Commit body"), in addition
+   to it, never in place of it. After amending a branch's commit,
+   update its pull request's description to match. The session's pull
+   request attribution line counts as added, so it stays out; the
+   commit's own footers carry any attribution ("The commit message and
+   the PR description should be the exact same.", the user's rule,
+   2026-12-29).
 
 Leave out what the user gave exactly. Ask how far to go: commit; commit and
 push; or commit, push and open the pull request. Do exactly that much.
@@ -236,6 +273,14 @@ anything, show only what changed and ask again.
 
 After pushing or opening the pull request, give its link and the commit's
 short hash.
+
+**An approved pull request isn't announced** ("For any coding agent, if
+a PR is approved prior to sending the slack message the message is not
+needed", the user's rule, 2026-12-29). Where a repo has each opened pull
+request announced for review (a Slack post its repo notes describe,
+shown word for word for the user's OK), read `gh pr view <n> --json
+reviewDecision` before drafting the post and again before sending it;
+at `APPROVED`, don't post, and say it was skipped and why.
 
 ## Reviewers
 

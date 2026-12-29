@@ -117,8 +117,13 @@ be missing on the next machine. When one turns up there, move it here.
 - **The body is structured, not paragraphs of prose** (the user's rule,
   2026-12-17, word for word: "the commit messages are good in terms on
   information and content, but the format is unappealing", then, on the
-  format below, "Hand it off and make it stick."), in every repo. Plain
-  text, since git and GitHub don't render markdown in a commit: (1) a
+  format below, "Hand it off and make it stick."), in every repo.
+  Plain-text-friendly markdown (`- ` bullets, backticks for code, paths
+  and check names, labelled lines; no headings or bold), since in other
+  repos the same text is the pull request's description, which GitHub
+  renders (the user, 2026-12-29, word for word: "I still want the
+  markdown formatting because it makes it easier to read for the
+  reviewers."): (1) a
   first paragraph of 2–3 lines saying why; (2) labelled sections as
   needed, `Removed:`, `Changed:`, `Kept:`, `Not changed:`, each alone on
   its line and holding `- ` bullets whose wrapped lines are indented two
@@ -129,7 +134,8 @@ be missing on the next machine. When one turns up there, move it here.
   what changed and why without repeating the diff. The exhaustive
   inventory (every file, every reworded comment, edge cases) never goes
   in the commit; only a large change's pull request description, where
-  markdown renders, carries it, as a reference for reviewers' due
+  markdown renders, carries it after the body, in addition to it, as a
+  reference for reviewers' due
   diligence, and an everyday one has none (the user, 2026-12-17, word
   for word: "For large scale changes like PR #62 the full inventory is
   useful in the description, but should still be kept out of the commit.
@@ -188,6 +194,8 @@ and every tag.
 | The Notion workspace every Notion call passes | the ID in private-cradle's `claude/notion.md` ("Workspace"), pointed to by the global instructions' "Notion" (with private-cradle); test `notion_workspace_id` |
 | Rules for posting to a pull request (comments, reviews, replies) | the global instructions' "Git changes" (`dot_config/claude/CLAUDE.md.tmpl`, every machine) and the `contribute` skill's "Comments and reviews"; test `pr_comment_rule` |
 | How commit messages are written (summary, structured body) | "Commits and releases" above (this repo and the rule's quotes), the `contribute` skill's "Names and messages" and "Commit body" (every other repo), a one-line pointer in the global instructions' "Git changes", and a line in a repo agent's file that spells out the format for its proposed messages (private-cradle); `.githooks/commit-msg` checks this repo's; tests `commit_msg_hook` and `commit_body_format` |
+| A pull request's description (the commit body word for word) and reading a repo's contributing guide before a commit | the `contribute` skill's "One preview, one answer" (the paragraph before the list, points 0 and 6) and "Commit body"; test `contribute_pr_description` |
+| Announcing an opened pull request for review (skipped once it's approved) | the generic rule in the `contribute` skill's "One preview, one answer" (after the list), test `contribute_pr_announcement`; each repo's channel, reviewers and Slack IDs in private-cradle's `claude/repos/<name>-notes.md` |
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | The review a code change gets before it's called ready for a commit, push or pull request | the global instructions' "Repo sessions and repo agents" (its last paragraph), the `contribute` skill's preview point 4, and each code agent's `**Review your change before calling it ready**` hard rule and report line (private-cradle); test `self_review_rule` |
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
@@ -484,9 +492,35 @@ proposed again without a reason. How a decision evolved is in git
   both allowed, as distinct types ("Allow ci and build, those are two
   distinct parts of shipping code"); signing is git's config, checked
   after; one preview (branch, diff, the message,
-  whose summary is the PR's title, and the PR's description: the
-  body's content in markdown, plus an inventory for reviewers on a
-  large change only) and one answer on how far to go; a PR only when asked. **Only the
+  whose summary is the PR's title, and the PR's description) and one
+  answer on how far to go; a PR only when asked. **The PR description
+  is the commit body, word for word** (the user's rules, 2026-12-29,
+  word for word: "The commit message and the PR description should be
+  the exact same. For larger PRs the PR description should also include
+  a markdown inventory list; that should be in addition to, not
+  replacing." and "I still want the markdown formatting because it
+  makes it easier to read for the reviewers.", after a session opened
+  a pull request whose description reworded the body, added an
+  attribution line and dropped the sign-off, failing the repo's commit
+  check on a squash-merging repo): every line and footer, nothing
+  reworded or added, kept in step after an amend; the body is
+  plain-text-friendly markdown so it renders; a large change's
+  inventory follows it, never replaces it. **The repo's contributing
+  guide is read before every preview** (the user, same day: "you also
+  missed following the repos CONTRIBUTING.md even though it was in the
+  skill. Make sure that does not happen again."): the guide and any
+  commit-lint config, and the preview's point 0 names the file and the
+  rules that override the skill, or says there's none. Test
+  `contribute_pr_description`. Rejected: the body's content rewritten
+  as markdown for the description (8f29b98 to 2026-12-29). **An
+  approved pull request isn't announced** (the user's rule,
+  2026-12-29, word for word: "For any coding agent, if a PR is approved
+  prior to sending the slack message the message is not needed"): where
+  a repo's notes (private-cradle) have each opened pull request posted
+  for review, `gh pr view <n> --json reviewDecision` is read before the
+  post is drafted and again before it's sent, and at `APPROVED` it's
+  skipped and the report says so; the repo notes keep each channel and
+  its reviewers. Test `contribute_pr_announcement`. **Only the
   reviewers the user names** (the user's rule, 2026-12-14: "Only add
   reviewers I specify. If I don't specify, then you may add reviewers
   based on CODEOWNERS"): GitHub requests a changed path's code owners on

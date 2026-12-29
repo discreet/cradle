@@ -3429,7 +3429,6 @@ commit_body_format() { # every repo's commit body is structured: why, labelled b
     { echo "cradle-maintainer lacks the structured body"; bad=1; }
   f=$repo/dot_config/claude/skills/contribute/SKILL.md
   grep -qF "message = PR text" "$repo/README.md" && { echo "README still says the commit message is the PR text"; bad=1; }
-  grep -qF "nothing added" "$f" && { echo "contribute still makes the PR body the commit body"; bad=1; }
   # the skill's example passes the hook and has every part
   awk '/^## Commit body/ { s = 1 } s && /^```$/ { if (c++) exit; next } s && c == 1' "$f" >"$tmp/example-msg"
   "$repo/.githooks/commit-msg" "$tmp/example-msg" || { echo "contribute's example fails the commit-msg hook"; bad=1; }
@@ -3439,6 +3438,47 @@ commit_body_format() { # every repo's commit body is structured: why, labelled b
   return "$bad"
 }
 check "Claude: commit bodies are structured (why, bullet sections, Tests: as bullets) in every repo" commit_body_format
+contribute_pr_description() { # the PR description is the commit body word for word; the contributing guide is read before every preview (2026-12-29)
+  local f t want bad=0
+  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+    t=$(tr '\n' ' ' <"$f" | tr -s ' ')
+    for want in "The commit message and the PR description should be the exact same." \
+      "that should be in addition to, not replacing." \
+      "I still want the markdown formatting because it makes it easier to read for the reviewers." \
+      "Plain-text-friendly markdown" "Make sure that does not happen again."; do
+      grep -qiF -- "$want" <<<"$t" || { echo "${f#"$repo"/} lacks \"$want\""; bad=1; }
+    done
+    grep -qF "don't render markdown in a commit" <<<"$t" && { echo "${f#"$repo"/} still calls the body plain text"; bad=1; }
+  done
+  t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  for want in "**Read the repo's contributing guide first, every time,** before writing the commit message or the pull request description" \
+    "0. the contributing guide: the file read, by path" "or that the repo has none. A preview without this point isn't ready;" \
+    "the preview's point 0 (\"One preview, one answer\") reads them first" \
+    "6. when a pull request may be opened, its description: the commit body exactly as committed, every line and footer, nothing reworded and nothing added, so a squash merge puts the approved message on the default branch." \
+    "For a large change only, a markdown inventory for reviewers follows the body (point 6 of \"Commit body\"), in addition to it, never in place of it." \
+    "After amending a branch's commit, update its pull request's description to match." \
+    "The session's pull request attribution line counts as added, so it stays out"; do
+    grep -qF -- "$want" <<<"$t" || { echo "contribute skill lacks \"$want\""; bad=1; }
+  done
+  grep -qF "body's why, sections and tests in markdown" <<<"$t" && { echo "contribute still rewrites the body for the PR description"; bad=1; }
+  return "$bad"
+}
+check "contribute: the PR description is the commit body word for word, and the repo's contributing guide is read before every preview" contribute_pr_description
+contribute_pr_announcement() { # a PR already approved gets no review announcement (2026-12-29)
+  local f t want bad=0
+  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+    t=$(tr '\n' ' ' <"$f" | tr -s ' ')
+    for want in "For any coding agent, if a PR is approved prior to sending the slack message the message is not needed" \
+      "\`gh pr view <n> --json reviewDecision\`" "\`APPROVED\`"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${f#"$repo"/} lacks \"$want\""; bad=1; }
+    done
+  done
+  t=$(tr '\n' ' ' <"$repo/dot_config/claude/skills/contribute/SKILL.md" | tr -s ' ')
+  grep -qF "before drafting the post and again before sending it" <<<"$t" ||
+    { echo "contribute skill doesn't check the approval before drafting and before sending"; bad=1; }
+  return "$bad"
+}
+check "contribute: a pull request already approved isn't announced for review" contribute_pr_announcement
 gh_stdout_only() { # every machine: gh's output is read from stdout alone, since gh prints agent hints on stderr
   local h t bad=0
   for h in "$home" "$home2" "$home3"; do
