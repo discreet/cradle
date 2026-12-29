@@ -972,6 +972,8 @@ EOF
 0|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 0|UpdateProject|{"project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "projectRelations": [{"isBlocking": "bbbbbbbb-0000-4000-8000-000000000002"}, {"startsWith": "aaaaaaaa-0000-4000-8000-000000000003"}, {"endsWith": "1a1a1a1a-0000-4000-8000-000000000002"}]}
 0|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "projectRelations": [{"isBlockedBy": "1a1a1a1a-0000-4000-8000-000000000001"}]}
+0|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+0|UpdateProject|{"project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "projectRelations": [{"unrelatedTo": "bbbbbbbb-0000-4000-8000-000000000002"}, {"isBlocking": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 2|UpdateIssue|{"issue": {"id": "0b0b0b0b-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
 2|UpdateIssue|{"issue": {"id": "cccccccc-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
 2|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isRelatedTo": "cccccccc-0000-4000-8000-000000000001"}]}
@@ -984,7 +986,11 @@ EOF
 2|UpdateProject|{"project": {"id": "cccccccc-0000-4000-8000-000000000001"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 2|UpdateProject|{"project": {"id": "P-BBB-7"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "P-AAA-4"}]}
-2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "cccccccc-0000-4000-8000-000000000001"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "1b1b1b1b-0000-4000-8000-000000000001"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "P-AAA-4"}]}
+2|UpdateProject|{"project": {"id": "P-BBB-7"}, "projectRelations": [{"unrelatedTo": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "cccccccc-0000-4000-8000-000000000001"}, "projectRelations": [{"unrelatedTo": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"dependsOn": "aaaaaaaa-0000-4000-8000-000000000003"}]}
 2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003", "isBlocking": "bbbbbbbb-0000-4000-8000-000000000003"}]}
 2|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "projectRelations": [{"isBlocking": "cccccccc-0000-4000-8000-000000000001"}]}

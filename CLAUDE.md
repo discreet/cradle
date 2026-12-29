@@ -1053,13 +1053,13 @@ proposed again without a reason. How a decision evolved is in git
   should fix this friction for projects that I own", after the guard
   refused a "blocked by" between two projects of one listed team):
   `projectRelations` on `CreateProject` or `UpdateProject` (blocks,
-  blocked by, starts or ends with) passes when the project and every
-  related one are UUIDs that `linear-admin resolve` places wholly in
-  listed teams, all in the one lookup; a related project in any other
-  team, a `P-KEY-n` (lead team only) and removing a relation
-  (`unrelatedTo`, the user's in Linear) are refused (test
-  `linear_guard`). A milestone, comment or document by
-  its own id still isn't placed. What the connector can't do (workflow states, templates,
+  blocked by, starts or ends with, and removing one with `unrelatedTo`:
+  the user's words, the same day, "Yes Claude can remove dependencies
+  in my teams projects") passes when the project and every related one
+  are UUIDs that `linear-admin resolve` places wholly in listed teams,
+  all in the one lookup; a related project in any other team and a
+  `P-KEY-n` (lead team only) are refused (test `linear_guard`). A
+  milestone, comment or document by its own id still isn't placed. What the connector can't do (workflow states, templates,
   team labels, triage and cycles, issue links, since the connector's
   relation reads are stale or incomplete and a link should be verified,
   edits to an existing milestone, 2026-12-10, since the guard can't

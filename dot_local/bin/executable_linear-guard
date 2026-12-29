@@ -16,9 +16,9 @@
 # script, read-only): an issue by its team, a project by every team it's
 # in, each of which must be listed; a failed or empty lookup refuses. A
 # project dependency (CreateProject's or UpdateProject's projectRelations:
-# isBlocking, isBlockedBy, startsWith, endsWith) passes only when the
-# project and every related one are UUIDs Linear places wholly in listed
-# teams; removing one (unrelatedTo) is the user's, in Linear. A
+# isBlocking, isBlockedBy, startsWith, endsWith, and unrelatedTo, which
+# removes one) passes only when the project and every related one are
+# UUIDs Linear places wholly in listed teams. A
 # target that can't be told otherwise (a name or slug; an update by a
 # comment's, document's or milestone's own id: a project named beside a
 # milestone id proves nothing; `linear-admin milestones update` checks it)
@@ -155,7 +155,7 @@ def check_project(value, allowed, blocked, uuids=None):
         raise Deny("project %s is led by team %s, which Claude may not write to" % (value, key))
 
 
-RELATIONS = ("isBlocking", "isBlockedBy", "startsWith", "endsWith")
+RELATIONS = ("isBlocking", "isBlockedBy", "startsWith", "endsWith", "unrelatedTo")
 
 
 def check_relations(v, uuids):
@@ -165,8 +165,6 @@ def check_relations(v, uuids):
         if not isinstance(r, dict) or len(r) != 1:
             raise Deny("project relation %r isn't one of %s" % (r, ", ".join(RELATIONS)))
         (how, other), = r.items()
-        if how == "unrelatedTo":
-            raise Deny("removing a project relation is the user's to do in Linear")
         if how not in RELATIONS:
             raise Deny("project relation %r isn't one of %s" % (how, ", ".join(RELATIONS)))
         if not isinstance(other, str) or not UUID.match(other.strip()):
