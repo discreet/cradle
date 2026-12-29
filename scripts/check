@@ -914,48 +914,82 @@ linear_guard() { # Linear writes only in the listed teams, in every session; the
     run "{\"tool_name\": \"$p$tool\", \"tool_input\": $json, \"agent_id\": \"a1\"}"; st=$?
     [[ $st == "$want" ]] || { echo "exit $st, not $want: $tool $json"; bad=1; }
   done <<'EOF'
-0|list_issues|{"team": "OLD"}
-0|get_issue|{"id": "OLD-1"}
-0|save_issue|{"team": "AAA", "title": "x"}
-2|save_issue|{"team": "Alpha Team", "title": "x"}
-0|save_issue|{"team": "22222222-2222-2222-2222-222222222222", "title": "x"}
-0|save_issue|{"id": "AAA-12", "state": "Todo", "addLabels": ["Bug"]}
-0|save_issue|{"id": "AAA-12", "team": "BBB"}
-0|save_issue|{"id": "BBB-3", "blockedBy": ["AAA-1"], "parentId": "BBB-1"}
-0|save_comment|{"issueId": "BBB-3", "body": "hi"}
-0|save_comment|{"projectId": "P-AAA-4", "body": "hi"}
-0|save_project|{"name": "p", "addTeams": ["BBB"]}
-0|save_project|{"id": "P-BBB-7", "state": "started"}
-0|save_issue_label|{"name": "Request", "teamId": "11111111-1111-1111-1111-111111111111"}
-0|save_issue_label|{"id": "Request", "teamId": "11111111-1111-1111-1111-111111111111", "color": "#fff"}
-0|save_milestone|{"project": "P-AAA-4", "name": "m"}
-0|save_document|{"team": "AAA", "title": "d"}
-2|save_issue|{"team": "ZZZ", "title": "x"}
-2|save_issue|{"team": "OLD", "title": "x"}
-2|save_issue|{"id": "OLD-5", "state": "Done"}
-2|save_issue|{"id": "AAA-12", "team": "OLD"}
-2|save_issue|{"id": "8c6a1e2f-0000-0000-0000-000000000000", "state": "Done"}
-2|save_issue|{"id": "AAA-12", "relatedTo": ["OLD-2"]}
-2|save_issue|{"state": "Done"}
-2|save_comment|{"issueId": "OLD-1", "body": "x"}
-2|save_comment|{"id": "c1", "body": "x"}
-2|save_comment|{"parentId": "c1", "body": "x"}
-2|save_project|{"id": "Some project name", "state": "started"}
-2|save_project|{"name": "p", "addTeams": ["AAA", "ZZZ"]}
-2|save_project|{"name": "p", "addTeams": ["AAA"], "addInitiatives": ["I-1"]}
-2|save_issue_label|{"name": "Request"}
-2|save_issue_label|{"id": "11111111-aaaa-bbbb-cccc-111111111111", "teamId": "11111111-1111-1111-1111-111111111111"}
-2|create_issue_label|{"name": "Shared"}
-2|save_status_update|{"id": "u1", "type": "project", "body": "x"}
-2|save_document|{"id": "d1", "content": "x"}
-2|save_milestone|{"id": "4b1c0f6e-0000-0000-0000-000000000000", "project": "P-AAA-4", "name": "m"}
-2|delete_comment|{"id": "c1"}
-2|retire_issue_label|{"id": "x"}
-2|save_initiative|{"name": "i"}
-2|share_issue|{"id": "AAA-1"}
+0|SearchEntities|{"queries": ["x"], "entityType": "Issue"}
+0|RetrieveEntities|{"entities": [{"type": "Issue", "id": "OLD-1"}]}
+0|DescribeEntityTypes|{}
+0|ListIssues|{"view": {"type": "All"}}
+0|GetCurrentUser|{}
+0|QueryIssueActivity|{}
+0|AggregateProjects|{}
+0|ReadSkillGuide|{}
+0|CreateIssue|{"team": {"key": "AAA"}, "title": "x"}
+0|CreateIssue|{"team": {"id": "22222222-2222-2222-2222-222222222222"}, "title": "x", "labels": [{"name": "Bug"}], "state": {"name": "Triage"}, "template": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}}
+0|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "parent": {"id": "AAA-1"}, "relationships": [{"isBlockedBy": "BBB-2"}]}
+0|UpdateIssue|{"issue": {"id": "AAA-12"}, "state": {"name": "Todo"}, "labels": [{"type": "add", "labels": [{"name": "Bug"}]}]}
+0|UpdateIssue|{"issue": {"id": "AAA-12"}, "team": {"key": "BBB"}}
+0|UpdateIssue|{"issue": {"id": "BBB-3"}, "issueRelations": [{"isBlockedBy": "AAA-1"}], "parent": {"id": "BBB-1"}}
+0|UpdateIssue|{"issue": {"id": "AAA-12"}, "links": [{"url": "https://example.com", "title": "x"}], "milestone": null}
+0|PostComment|{"target": {"type": "Issue", "id": "BBB-3"}, "body": "hi"}
+0|PostComment|{"target": {"type": "Project", "id": "P-AAA-4"}, "body": "hi"}
+0|CreateProject|{"name": "p", "teams": [{"id": "22222222-2222-2222-2222-222222222222"}]}
+0|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "leadTeam": {"key": "AAA"}}
+0|UpdateProject|{"project": {"id": "P-BBB-7"}, "priority": 2}
+0|UpdateProject|{"project": {"id": "P-BBB-7"}, "teams": [{"type": "add", "ids": ["11111111-1111-1111-1111-111111111111"]}]}
+0|CreateIssueLabel|{"name": "Request", "team": {"id": "11111111-1111-1111-1111-111111111111"}}
+0|CreateProjectMilestone|{"project": {"id": "P-AAA-4"}, "name": "m"}
+0|CreateProjectUpdate|{"projectId": "P-AAA-4", "body": "x"}
+0|CreateDocument|{"parent": {"type": "Team", "id": "AAA"}, "title": "d"}
+0|CreateDocument|{"parent": {"type": "Issue", "id": "AAA-3"}, "title": "d"}
+0|CreateAttachmentFromUpload|{"issue": {"id": "AAA-3"}, "assetUrl": "https://example.com/f"}
+2|CreateIssue|{"team": {"key": "Alpha Team"}, "title": "x"}
+2|CreateIssue|{"team": {"key": "ZZZ"}, "title": "x"}
+2|CreateIssue|{"team": {"key": "OLD"}, "title": "x"}
+2|CreateIssue|{"team": {"id": "99999999-9999-9999-9999-999999999999"}, "title": "x"}
+2|CreateIssue|{"title": "x"}
+2|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "project": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}}
+2|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "parent": {"id": "OLD-1"}}
+2|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "cycle": {"type": "current"}}
+2|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "sharedWith": [{"id": "8c6a1e2f-0000-4000-8000-000000000000"}]}
+2|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "delegate": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}}
+2|UpdateIssue|{"issue": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "state": {"name": "Done"}}
+2|UpdateIssue|{"issue": {"id": "OLD-5"}, "state": {"name": "Done"}}
+2|UpdateIssue|{"issue": {"id": "AAA-12"}, "team": {"key": "OLD"}}
+2|UpdateIssue|{"issue": {"id": "AAA-12"}, "issueRelations": [{"isRelatedTo": "OLD-2"}]}
+2|UpdateIssue|{"issue": {"id": "AAA-12"}, "milestone": {"type": "next"}}
+2|UpdateIssue|{"issue": {"id": "AAA-12"}, "shouldSyncSlackThread": true}
+2|UpdateIssue|{"state": {"name": "Done"}}
+2|PostComment|{"target": {"type": "Issue", "id": "OLD-1"}, "body": "x"}
+2|PostComment|{"target": {"type": "Issue", "id": "8c6a1e2f-0000-4000-8000-000000000000"}, "body": "x"}
+2|PostComment|{"target": {"type": "Comment", "id": "8c6a1e2f-0000-4000-8000-000000000000"}, "body": "x"}
+2|PostComment|{"target": {"type": "PullRequest", "id": "8c6a1e2f-0000-4000-8000-000000000000"}, "body": "x"}
+2|PostComment|{"target": {"type": "Issue", "id": "AAA-1"}, "body": "x", "addToReview": true}
+2|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}, {"id": "33333333-3333-3333-3333-333333333333"}]}
+2|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "initiative": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}}
+2|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "slackChannelName": "x"}
+2|UpdateProject|{"project": {"id": "Some project name"}, "priority": 2}
+2|UpdateProject|{"project": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "priority": 2}
+2|UpdateProject|{"project": {"id": "P-AAA-7"}, "teams": [{"type": "add", "ids": ["99999999-9999-9999-9999-999999999999"]}]}
+2|CreateIssueLabel|{"name": "Shared"}
+2|UpdateIssueLabel|{"label": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "name": "y"}
+2|CreateProjectMilestone|{"project": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "name": "m"}
+2|UpdateProjectMilestone|{"projectMilestone": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "name": "m"}
+2|CreateDocument|{"parent": {"type": "Initiative", "id": "8c6a1e2f-0000-4000-8000-000000000000"}, "title": "d"}
+2|CreateDocument|{"workspace": true, "title": "d"}
+2|CreateDocument|{"title": "d"}
+2|EditComment|{"comment": {"id": "8c6a1e2f-0000-4000-8000-000000000000"}, "body": "x"}
+2|UpdateDocument|{"id": "8c6a1e2f-0000-4000-8000-000000000000"}
+2|BulkUpdateIssue|{"issues": [{"id": "AAA-1"}]}
+2|DeleteComment|{"id": "8c6a1e2f-0000-4000-8000-000000000000"}
+2|RetireIssueLabel|{"id": "8c6a1e2f-0000-4000-8000-000000000000"}
+2|CreateInitiative|{"name": "i"}
+2|MergePullRequest|{"id": "8c6a1e2f-0000-4000-8000-000000000000"}
+2|GenerateReleaseNoteContent|{}
+2|save_issue|{"team": "AAA", "title": "x"}
+2|list_issues|{}
 EOF
-  run "{\"tool_name\": \"mcp__claude_ai_Linear__save_issue\", \"tool_input\": {\"team\": \"OLD\", \"title\": \"x\"}}"; st=$?
+  run "{\"tool_name\": \"mcp__claude_ai_Linear__CreateIssue\", \"tool_input\": {\"team\": {\"key\": \"OLD\"}, \"title\": \"x\"}}"; st=$?
   [[ $st == 2 ]] || { echo "the connector's name wasn't checked (exit $st)"; bad=1; }
+  run '{"tool_name": "mcp__claude_ai_Linear__SearchEntities", "tool_input": {}}' || { echo "the connector's read was refused"; bad=1; }
   # Bash: the key and API host are linear-admin's alone.
   while IFS='|' read -r want cmd; do
     run "$(jq -n --arg c "$cmd" '{tool_name: "Bash", tool_input: {command: $c}}')"; st=$?
@@ -991,16 +1025,20 @@ EOF
 2|cat > f <<\qEOF\q\nx\nEOF\nsecurity find-generic-password -s linear-admin -w
 2|cat > f <<\qEOF\q\nsecurity find-generic-password -s linear-admin -w
 EOF
-  if printf '%s' "{\"tool_name\": \"${p}save_issue\", \"tool_input\": {\"team\": \"AAA\"}}" | HOME=$l/nolist "$hook" 2>/dev/null; then
+  if printf '%s' "{\"tool_name\": \"${p}CreateIssue\", \"tool_input\": {\"team\": {\"key\": \"AAA\"}}}" | HOME=$l/nolist "$hook" 2>/dev/null; then
     echo "a write passed without the team list"; bad=1
   fi
   echo 'not json' | "$hook" 2>/dev/null; st=$?
   [[ $st == 2 ]] || { echo "bad input not refused (exit $st)"; bad=1; }
   # A missing script: reads still pass, writes are blocked.
   guard=${guard//$home3/$l/missing}
-  echo "{\"tool_name\": \"${p}list_issues\", \"tool_input\": {}}" | sh -c "$guard" 2>/dev/null || { echo "missing script blocked a read"; bad=1; }
-  echo "{\"tool_name\": \"${p}save_issue\", \"tool_input\": {\"team\": \"AAA\"}}" | sh -c "$guard" 2>/dev/null; st=$?
-  [[ $st == 2 ]] || { echo "missing script let a write through (exit $st)"; bad=1; }
+  for t in SearchEntities RetrieveEntities DescribeEntityTypes ListIssues GetCurrentUser QueryIssueActivity; do
+    echo "{\"tool_name\": \"${p}$t\", \"tool_input\": {}}" | sh -c "$guard" 2>/dev/null || { echo "missing script blocked a read: $t"; bad=1; }
+  done
+  for t in CreateIssue UpdateIssue PostComment DeleteIssue save_issue list_issues; do
+    echo "{\"tool_name\": \"${p}$t\", \"tool_input\": {\"team\": {\"key\": \"AAA\"}}}" | sh -c "$guard" 2>/dev/null; st=$?
+    [[ $st == 2 ]] || { echo "missing script let a write through (exit $st): $t"; bad=1; }
+  done
   return "$bad"
 }
 linear_admin() { # linear-admin changes only listed teams' states, templates, labels, settings, issue links, milestones and plain-link attachments, through a keychain key; refuses the rest
@@ -3255,6 +3293,7 @@ check "Claude: with private-cradle, every Notion call passes the workspace ID" n
 agent_messages() { # an agent may message only the hub ("main"), for an urgent part of its task; Linear writes are the linear agent's alone
   # private-cradle's agents are checked where it's cloned; it isn't in this repo.
   local f tools name body t bad=0
+  local linear_reads='((Search|Retrieve|Describe|List|Get|Read|Query|Aggregate)[A-Z][A-Za-z]*|ExtractImages|ViewImage|CheckTriageResponsibility)'
   for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md; do
     [[ -f $f ]] || continue
     name=$(sed -n '1,/^---$/{s/^name: *//p;}' "$f")
@@ -3268,19 +3307,52 @@ agent_messages() { # an agent may message only the hub ("main"), for an urgent p
       fi
     fi
     [[ $name == linear ]] && continue
-    ! grep -iE '__(linear|Linear)__' <<<"$tools" | grep -vqE '__(get|list)_[a-z_]+$' ||
+    ! grep -iE '__(linear|Linear)__' <<<"$tools" | grep -vqE "__$linear_reads\$" ||
       { echo "${f##*/}: a Linear tool that writes"; bad=1; }
   done
   # The recruiting agent sends urgent prep early; projects reads Linear (2026-12-15).
   if [[ -f $pcdir/claude/agents/recruiting.md ]]; then
     sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/recruiting.md" | grep -q 'SendMessage' || { echo "recruiting can't send urgent parts early"; bad=1; }
-    sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/projects.md" | grep -q 'mcp__claude_ai_Linear__get_issue' || { echo "projects can't read Linear issues"; bad=1; }
+    sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/projects.md" | grep -q 'mcp__plugin_linear_linear__RetrieveEntities' || { echo "projects can't read Linear issues"; bad=1; }
   fi
   t=$(tr '\n' ' ' <"$home/.config/claude/CLAUDE.md" | tr -s ' ')
   grep -qF 'Give work due within a couple of hours (an interview'"'"'s prep) its own agent run' <<<"$t" || { echo "hub lacks the urgent-work rule"; bad=1; }
   return "$bad"
 }
 check "Claude: agents message only the hub, for urgent parts; only the linear agent writes Linear; urgent work gets its own run" agent_messages
+linear_tool_names() { # Linear's tools under their current names (2026-12-29: the old snake_case ones left the linear agent with none); the linear agent's writes are ones linear-guard checks
+  local f tools short bad=0 writes listed
+  for f in "$repo"/dot_config/claude/agents/*.md* "$pcdir"/claude/agents/*.md "$pcdir"/claude/journal-tools; do
+    [[ -f $f ]] || continue
+    if [[ $f == *.md* ]]; then
+      tools=$(sed -n '1,/^---$/{s/^tools://p;}' "$f" | tr ',' '\n' | tr -d ' ')
+    else
+      tools=$(grep -v '^#' "$f")
+    fi
+    while read -r short; do
+      [[ -z $short || $short =~ ^[A-Z][A-Za-z]+$ ]] || { echo "${f##*/}: old Linear tool name $short"; bad=1; }
+    done < <(grep -oE '^mcp__(plugin_linear_linear|claude_ai_Linear)__[A-Za-z_]+$' <<<"$tools" | sed 's/^mcp__[A-Za-z_]*__//')
+    # Each tool under one name is there under the other, whichever the session loaded.
+    diff <(grep -oE '^mcp__plugin_linear_linear__[A-Za-z_]+$' <<<"$tools" | sed 's/^mcp__[A-Za-z_]*__//' | sort) \
+      <(grep -oE '^mcp__claude_ai_Linear__[A-Za-z_]+$' <<<"$tools" | sed 's/^mcp__[A-Za-z_]*__//' | sort) >/dev/null ||
+      { echo "${f##*/}: Linear tools differ between the plugin's and the connector's names"; bad=1; }
+  done
+  [[ -f $pcdir/claude/agents/linear.md ]] || return "$bad"
+  writes=$(/usr/bin/python3 -I -c 'import runpy, sys; print("\n".join(sorted(runpy.run_path(sys.argv[1], run_name="check")["WRITES"])))' \
+    "$repo/dot_local/bin/executable_linear-guard") || { echo "can't read linear-guard's WRITES"; return 1; }
+  listed=$(sed -n '1,/^---$/{s/^tools://p;}' "$pcdir/claude/agents/linear.md" | tr ',' '\n' | tr -d ' ' |
+    sed -n 's/^mcp__plugin_linear_linear__//p' | grep -vE '^((Search|Retrieve|Describe|List|Get|Read|Query|Aggregate)[A-Z][A-Za-z]*|ExtractImages|ViewImage|CheckTriageResponsibility)$' | sort)
+  [[ -n $listed ]] || { echo "the linear agent lists no Linear write"; bad=1; }
+  for short in $listed; do
+    grep -qx "$short" <<<"$writes" || { echo "the linear agent lists $short, which linear-guard refuses"; bad=1; }
+  done
+  for short in SearchEntities RetrieveEntities; do
+    sed -n '1,/^---$/{/^tools:/p;}' "$pcdir/claude/agents/linear.md" | grep -q "mcp__plugin_linear_linear__$short" ||
+      { echo "the linear agent can't $short"; bad=1; }
+  done
+  return "$bad"
+}
+check "Claude: agents and the journal name Linear's current tools; the linear agent's writes are linear-guard's" linear_tool_names
 repo_rules_split() { # each listed repo agent reads its shared rules and notes first; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
   # private-cradle is checked where it's cloned; it isn't in this repo.
   local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0 body want t

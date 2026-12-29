@@ -4,19 +4,22 @@
 # private-cradle's claude/linear-guard ("team <KEY> <ID> <name>"; "blocked
 # <KEY> <ID> <reason>" for a team refused outright).
 #
-# Linear's MCP tools: reads (get_*, list_*, search_*, whoami,
-# extract_images) pass everywhere. A write passes only when every team,
-# issue and project it names is one of the listed teams, read from the
-# tool input: a team by key or ID (names aren't unique, so they're refused);
-# an issue by identifier (KEY-123);
-# a project by identifier (P-KEY-123, KEY its lead team). A target that
-# can't be told (a UUID, a name or slug of an issue or project, an update
-# by a comment's, document's or milestone's own id: the guard never asks
-# Linear, so a project named beside a milestone id proves nothing;
-# `linear-admin milestones update` checks it) refuses the call, and so does every
-# write tool not listed in WRITES (deletes, archives, sharing,
-# initiatives, workspace labels, customers, diffs...): those are the
-# user's to make in Linear.
+# Linear's MCP tools (the plugin's and the claude.ai connector's names):
+# reads (Search*, Retrieve*, Describe*, List*, Get*, Read*, Query*,
+# Aggregate*, ExtractImages, ViewImage, CheckTriageResponsibility) pass
+# everywhere. A write passes only when every team, issue and project it
+# names is one of the listed teams, read from the tool input: a team by
+# key or ID (names aren't unique, so they're refused); an issue by
+# identifier (KEY-123); a project by identifier (P-KEY-123, KEY its lead
+# team). A target that can't be told (a UUID, which most of the tools'
+# issue and project fields take; a name or slug; an update by a comment's,
+# document's or milestone's own id: the guard never asks Linear, so a
+# project named beside a milestone id proves nothing; `linear-admin
+# milestones update` checks it) refuses the call, and so does a field it
+# can't place (cycles, milestones, releases, sharing, delegates,
+# initiatives, customers, Slack sync) and every write tool not listed in
+# WRITES (deletes, archives, bulk updates, initiatives, workspace labels,
+# pull requests...): those are the user's to make in Linear.
 #
 # Bash: Linear's API key lives in the macOS keychain (service
 # linear-admin, account api-key) for linear-admin alone. A `security`
@@ -49,28 +52,34 @@ RUNNERS = {"sh", "bash", "zsh", "dash", "fish", "eval", "exec", "source", ".", "
            "env", "sudo", "ssh", "python", "python3", "node", "deno", "bun", "ruby", "perl",
            "php", "osascript", "swift", "curl", "security", "linear-admin"}
 PREFIX = re.compile(r"^mcp__(plugin_linear_linear|claude_ai_Linear)__")
-READS = re.compile(r"^(get_|list_|search_|whoami$|extract_images$)")
+READS = re.compile(r"^((Search|Retrieve|Describe|List|Get|Read|Query|Aggregate)[A-Z]\w*|"
+                   r"ExtractImages|ViewImage|CheckTriageResponsibility)$")
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 ISSUE = re.compile(r"^([A-Za-z][A-Za-z0-9]*)-\d+$")
 PROJECT = re.compile(r"^P-([A-Za-z][A-Za-z0-9]*)-\d+$")
-ISSUE_FIELDS = ("parentId", "duplicateOf", "blocks", "blockedBy", "relatedTo",
-                "removeBlocks", "removeBlockedBy", "removeRelatedTo")
-TEAM_FIELDS = ("team", "teamId", "addTeams", "setTeams", "removeTeams", "leadTeam")
-# The write tools this guard can check, and which input names the target
-# of an update (an `id` that must be an issue or project identifier).
+# The write tools this guard can check: each field that names a target, and
+# its kind. A "*" kind counts the field as the call's target; the others
+# (a parent issue, issue relations) are checked but don't count.
 WRITES = {
-    "save_issue": "issue",
-    "save_comment": None,
-    "save_project": "project",
-    "save_issue_label": "label",
-    "create_issue_label": "label",
-    "save_milestone": None,
-    "save_status_update": None,
-    "save_document": None,
-    "create_attachment": None,
-    "prepare_attachment_upload": None,
-    "create_attachment_from_upload": None,
+    "CreateIssue": {"team": "team*", "project": "project*", "parent": "issue", "relationships": "issue"},
+    "UpdateIssue": {"issue": "issue*", "team": "team", "project": "project", "parent": "issue",
+                    "issueRelations": "issue"},
+    "PostComment": {"target": "entity*"},
+    "CreateProject": {"teams": "team*", "leadTeam": "team*"},
+    "UpdateProject": {"project": "project*", "teams": "team", "leadTeam": "team"},
+    "CreateIssueLabel": {"team": "team*"},
+    "CreateProjectMilestone": {"project": "project*"},
+    "CreateProjectUpdate": {"projectId": "project*"},
+    "CreateDocument": {"parent": "entity*"},
+    "PrepareFileUpload": {"issue": "issue*"},
+    "CreateAttachmentFromUpload": {"issue": "issue*"},
 }
+# Fields no write may carry: what they name can't be placed in a team, or
+# reaches past Linear (Slack), or is someone else's to decide.
+UNPLACEABLE = ("cycle", "milestone", "releases", "sharedWith", "delegate", "customerRequest",
+               "initiative", "createFromIssue", "projectRelations", "createSlackChannel",
+               "slackChannelName", "shouldSyncSlackThread", "shouldUnsyncSlackThread",
+               "parentDocument", "workspace", "personal", "addToReview")
 
 
 class Deny(Exception):
@@ -110,6 +119,8 @@ def check_team(value, allowed, blocked):
 
 def check_issue(value, allowed, blocked):
     m = ISSUE.match(str(value).strip())
+    if UUID.match(str(value).strip()):
+        raise Deny("issue %s is a UUID, which the guard can't place in a team without asking Linear" % value)
     if not m:
         raise Deny("issue %r can't be placed in a team: name it by identifier (KEY-123)" % value)
     key = m.group(1).upper()
@@ -121,6 +132,8 @@ def check_issue(value, allowed, blocked):
 
 def check_project(value, allowed, blocked):
     m = PROJECT.match(str(value).strip())
+    if UUID.match(str(value).strip()):
+        raise Deny("project %s is a UUID, which the guard can't place in a team without asking Linear" % value)
     if not m:
         raise Deny("project %r can't be placed in a team: name it by identifier (P-KEY-123)" % value)
     key = m.group(1).upper()
@@ -130,50 +143,61 @@ def check_project(value, allowed, blocked):
         raise Deny("project %s is led by team %s, which Claude may not write to" % (value, key))
 
 
+def refs(v):
+    """The ids, keys or identifiers a field's value names: a string, {"id"}
+    or {"key"}, a delta {"ids": [...]}, a relation {"isBlocking": ...}, or a
+    list of those."""
+    out = []
+    for x in as_list(v):
+        if isinstance(x, dict):
+            if "ids" in x:
+                out += [i.get("id") if isinstance(i, dict) else i for i in as_list(x["ids"])]
+            elif "key" in x or "id" in x:
+                out.append(x.get("key") or x.get("id"))
+            else:
+                out += [y for y in x.values() if isinstance(y, str)]
+        elif x not in (None, ""):
+            out.append(x)
+    return out
+
+
+CHECKS = {"team": check_team, "issue": check_issue, "project": check_project}
+ENTITY = {"Issue": "issue", "Project": "project", "Team": "team"}
+
+
 def check_mcp(tool, inp, allowed, blocked):
     short = PREFIX.sub("", tool)
     if READS.match(short):
         return
     if short not in WRITES:
         raise Deny("%s isn't a Linear write Claude makes; the user does it in Linear" % short)
-    targets = 0
-    for f in TEAM_FIELDS:
-        for v in as_list(inp.get(f)):
-            check_team(v, allowed, blocked)
-            targets += 1
-    for f in ("issue", "issueId") + ISSUE_FIELDS:
-        for v in as_list(inp.get(f)):
-            check_issue(v, allowed, blocked)
-            if f in ("issue", "issueId"):
-                targets += 1
-    for f in ("project", "projectId"):
-        for v in as_list(inp.get(f)):
-            check_project(v, allowed, blocked)
-            targets += 1
-    kind = WRITES[short]
-    if inp.get("id"):
-        if kind == "issue":
-            check_issue(inp["id"], allowed, blocked)
-            targets += 1
-        elif kind == "project":
-            check_project(inp["id"], allowed, blocked)
-            targets += 1
-        elif kind == "label":
-            if UUID.match(str(inp["id"])) or not inp.get("teamId"):
-                raise Deny("a label update must name the label and its team (teamId); "
-                           "workspace labels aren't Claude's to change")
-        else:
-            raise Deny("%s by its own id can't be placed in a team; the user does it in Linear" % short)
-    if kind == "label" and not inp.get("teamId"):
-        raise Deny("a label without teamId is a workspace label, which Claude doesn't create or change")
-    for f in ("initiative", "initiativeId", "addInitiatives", "setInitiatives", "removeInitiatives",
-              "workspace", "private", "parentDocument", "cycle", "statusUpdateId", "documentId", "milestoneId"):
+    for f in UNPLACEABLE:
         if inp.get(f):
             raise Deny("%s with %s can't be placed in a team" % (short, f))
-    if inp.get("parentId") and short == "save_comment":
-        raise Deny("a reply (parentId) can't be placed in a team; comment on the issue or project")
+    targets = 0
+    for f, kind in WRITES[short].items():
+        v = inp.get(f)
+        if not v:
+            continue
+        if kind == "entity*":  # {"type": "Issue", "id": ...}
+            k = ENTITY.get(v.get("type")) if isinstance(v, dict) else None
+            if not k or not v.get("id"):
+                raise Deny("%s on %r can't be placed in a team: use an issue, project or team"
+                           % (short, v.get("type") if isinstance(v, dict) else v))
+            CHECKS[k](v["id"], allowed, blocked)
+            targets += 1
+            continue
+        names = refs(v)
+        if not names:
+            raise Deny("%s's %s names nothing to check" % (short, f))
+        for n in names:
+            CHECKS[kind.rstrip("*")](n, allowed, blocked)
+        if kind.endswith("*"):
+            targets += 1
     if targets == 0:
         raise Deny("%s names no team, issue or project to check" % short)
+    if short == "CreateIssueLabel" and not inp.get("team"):
+        raise Deny("a label without its team is a workspace label, which Claude doesn't create")
 
 
 def strip_data_heredocs(cmd):

@@ -128,11 +128,12 @@
 {{-   $linearBash := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq 'api\.linear\.app|security[^|;&]*(linear-admin|api-key)|dump-keychain|LINEAR_ADMIN_'; then echo "Linear's API key is blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2; fi` (joinPath .chezmoi.homeDir ".local/bin/linear-guard") -}}
 {{-   $_ := set $hooks "PreToolUse" (list (dict "matcher" "Bash" "hooks" (list (dict "type" "command" "command" $guard) (dict "type" "command" "command" $aws) (dict "type" "command" "command" $linearBash)))) -}}
 {{- /*
-  linear-guard on Linear's MCP tools, in every session: reads pass, a
+  linear-guard on Linear's MCP tools, in every session: reads (Search*,
+  Retrieve*, Describe*, List*, Get*, Read*, Query*, Aggregate*...) pass, a
   write only for the teams private-cradle's claude/linear-guard lists.
   Missing or failing, every Linear tool except a read is blocked.
 */ -}}
-{{-   $linear := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq '"tool_name" *: *"mcp__[A-Za-z_]+__(get_|list_|search_|whoami"|extract_images")'; then exit 0; fi; echo "Linear writes are blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2` (joinPath .chezmoi.homeDir ".local/bin/linear-guard") -}}
+{{-   $linear := printf `h=%s; in=$(cat); if [ -x "$h" ]; then printf '%%s' "$in" | "$h"; s=$?; if [ $s -eq 0 ] || [ $s -eq 2 ]; then exit $s; fi; fi; if printf '%%s' "$in" | grep -Eq '"tool_name" *: *"mcp__[A-Za-z_]+__((Search|Retrieve|Describe|List|Get|Read|Query|Aggregate)[A-Z][A-Za-z]*|ExtractImages|ViewImage|CheckTriageResponsibility)"'; then exit 0; fi; echo "Linear writes are blocked: $h is missing or failed; chezmoi apply restores it" >&2; exit 2` (joinPath .chezmoi.homeDir ".local/bin/linear-guard") -}}
 {{-   $_ := set $hooks "PreToolUse" (append (get $hooks "PreToolUse") (dict "matcher" "mcp__plugin_linear_linear__.*|mcp__claude_ai_Linear__.*" "hooks" (list (dict "type" "command" "command" $linear)))) -}}
 {{- /*
   Claude's AWS credentials: AWS_PROFILE is the list's default read-only
