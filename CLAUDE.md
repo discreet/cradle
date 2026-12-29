@@ -711,7 +711,13 @@ proposed again without a reason. How a decision evolved is in git
     procedure from a dead one. Rejected: `skill_feedback` (a write tool
     in five agents' lists plus an allow rule for auto mode, and a
     separate call agents forget more easily than a line they already
-    write); agentdb's `uses` counter stays 0.
+    write); agentdb's `uses` counter stays 0. **A lesson pointing to a
+    procedure that's gone is flagged** (the user's "Fix the setup
+    friction", 2026-12-29, after an agent's `skill_get` on a deleted
+    procedure a lesson named returned null): `--stats` ends with the
+    lessons whose critique names a missing procedure (`procedures used:`,
+    "skill N", "procedure #N"), and the review rewrites or drops each
+    pointer with `agentdb-lesson edit` (test `agentdb_recall`).
     agentdb hides its delete tools unless the server allows them
     (`AGENTDB_MCP_ALLOW`); only `cradle-maintainer`'s own servers allow
     `agentdb_delete` and `skill_delete`, for the review and that cleanup.

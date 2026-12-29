@@ -107,6 +107,39 @@ if [[ ${1:-} == --stats ]]; then
         printf '%s\t%s\t%s\t%s\n' "$id" "${hook:-0}" "${u:-0}" "$name"
       done
   done
+  # Lessons that name a procedure no longer in agentdb (folded or deleted),
+  # in "procedures used:" or as "skill N"/"procedure #N": the review rewrites
+  # or drops the pointer (2026-12-29, after one sent an agent to a deleted one).
+  have=$(for db in personal work; do
+    [[ -s $HOME/.local/share/agentdb/$db.db ]] &&
+      sqlite3 -readonly "$HOME/.local/share/agentdb/$db.db" "select '$db:' || id from skills" 2>/dev/null
+  done | tr '\n' ' ')
+  echo "== lessons naming a missing procedure (db id missing)"
+  for db in personal work; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    sqlite3 -readonly -separator $'\t' "$file" \
+      "select id, replace(replace(replace(critique, char(9), ' '), char(10), ' '), char(13), ' ') from episodes order by id" 2>/dev/null |
+      awk -F'\t' -v db="$db" -v have="$have" '
+        function add(t,   d, n) {
+          d = t ~ /work/ ? "work" : t ~ /personal/ ? "personal" : db
+          n = t; gsub(/[^0-9]/, "", n)
+          if (!((d ":" n) in H) && index(" " out " ", " " d "#" n " ") == 0) out = out (out == "" ? "" : " ") d "#" n
+        }
+        BEGIN { k = split(have, a, " "); for (i = 1; i <= k; i++) H[a[i]] }
+        {
+          out = ""; s = $2
+          if (p = index(s, "procedures used")) {
+            u = substr(s, p + 15); e = index(u, ". "); if (e) u = substr(u, 1, e)
+            while (match(u, /(work|personal)?#[0-9]+/)) { add(substr(u, RSTART, RLENGTH)); u = substr(u, RSTART + RLENGTH) }
+          }
+          r = s
+          while (match(r, /([Ss]kill|[Pp]rocedure) \(?(work|personal)?#?[0-9]+/)) {
+            t = substr(r, RSTART, RLENGTH); r = substr(r, RSTART + RLENGTH); sub(/^[A-Za-z]+ \(?/, "", t); add(t)
+          }
+          if (out != "") printf "%s\t%s\t%s\n", db, $1, out
+        }'
+  done
   exit 0
 fi
 

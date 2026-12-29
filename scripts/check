@@ -2847,6 +2847,12 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
     echo "--stats: $out"
     return 1
   fi
+  # A lesson naming a procedure no longer there is listed for the review; one naming an existing one isn't.
+  sqlite3 "$h/.local/share/agentdb/personal.db" "insert into episodes values
+    (15, 'Pointed at a gone procedure', 'Followed skill 99 (folded since). Lessons used: none; procedures used: #3, #98.', 0.9, 1)"
+  out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats | sed -n '/^== lessons naming a missing procedure/,$p')
+  [[ $out == *$'\npersonal\t15\tpersonal#98 personal#99'* && $out != *$'personal\t14\t'* ]] ||
+    { echo "missing procedures: $out"; return 1; }
   echo 2020-01-01 >"$st/cradle/agentdb/reviewed"
   out=$(run s4 "ok")
   jq -e '.systemMessage | contains("review is due")' <<<"$out" >/dev/null || { echo "no review reminder: $out"; return 1; }
