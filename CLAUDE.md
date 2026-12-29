@@ -1007,9 +1007,20 @@ proposed again without a reason. How a decision evolved is in git
   `CreateDocument`, file attachments), and a field it can't place
   (cycles, milestones, releases, sharing, delegates, initiatives,
   customers, Slack sync) refused; agents list both prefixes' new names;
-  test `linear_tool_names`. Most of the new tools name an issue or
-  project only by UUID, which the guard can't place without asking
-  Linear, so such writes are refused for now. What the connector can't do (workflow states, templates,
+  test `linear_tool_names`. **A UUID is placed by asking Linear** (the
+  user's "2. A", 2026-12-29, changing "the guard never asks Linear"):
+  most of the new tools name an issue or project only by UUID, which
+  the guard can't place by itself, so before letting such a write
+  through it runs `linear-admin resolve` (read-only, the `linear-admin`
+  beside it), one call for all of a write's UUIDs and only once the
+  call passed every other check: an issue counts as its team, a project
+  as every team it's in, each of which must be listed (stricter than a
+  `P-KEY-n` identifier, which names the lead team only); a lookup that
+  fails, finds nothing or answers garbled refuses (tests `linear_guard`,
+  `linear_admin`). Rejected: matching UUIDs against the agent's
+  transcript of earlier reads (option B, fragile), and leaving those
+  writes to the user (option C). A milestone, comment or document by
+  its own id still isn't placed. What the connector can't do (workflow states, templates,
   team labels, triage and cycles, issue links, since the connector's
   relation reads are stale or incomplete and a link should be verified,
   edits to an existing milestone, 2026-12-10, since the guard can't

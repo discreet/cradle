@@ -29,12 +29,22 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
                                              [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
                                              [--before MILESTONE-UUID | --after MILESTONE-UUID]
+  linear-admin resolve [--issue UUID]... [--project UUID]...
+                                       (read-only; one JSON line per id: its kind and team keys)
+
+Resolve is what linear-guard asks before letting a connector write through:
+the connector names issues and projects by UUID, which the guard can't
+place in a team by itself. It prints {"id", "kind", "teams"} for each id
+(an issue's team; every team a project is in) once all are found, and
+refuses, printing nothing, when one isn't. It reads any team's items: the
+guard, not resolve, decides what may be written.
 
 Milestones: an existing milestone of a project led by a listed team (KEY in
 P-KEY-n), updated after Linear confirms the milestone is in that project
 and none of the project's teams is the blocked one. The connector's
-save_milestone can only create one (linear-guard can't place a milestone by
-its own id, since it never asks Linear). `issues milestone` moves an issue
+CreateProjectMilestone can only create one (linear-guard can't place a
+milestone by its own id; it asks Linear only to place an issue or project
+UUID, through `resolve`). `issues milestone` moves an issue
 of a listed team into a milestone of its own project, or out of its
 milestone (it stays in the project), and reads the issue back to confirm:
 the connector can't clear one (null is refused, "" changes nothing).
@@ -87,6 +97,9 @@ API = "https://api.linear.app/graphql"
 STATE_TYPES = ("backlog", "unstarted", "started", "completed", "canceled", "triage")
 COLORS = {"backlog": "#bec2c8", "unstarted": "#e2e2e2", "started": "#f2c94c",
           "completed": "#5e6ad2", "canceled": "#95a2b3", "triage": "#fc7840"}
+
+
+UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
 
 
 class Refuse(Exception):
@@ -698,11 +711,41 @@ def issue_milestone(a):
     say("Checked: %s's milestone is %s (updated %s)" % (ident, want or "none", after.get("updatedAt")))
 
 
+def resolve(a):
+    """Each issue's team, and each project's teams, by UUID; read-only."""
+    if a.dry_run:
+        raise Refuse("resolve only reads; --dry-run doesn't apply")
+    wanted = [("issue", i) for i in a.issue or []] + [("project", i) for i in a.project or []]
+    if not wanted:
+        raise Refuse("resolve takes --issue or --project UUIDs")
+    out = []
+    for kind, i in wanted:
+        if not UUID.match(i.strip()):
+            raise Refuse("resolve takes UUIDs; %r isn't one" % i)
+        if kind == "issue":
+            node = gql("query($id: String!) { issue(id: $id) { id team { key } } }", {"id": i.strip()}).get("issue")
+            keys = [((node or {}).get("team") or {}).get("key")]
+        else:
+            node = gql("query($id: String!) { project(id: $id) { id teams { nodes { key } } } }",
+                       {"id": i.strip()}).get("project")
+            keys = [t.get("key") for t in ((node or {}).get("teams") or {}).get("nodes", [])]
+        keys = [k for k in keys if k]
+        if not node or not keys:
+            raise Refuse("no %s %s, or it's in no team" % (kind, i))
+        out.append({"id": i.strip(), "kind": kind, "teams": keys})
+    for o in out:
+        print(json.dumps(o))
+
+
 def main():
     p = argparse.ArgumentParser(prog="linear-admin", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dry-run", action="store_true")
     sub = p.add_subparsers(dest="area", required=True)
+    r = sub.add_parser("resolve")
+    r.add_argument("--issue", action="append")
+    r.add_argument("--project", action="append")
+    r.add_argument("--dry-run", action="store_true", dest="dry_run_inner")
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
                "relations": ("list", "add", "remove"), "milestones": ("list", "update"),
@@ -749,6 +792,9 @@ def main():
     a = p.parse_args()
     a.dry_run = a.dry_run or a.dry_run_inner
     try:
+        if a.area == "resolve":
+            resolve(a)
+            return 0
         if a.area == "relations":
             relations(a)
             return 0

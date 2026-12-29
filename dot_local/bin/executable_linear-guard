@@ -11,11 +11,14 @@
 # names is one of the listed teams, read from the tool input: a team by
 # key or ID (names aren't unique, so they're refused); an issue by
 # identifier (KEY-123); a project by identifier (P-KEY-123, KEY its lead
-# team). A target that can't be told (a UUID, which most of the tools'
-# issue and project fields take; a name or slug; an update by a comment's,
-# document's or milestone's own id: the guard never asks Linear, so a
-# project named beside a milestone id proves nothing; `linear-admin
-# milestones update` checks it) refuses the call, and so does a field it
+# team). An issue or project UUID, which most of the tools' fields take,
+# is placed by asking Linear through `linear-admin resolve` (beside this
+# script, read-only): an issue by its team, a project by every team it's
+# in, each of which must be listed; a failed or empty lookup refuses. A
+# target that can't be told otherwise (a name or slug; an update by a
+# comment's, document's or milestone's own id: a project named beside a
+# milestone id proves nothing; `linear-admin milestones update` checks it)
+# refuses the call, and so does a field it
 # can't place (cycles, milestones, releases, sharing, delegates,
 # initiatives, customers, Slack sync) and every write tool not listed in
 # WRITES (deletes, archives, bulk updates, initiatives, workspace labels,
@@ -38,9 +41,11 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 
 LIST = os.path.expanduser("~/.config/private-cradle/claude/linear-guard")
+RESOLVER = os.path.join(os.path.dirname(os.path.realpath(__file__)), "linear-admin")
 KEY_READ = re.compile(r"\bsecurity\s+(-\S+\s+)*([a-z]+-[a-z-]+|export)\b.*(\blinear-admin\b|\bapi-key\b)|"
                       r"(\blinear-admin\b|\bapi-key\b).*\bsecurity\s+(-\S+\s+)*([a-z]+-[a-z-]+|export)\b|"
                       r"\bdump-keychain\b|api\.linear\.app|LINEAR_ADMIN_", re.S)
@@ -117,10 +122,11 @@ def check_team(value, allowed, blocked):
     raise Deny("team %r isn't one of the teams Claude may write to: name it by key or ID" % v)
 
 
-def check_issue(value, allowed, blocked):
+def check_issue(value, allowed, blocked, uuids=None):
     m = ISSUE.match(str(value).strip())
-    if UUID.match(str(value).strip()):
-        raise Deny("issue %s is a UUID, which the guard can't place in a team without asking Linear" % value)
+    if UUID.match(str(value).strip()) and uuids is not None:
+        uuids.append(("issue", str(value).strip()))
+        return
     if not m:
         raise Deny("issue %r can't be placed in a team: name it by identifier (KEY-123)" % value)
     key = m.group(1).upper()
@@ -130,10 +136,11 @@ def check_issue(value, allowed, blocked):
         raise Deny("issue %s is in team %s, which Claude may not write to" % (value, key))
 
 
-def check_project(value, allowed, blocked):
+def check_project(value, allowed, blocked, uuids=None):
     m = PROJECT.match(str(value).strip())
-    if UUID.match(str(value).strip()):
-        raise Deny("project %s is a UUID, which the guard can't place in a team without asking Linear" % value)
+    if UUID.match(str(value).strip()) and uuids is not None:
+        uuids.append(("project", str(value).strip()))
+        return
     if not m:
         raise Deny("project %r can't be placed in a team: name it by identifier (P-KEY-123)" % value)
     key = m.group(1).upper()
@@ -161,6 +168,35 @@ def refs(v):
     return out
 
 
+def resolve(uuids, allowed, blocked):
+    """Place each issue or project UUID by asking Linear; refuse unless all are found."""
+    if not uuids:
+        return
+    args = [RESOLVER, "resolve"]
+    for kind, v in uuids:
+        args += ["--" + kind, v]
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, timeout=45)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Deny("couldn't ask Linear which team a UUID is in (%s)" % e)
+    if r.returncode != 0:
+        raise Deny("couldn't ask Linear which team a UUID is in: %s"
+                   % (r.stderr.strip().splitlines() or ["exit %d" % r.returncode])[-1])
+    found = {}
+    for line in r.stdout.splitlines():
+        d = json.loads(line)
+        found[(d["kind"], d["id"].lower())] = d["teams"]
+    for kind, v in uuids:
+        keys = found.get((kind, v.lower()))
+        if not keys:
+            raise Deny("Linear didn't place %s %s in a team" % (kind, v))
+        for k in keys:
+            try:
+                check_team(k, allowed, blocked)
+            except Deny as e:
+                raise Deny("%s %s: %s" % (kind, v, e))
+
+
 CHECKS = {"team": check_team, "issue": check_issue, "project": check_project}
 ENTITY = {"Issue": "issue", "Project": "project", "Team": "team"}
 
@@ -174,7 +210,7 @@ def check_mcp(tool, inp, allowed, blocked):
     for f in UNPLACEABLE:
         if inp.get(f):
             raise Deny("%s with %s can't be placed in a team" % (short, f))
-    targets = 0
+    targets, uuids = 0, []
     for f, kind in WRITES[short].items():
         v = inp.get(f)
         if not v:
@@ -184,20 +220,27 @@ def check_mcp(tool, inp, allowed, blocked):
             if not k or not v.get("id"):
                 raise Deny("%s on %r can't be placed in a team: use an issue, project or team"
                            % (short, v.get("type") if isinstance(v, dict) else v))
-            CHECKS[k](v["id"], allowed, blocked)
+            if k == "team":
+                check_team(v["id"], allowed, blocked)
+            else:
+                CHECKS[k](v["id"], allowed, blocked, uuids)
             targets += 1
             continue
         names = refs(v)
         if not names:
             raise Deny("%s's %s names nothing to check" % (short, f))
         for n in names:
-            CHECKS[kind.rstrip("*")](n, allowed, blocked)
+            if kind.startswith("team"):
+                check_team(n, allowed, blocked)
+            else:
+                CHECKS[kind.rstrip("*")](n, allowed, blocked, uuids)
         if kind.endswith("*"):
             targets += 1
     if targets == 0:
         raise Deny("%s names no team, issue or project to check" % short)
     if short == "CreateIssueLabel" and not inp.get("team"):
         raise Deny("a label without its team is a workspace label, which Claude doesn't create")
+    resolve(uuids, allowed, blocked)  # last: a lookup only for a call that passed everything else
 
 
 def strip_data_heredocs(cmd):

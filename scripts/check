@@ -895,10 +895,31 @@ $stub/terraform -chdir=$real/fetches $i $e" ]] ||
   done
   return "$bad"
 }
-linear_guard() { # Linear writes only in the listed teams, in every session; the API key only through linear-admin; fails closed for writes alone
-  local hook=$home3/.local/bin/linear-guard l=$tmp/linear bad=0 want json st guard
+linear_guard() { # Linear writes only in the listed teams, in every session (a UUID placed by linear-admin resolve); the API key only through linear-admin; fails closed for writes alone
+  local hook=$tmp/linear/bin/linear-guard l=$tmp/linear bad=0 want json st guard
   [[ ! -e $home/.local/bin/linear-guard && ! -e $home/.local/bin/linear-admin ]] || { echo "installed without private-cradle"; bad=1; }
-  [[ -x $hook && -x $home3/.local/bin/linear-admin ]] || { echo "not installed with private-cradle"; return 1; }
+  [[ -x $home3/.local/bin/linear-guard && -x $home3/.local/bin/linear-admin ]] || { echo "not installed with private-cradle"; return 1; }
+  # The guard asks the linear-admin beside it; here a stand-in that logs each call and knows a few UUIDs.
+  mkdir -p "$l/bin" && cp "$home3/.local/bin/linear-guard" "$hook"
+  cat >"$l/bin/linear-admin" <<'EOF'
+#!/bin/sh
+echo "$*" >>"$(dirname "$0")/calls"
+[ "$1" = resolve ] || exit 2
+shift
+out=""
+while [ $# -gt 0 ]; do
+  case $2 in
+    aaaaaaaa-*) t='["AAA"]' ;; bbbbbbbb-*) t='["BBB"]' ;; 0b0b0b0b-*) t='["OLD"]' ;; cccccccc-*) t='["ZZZ"]' ;;
+    1a1a1a1a-*) t='["AAA", "BBB"]' ;; 1b1b1b1b-*) t='["AAA", "OLD"]' ;;
+    *) echo "linear-admin: refused: Linear refused: Entity not found" >&2; exit 2 ;;
+  esac
+  out="$out{\"id\": \"$2\", \"kind\": \"${1#--}\", \"teams\": $t}
+"
+  shift 2
+done
+printf '%s' "$out"
+EOF
+  chmod +x "$l/bin/linear-admin"; rm -f "$l/bin/calls"
   guard=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "mcp__plugin_linear_linear__.*|mcp__claude_ai_Linear__.*") | .hooks[0].command' \
     "$home3/.config/claude/settings.json") && [[ -n $guard ]] || { echo "MCP hook not registered"; return 1; }
   jq -e '.hooks.PreToolUse[] | select(.matcher == "Bash") | .hooks[2].command | contains("linear-guard")' \
@@ -941,6 +962,19 @@ linear_guard() { # Linear writes only in the listed teams, in every session; the
 0|CreateDocument|{"parent": {"type": "Team", "id": "AAA"}, "title": "d"}
 0|CreateDocument|{"parent": {"type": "Issue", "id": "AAA-3"}, "title": "d"}
 0|CreateAttachmentFromUpload|{"issue": {"id": "AAA-3"}, "assetUrl": "https://example.com/f"}
+0|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
+0|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isBlockedBy": "bbbbbbbb-0000-4000-8000-000000000001"}]}
+0|PostComment|{"target": {"type": "Issue", "id": "bbbbbbbb-0000-4000-8000-000000000001"}, "body": "x"}
+0|PostComment|{"target": {"type": "Project", "id": "1a1a1a1a-0000-4000-8000-000000000001"}, "body": "x"}
+0|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "parent": {"id": "aaaaaaaa-0000-4000-8000-000000000002"}}
+0|CreateProjectUpdate|{"projectId": "1a1a1a1a-0000-4000-8000-000000000001", "body": "x"}
+0|CreateProjectMilestone|{"project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "name": "m"}
+2|UpdateIssue|{"issue": {"id": "0b0b0b0b-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
+2|UpdateIssue|{"issue": {"id": "cccccccc-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
+2|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isRelatedTo": "cccccccc-0000-4000-8000-000000000001"}]}
+2|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isRelatedTo": "0b0b0b0b-0000-4000-8000-000000000001"}]}
+2|CreateProjectMilestone|{"project": {"id": "1b1b1b1b-0000-4000-8000-000000000001"}, "name": "m"}
+2|PostComment|{"target": {"type": "Project", "id": "1b1b1b1b-0000-4000-8000-000000000001"}, "body": "x"}
 2|CreateIssue|{"team": {"key": "Alpha Team"}, "title": "x"}
 2|CreateIssue|{"team": {"key": "ZZZ"}, "title": "x"}
 2|CreateIssue|{"team": {"key": "OLD"}, "title": "x"}
@@ -987,6 +1021,17 @@ linear_guard() { # Linear writes only in the listed teams, in every session; the
 2|save_issue|{"team": "AAA", "title": "x"}
 2|list_issues|{}
 EOF
+  rm -f "$l/bin/calls"
+  run '{"tool_name": "mcp__plugin_linear_linear__SearchEntities", "tool_input": {"queries": ["aaaaaaaa-0000-4000-8000-000000000001"]}}' || { echo "a read was refused"; bad=1; }
+  run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "team": {"key": "OLD"}}}'
+  [[ ! -s $l/bin/calls ]] || { echo "asked Linear for a read or a call already refused: $(cat "$l/bin/calls")"; bad=1; }
+  run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isBlockedBy": "bbbbbbbb-0000-4000-8000-000000000001"}]}}'
+  [[ $(cat "$l/bin/calls") == "resolve --issue aaaaaaaa-0000-4000-8000-000000000001 --issue bbbbbbbb-0000-4000-8000-000000000001" ]] || { echo "not one lookup for a call's UUIDs: $(cat "$l/bin/calls")"; bad=1; }
+  mv "$l/bin/linear-admin" "$l/bin/linear-admin.off"
+  run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}}}' && { echo "a UUID passed without the resolver"; bad=1; }
+  printf '#!/bin/sh\necho not-json\n' >"$l/bin/linear-admin"; chmod +x "$l/bin/linear-admin"
+  run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}}}' && { echo "a UUID passed on a garbled lookup"; bad=1; }
+  mv "$l/bin/linear-admin.off" "$l/bin/linear-admin"
   run "{\"tool_name\": \"mcp__claude_ai_Linear__CreateIssue\", \"tool_input\": {\"team\": {\"key\": \"OLD\"}, \"title\": \"x\"}}"; st=$?
   [[ $st == 2 ]] || { echo "the connector's name wasn't checked (exit $st)"; bad=1; }
   run '{"tool_name": "mcp__claude_ai_Linear__SearchEntities", "tool_input": {}}' || { echo "the connector's read was refused"; bad=1; }
@@ -1122,7 +1167,8 @@ class H(http.server.BaseHTTPRequestHandler):
             REL[:] = [r for r in REL if r[0] != v["id"]]
             data = {"issueRelationDelete": {"success": True}}
         elif "issue(id:" in q:
-            data = {"issue": node(v["id"])}
+            data = {"issue": node({"aaaaaaaa-0000-4000-8000-000000000001": "AAA-1",
+                                   "0b0b0b0b-0000-4000-8000-000000000001": "OLD-1"}.get(v["id"], v["id"]))}
         elif "projectMilestone(id:" in q:
             # m-1 is in P-AAA-1, m-2 in P-AAA-2; any other id is unknown.
             p = dict({"m-2": "p-2"}, **{m: "p-1" for m in ORDER}).get(v["id"])
@@ -1131,7 +1177,7 @@ class H(http.server.BaseHTTPRequestHandler):
             # P-AAA-1 and -2 are AAA's; P-AAA-3 is shared with the blocked OLD; P-AAA-4 is ZZZ's alone.
             tm = lambda *k: {"nodes": [{"id": TEAMS[x], "key": x} for x in k]}
             pr = {"P-AAA-1": ("p-1", tm("AAA")), "P-AAA-2": ("p-2", tm("AAA")), "P-AAA-3": ("p-3", tm("AAA", "OLD")),
-                  "P-AAA-4": ("p-4", tm("ZZZ"))}.get(v["id"])
+                  "P-AAA-4": ("p-4", tm("ZZZ"))}.get({"1a1a1a1a-0000-4000-8000-000000000001": "P-AAA-3"}.get(v["id"], v["id"]))
             data = {"project": {"id": pr[0], "name": "x", "teams": pr[1],
                                 "projectMilestones": {"nodes": [{"id": m, "name": "Restructure", "sortOrder": o}
                                     for m, o in sorted(ORDER.items(), key=lambda x: -x[1])]
@@ -1400,6 +1446,19 @@ EOF
   # The real keychain only ever goes to Linear: a local API needs a stand-in keychain.
   out=$(HOME=$l/home LINEAR_ADMIN_API=http://127.0.0.1:$port "$tool" states list --team AAA 2>&1); st=$?
   [[ $st == 2 && $out == *"for tests"* ]] || { echo "the real keychain went to a local API: $out"; bad=1; }
+  # resolve: read-only, any team's items by UUID, one JSON line each, nothing printed unless all are found.
+  local n; n=$(wc -l <"$l/requests")
+  out=$(la resolve --issue aaaaaaaa-0000-4000-8000-000000000001 --issue 0b0b0b0b-0000-4000-8000-000000000001 \
+    --project 1a1a1a1a-0000-4000-8000-000000000001) || { echo "resolve failed"; bad=1; }
+  [[ $out == '{"id": "aaaaaaaa-0000-4000-8000-000000000001", "kind": "issue", "teams": ["AAA"]}'$'\n''{"id": "0b0b0b0b-0000-4000-8000-000000000001", "kind": "issue", "teams": ["OLD"]}'$'\n''{"id": "1a1a1a1a-0000-4000-8000-000000000001", "kind": "project", "teams": ["AAA", "OLD"]}' ]] ||
+    { echo "resolve: $out"; bad=1; }
+  ! tail -n +"$((n + 1))" "$l/requests" | grep -qvE ' (issue|project)$' || { echo "resolve sent something other than a read"; bad=1; }
+  out=$(la resolve --issue aaaaaaaa-0000-4000-8000-000000000001 --issue cccccccc-0000-4000-8000-000000000001 2>/dev/null); st=$?
+  [[ $st == 2 && -z $out ]] || { echo "resolve of an unknown id: exit $st: $out"; bad=1; }
+  for args in "--issue AAA-1" "--dry-run --issue aaaaaaaa-0000-4000-8000-000000000001" ""; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la resolve $args >/dev/null 2>&1 && { echo "resolve accepted: $args"; bad=1; }
+  done
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return "$bad"
 }
