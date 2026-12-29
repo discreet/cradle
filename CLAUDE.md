@@ -1048,7 +1048,17 @@ proposed again without a reason. How a decision evolved is in git
   fails, finds nothing or answers garbled refuses (tests `linear_guard`,
   `linear_admin`). Rejected: matching UUIDs against the agent's
   transcript of earlier reads (option B, fragile), and leaving those
-  writes to the user (option C). A milestone, comment or document by
+  writes to the user (option C). **Project dependencies inside the
+  user's teams pass** (the user's words, 2026-12-29: "Cradle-maintainer
+  should fix this friction for projects that I own", after the guard
+  refused a "blocked by" between two projects of one listed team):
+  `projectRelations` on `CreateProject` or `UpdateProject` (blocks,
+  blocked by, starts or ends with) passes when the project and every
+  related one are UUIDs that `linear-admin resolve` places wholly in
+  listed teams, all in the one lookup; a related project in any other
+  team, a `P-KEY-n` (lead team only) and removing a relation
+  (`unrelatedTo`, the user's in Linear) are refused (test
+  `linear_guard`). A milestone, comment or document by
   its own id still isn't placed. What the connector can't do (workflow states, templates,
   team labels, triage and cycles, issue links, since the connector's
   relation reads are stale or incomplete and a link should be verified,

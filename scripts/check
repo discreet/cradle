@@ -969,12 +969,25 @@ EOF
 0|CreateIssue|{"team": {"key": "AAA"}, "title": "x", "project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "parent": {"id": "aaaaaaaa-0000-4000-8000-000000000002"}}
 0|CreateProjectUpdate|{"projectId": "1a1a1a1a-0000-4000-8000-000000000001", "body": "x"}
 0|CreateProjectMilestone|{"project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "name": "m"}
+0|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+0|UpdateProject|{"project": {"id": "1a1a1a1a-0000-4000-8000-000000000001"}, "projectRelations": [{"isBlocking": "bbbbbbbb-0000-4000-8000-000000000002"}, {"startsWith": "aaaaaaaa-0000-4000-8000-000000000003"}, {"endsWith": "1a1a1a1a-0000-4000-8000-000000000002"}]}
+0|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "projectRelations": [{"isBlockedBy": "1a1a1a1a-0000-4000-8000-000000000001"}]}
 2|UpdateIssue|{"issue": {"id": "0b0b0b0b-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
 2|UpdateIssue|{"issue": {"id": "cccccccc-0000-4000-8000-000000000001"}, "state": {"name": "Done"}}
 2|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isRelatedTo": "cccccccc-0000-4000-8000-000000000001"}]}
 2|UpdateIssue|{"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isRelatedTo": "0b0b0b0b-0000-4000-8000-000000000001"}]}
 2|CreateProjectMilestone|{"project": {"id": "1b1b1b1b-0000-4000-8000-000000000001"}, "name": "m"}
 2|PostComment|{"target": {"type": "Project", "id": "1b1b1b1b-0000-4000-8000-000000000001"}, "body": "x"}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "cccccccc-0000-4000-8000-000000000001"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlocking": "aaaaaaaa-0000-4000-8000-000000000003"}, {"isBlocking": "1b1b1b1b-0000-4000-8000-000000000001"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"startsWith": "0b0b0b0b-0000-4000-8000-000000000001"}]}
+2|UpdateProject|{"project": {"id": "cccccccc-0000-4000-8000-000000000001"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "P-BBB-7"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "P-AAA-4"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"unrelatedTo": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"dependsOn": "aaaaaaaa-0000-4000-8000-000000000003"}]}
+2|UpdateProject|{"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003", "isBlocking": "bbbbbbbb-0000-4000-8000-000000000003"}]}
+2|CreateProject|{"name": "p", "teams": [{"id": "11111111-1111-1111-1111-111111111111"}], "projectRelations": [{"isBlocking": "cccccccc-0000-4000-8000-000000000001"}]}
 2|CreateIssue|{"team": {"key": "Alpha Team"}, "title": "x"}
 2|CreateIssue|{"team": {"key": "ZZZ"}, "title": "x"}
 2|CreateIssue|{"team": {"key": "OLD"}, "title": "x"}
@@ -1027,6 +1040,9 @@ EOF
   [[ ! -s $l/bin/calls ]] || { echo "asked Linear for a read or a call already refused: $(cat "$l/bin/calls")"; bad=1; }
   run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}, "issueRelations": [{"isBlockedBy": "bbbbbbbb-0000-4000-8000-000000000001"}]}}'
   [[ $(cat "$l/bin/calls") == "resolve --issue aaaaaaaa-0000-4000-8000-000000000001 --issue bbbbbbbb-0000-4000-8000-000000000001" ]] || { echo "not one lookup for a call's UUIDs: $(cat "$l/bin/calls")"; bad=1; }
+  rm -f "$l/bin/calls"  # a project dependency: the project and every related one, in one lookup
+  run '{"tool_name": "mcp__plugin_linear_linear__UpdateProject", "tool_input": {"project": {"id": "bbbbbbbb-0000-4000-8000-000000000002"}, "projectRelations": [{"isBlockedBy": "aaaaaaaa-0000-4000-8000-000000000003"}]}}'
+  [[ $(cat "$l/bin/calls") == "resolve --project bbbbbbbb-0000-4000-8000-000000000002 --project aaaaaaaa-0000-4000-8000-000000000003" ]] || { echo "a project relation wasn't one lookup of both projects: $(cat "$l/bin/calls")"; bad=1; }
   mv "$l/bin/linear-admin" "$l/bin/linear-admin.off"
   run '{"tool_name": "mcp__plugin_linear_linear__UpdateIssue", "tool_input": {"issue": {"id": "aaaaaaaa-0000-4000-8000-000000000001"}}}' && { echo "a UUID passed without the resolver"; bad=1; }
   printf '#!/bin/sh\necho not-json\n' >"$l/bin/linear-admin"; chmod +x "$l/bin/linear-admin"

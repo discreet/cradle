@@ -15,6 +15,10 @@
 # is placed by asking Linear through `linear-admin resolve` (beside this
 # script, read-only): an issue by its team, a project by every team it's
 # in, each of which must be listed; a failed or empty lookup refuses. A
+# project dependency (CreateProject's or UpdateProject's projectRelations:
+# isBlocking, isBlockedBy, startsWith, endsWith) passes only when the
+# project and every related one are UUIDs Linear places wholly in listed
+# teams; removing one (unrelatedTo) is the user's, in Linear. A
 # target that can't be told otherwise (a name or slug; an update by a
 # comment's, document's or milestone's own id: a project named beside a
 # milestone id proves nothing; `linear-admin milestones update` checks it)
@@ -70,8 +74,9 @@ WRITES = {
     "UpdateIssue": {"issue": "issue*", "team": "team", "project": "project", "parent": "issue",
                     "issueRelations": "issue"},
     "PostComment": {"target": "entity*"},
-    "CreateProject": {"teams": "team*", "leadTeam": "team*"},
-    "UpdateProject": {"project": "project*", "teams": "team", "leadTeam": "team"},
+    "CreateProject": {"teams": "team*", "leadTeam": "team*", "projectRelations": "relation"},
+    "UpdateProject": {"project": "project*", "teams": "team", "leadTeam": "team",
+                      "projectRelations": "relation"},
     "CreateIssueLabel": {"team": "team*"},
     "CreateProjectMilestone": {"project": "project*"},
     "CreateProjectUpdate": {"projectId": "project*"},
@@ -82,7 +87,7 @@ WRITES = {
 # Fields no write may carry: what they name can't be placed in a team, or
 # reaches past Linear (Slack), or is someone else's to decide.
 UNPLACEABLE = ("cycle", "milestone", "releases", "sharedWith", "delegate", "customerRequest",
-               "initiative", "createFromIssue", "projectRelations", "createSlackChannel",
+               "initiative", "createFromIssue", "createSlackChannel",
                "slackChannelName", "shouldSyncSlackThread", "shouldUnsyncSlackThread",
                "parentDocument", "workspace", "personal", "addToReview")
 
@@ -148,6 +153,26 @@ def check_project(value, allowed, blocked, uuids=None):
         raise Deny("project %s is led by team %s, %s" % (value, key, blocked[key][2]))
     if key not in allowed:
         raise Deny("project %s is led by team %s, which Claude may not write to" % (value, key))
+
+
+RELATIONS = ("isBlocking", "isBlockedBy", "startsWith", "endsWith")
+
+
+def check_relations(v, uuids):
+    """Project dependencies: each related project by UUID, placed by Linear
+    in every team it's in (a P-KEY-n names only its lead team)."""
+    for r in as_list(v):
+        if not isinstance(r, dict) or len(r) != 1:
+            raise Deny("project relation %r isn't one of %s" % (r, ", ".join(RELATIONS)))
+        (how, other), = r.items()
+        if how == "unrelatedTo":
+            raise Deny("removing a project relation is the user's to do in Linear")
+        if how not in RELATIONS:
+            raise Deny("project relation %r isn't one of %s" % (how, ", ".join(RELATIONS)))
+        if not isinstance(other, str) or not UUID.match(other.strip()):
+            raise Deny("related project %r must be a UUID, so Linear can place every team it's in"
+                       % (other,))
+        uuids.append(("project", other.strip()))
 
 
 def refs(v):
@@ -225,6 +250,14 @@ def check_mcp(tool, inp, allowed, blocked):
             else:
                 CHECKS[k](v["id"], allowed, blocked, uuids)
             targets += 1
+            continue
+        if kind == "relation":
+            check_relations(v, uuids)
+            if short == "UpdateProject":
+                pid = refs(inp.get("project"))
+                if len(pid) != 1 or not UUID.match(str(pid[0]).strip()):
+                    raise Deny("a project relation needs the project by UUID, so Linear can "
+                               "place every team it's in")
             continue
         names = refs(v)
         if not names:
