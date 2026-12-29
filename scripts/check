@@ -1070,6 +1070,19 @@ EOF
 2|cat > f <<\qEOF\q\nx\nEOF\nsecurity find-generic-password -s linear-admin -w
 2|cat > f <<\qEOF\q\nsecurity find-generic-password -s linear-admin -w
 EOF
+  # A team the user takes over moves from blocked to listed: its issues are
+  # then written like any listed team's; every other team stays refused.
+  printf '%s\n' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha Team' \
+    'team OLD 99999999-9999-9999-9999-999999999999 Old, taken over' >"$l/home/.config/private-cradle/claude/linear-guard"
+  while IFS='|' read -r want json; do
+    run "{\"tool_name\": \"${p}UpdateIssue\", \"tool_input\": $json, \"agent_id\": \"a1\"}"; st=$?
+    [[ $st == "$want" ]] || { echo "taken-over team: exit $st, not $want: $json"; bad=1; }
+  done <<'EOF'
+0|{"issue": {"id": "OLD-1"}, "state": {"name": "Done"}}
+0|{"issue": {"id": "OLD-1"}, "team": {"key": "AAA"}}
+2|{"issue": {"id": "BBB-3"}, "state": {"name": "Done"}}
+2|{"issue": {"id": "ZZZ-1"}, "state": {"name": "Canceled"}}
+EOF
   if printf '%s' "{\"tool_name\": \"${p}CreateIssue\", \"tool_input\": {\"team\": {\"key\": \"AAA\"}}}" | HOME=$l/nolist "$hook" 2>/dev/null; then
     echo "a write passed without the team list"; bad=1
   fi
@@ -1103,8 +1116,13 @@ TEAMS = {"AAA": "11111111-1111-1111-1111-111111111111", "ZZZ": "zzzz", "OLD": "9
 REL = []  # [id, type, from identifier, to identifier]
 # Issues' projects and milestones: AAA-1 in P-AAA-1's m-1, AAA-2 in P-AAA-1 with none,
 # AAA-5 in no project; AAA-6 ignores updates (a change that doesn't stick).
-PROJ = {"AAA-1": "p-1", "AAA-2": "p-1", "AAA-6": "p-1", "OLD-1": "p-1"}
+PROJ = {"AAA-1": "p-1", "AAA-2": "p-1", "AAA-6": "p-1", "AAA-9": "p-1", "OLD-1": "p-1"}
 MS = {"AAA-1": "m-1", "AAA-6": "m-1"}
+# Issues' manual (sortOrder) and priority (prioritySortOrder) order; AAA-9 is
+# priority 1, the rest 2; AAA-5 and AAA-7 are in no project.
+SORT = {"AAA-1": 1.0, "AAA-2": 2.0, "AAA-6": 3.0, "AAA-9": 4.0, "OLD-1": 5.0, "AAA-7": 6.0, "AAA-5": 8.0}
+PSORT = {"AAA-1": 10.0, "AAA-6": 20.0, "AAA-2": 30.0, "OLD-1": 40.0, "AAA-9": 5.0, "AAA-7": 2.0, "AAA-5": 1.0}
+PRIO = {"AAA-9": 1}
 # P-AAA-1's milestones in order (sortOrder); m-6 ignores a new sortOrder (a change that doesn't stick).
 ORDER = {"m-1": 1.0, "m-3": 2.0, "m-4": 3.0, "m-5": 4.0, "m-6": 5.0}
 # Attachments: AAA-1 has a plain link (a-1) and a GitHub pull request (a-2); OLD-1 a link.
@@ -1119,6 +1137,7 @@ def node(ident):
     if key not in TEAMS:
         return None
     return {"id": "id-" + ident, "identifier": ident, "team": {"id": TEAMS[key], "key": key}, "updatedAt": "now",
+            "priority": PRIO.get(ident, 2), "sortOrder": SORT.get(ident, 0.0), "prioritySortOrder": PSORT.get(ident, 0.0),
             "project": {"id": PROJ[ident]} if ident in PROJ else None,
             "projectMilestone": {"id": MS[ident], "name": "Restructure"} if ident in MS else None,
             "attachments": {"nodes": ATT.get(ident, [])},
@@ -1144,7 +1163,10 @@ class H(http.server.BaseHTTPRequestHandler):
             data = {"issueRelationCreate": {"success": True}}
         elif "issueUpdate" in q:
             ident = v["id"][3:]
-            if ident != "AAA-6":
+            if ident != "AAA-6" and "projectMilestoneId" not in v["input"]:
+                SORT[ident] = v["input"].get("sortOrder", SORT.get(ident))
+                PSORT[ident] = v["input"].get("prioritySortOrder", PSORT.get(ident))
+            elif ident != "AAA-6":
                 if v["input"]["projectMilestoneId"]:
                     MS[ident] = v["input"]["projectMilestoneId"]
                 else:
@@ -1166,6 +1188,14 @@ class H(http.server.BaseHTTPRequestHandler):
         elif "issueRelationDelete" in q:
             REL[:] = [r for r in REL if r[0] != v["id"]]
             data = {"issueRelationDelete": {"success": True}}
+        elif "issues(first" in q:
+            # A project's or a team's issues, three to a page.
+            kind = "project" if "project(id" in q else "team"
+            ids = [i for i in SORT if (PROJ.get(i) if kind == "project" else TEAMS[i.rsplit("-", 1)[0]]) == v["id"]]
+            start = int(v.get("after") or 0)
+            page = [node(i) for i in ids[start:start + 3]]
+            data = {kind: {"issues": {"nodes": page, "pageInfo": {"hasNextPage": start + 3 < len(ids),
+                                                                  "endCursor": str(start + 3)}}}}
         elif "issue(id:" in q:
             data = {"issue": node({"aaaaaaaa-0000-4000-8000-000000000001": "AAA-1",
                                    "0b0b0b0b-0000-4000-8000-000000000001": "OLD-1"}.get(v["id"], v["id"]))}
@@ -1437,6 +1467,44 @@ EOF
   out=$(la issues milestone --issue AAA-6 --clear 2>&1)
   [[ $out == *"milestone is now m-1, not none"* ]] || { echo "an update that didn't stick: $out"; bad=1; }
   [[ $(grep -c issueUpdate "$l/requests") == 4 ]] || { echo "issueUpdate sent $(grep -c issueUpdate "$l/requests") times, want 4"; bad=1; }
+  # An issue's place in its project's (or, in none, its team's) manual order,
+  # or with --priority in its priority's order: halfway between the other
+  # issue and its neighbour, or past the end, read back after (across pages);
+  # a dry run sends nothing; already there changes nothing; issues in
+  # different projects or priorities, another or the blocked team, itself,
+  # both or neither side, or a change that didn't stick is refused.
+  out=$(la --dry-run issues order --issue AAA-9 --after AAA-1)
+  if [[ $out != "Would: move AAA-9 after AAA-1 in their project's manual order (between AAA-1 and AAA-2)"*'"sortOrder": 1.5'* ]] ||
+    [[ $(grep -c issueUpdate "$l/requests") != 4 ]]; then
+    echo "issue order dry run: $out"; bad=1
+  fi
+  out=$(la issues order --issue AAA-9 --after AAA-1) &&
+    [[ $out == *'"sortOrder": 1.5'*"Checked: the order around AAA-9 is now AAA-1, AAA-9, AAA-2, AAA-6" ]] ||
+    { echo "issue order after: $out"; bad=1; }
+  out=$(la issues order --issue AAA-2 --after AAA-9)
+  [[ $out == "Already: AAA-2 is after AAA-9 in their project's manual order"* && $(grep -c issueUpdate "$l/requests") == 5 ]] ||
+    { echo "an issue order already in place: $out"; bad=1; }
+  out=$(la issues order --issue AAA-2 --before AAA-1) &&
+    [[ $out == *'"sortOrder": 0.0'*"Checked: the order around AAA-2 is now AAA-2, AAA-1, AAA-9" ]] ||
+    { echo "issue order to the start: $out"; bad=1; }
+  out=$(la issues order --issue AAA-2 --before AAA-6 --priority) &&
+    [[ $out == "Changed: move AAA-2 before AAA-6 in their project's priority 2 order (between AAA-1 and AAA-6)"*'"input": {'*'"prioritySortOrder": 15.0'*"Checked: the order around AAA-2 is now AAA-1, AAA-2, AAA-6, OLD-1" &&
+      $out != *'"sortOrder"'* ]] || { echo "issue priority order: $out"; bad=1; }
+  out=$(la issues order --issue AAA-7 --after AAA-5) &&
+    [[ $out == "Changed: move AAA-7 after AAA-5 in team AAA's manual order"*'"sortOrder": 9.0'*"Checked: the order around AAA-7 is now AAA-6, AAA-5, AAA-7" ]] ||
+    { echo "issue order in a team: $out"; bad=1; }
+  for args in "issues order --issue AAA-1 --after AAA-5" "issues order --issue AAA-9 --after AAA-1 --priority" \
+    "issues order --issue AAA-1 --after ZZZ-1" "issues order --issue AAA-1 --after OLD-1" "issues order --issue OLD-1 --after AAA-1" \
+    "issues order --issue AAA-1 --after AAA-1" "issues order --issue AAA-1" "issues order --issue AAA-1 --before AAA-2 --after AAA-6" \
+    "issues order --issue AAA-1 --after AAA-2 --set m-1" "issues milestone --issue AAA-2 --clear --after AAA-1" \
+    "issues order --team AAA --issue AAA-1 --after AAA-2" "issues order --issue AAA-6 --before AAA-2"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
+  out=$(la issues order --issue AAA-6 --before AAA-2 2>&1)
+  [[ $out == *"Linear confirmed the change but the order around AAA-6 is now"* ]] || { echo "an issue order that didn't stick: $out"; bad=1; }
+  [[ $(grep -c issueUpdate "$l/requests") == 10 ]] || { echo "issueUpdate sent $(grep -c issueUpdate "$l/requests") times, want 10"; bad=1; }
   # A permission error is reported as one, once, with nothing retried.
   out=$(la states create --team AAA --name FORBIDDEN --type started 2>&1); st=$?
   [[ $st == 2 && $out == *"for lack of permission"* && $(grep -c FORBIDDEN "$l/requests" 2>/dev/null || true) -le 1 ]] ||
@@ -1459,6 +1527,14 @@ EOF
     # shellcheck disable=SC2086 # the words are the arguments
     la resolve $args >/dev/null 2>&1 && { echo "resolve accepted: $args"; bad=1; }
   done
+  # A team the user takes over moves from blocked to listed: its issues and
+  # links are then changed like any listed team's; another team stays refused.
+  printf '%s\n' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha' \
+    'team OLD 99999999-9999-9999-9999-999999999999 Old, taken over' >"$l/home/.config/private-cradle/claude/linear-guard"
+  la attachments list --issue OLD-1 >/dev/null || { echo "a taken-over team's issue was refused"; bad=1; }
+  la --dry-run relations add --issue OLD-1 --duplicate-of AAA-1 >/dev/null || { echo "a taken-over team's link was refused"; bad=1; }
+  la relations add --issue OLD-1 --related ZZZ-1 >/dev/null 2>&1; st=$?
+  [[ $st == 2 ]] || { echo "another team's issue was linked after a take-over (exit $st)"; bad=1; }
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   return "$bad"
 }
@@ -3133,7 +3209,7 @@ check "Claude: private-cradle's settings add their deny and allow rules" private
 check "Claude: private-cradle's skills and agents are linked, stale links removed" private_cradle_links
 check "Claude: vault-sync backs up private-cradle with its repo" private_cradle_backup
 check "Claude: tests are part of every code change, in the global instructions, contribute and every code agent" tests_rule
-hub_history_rule() { # the hub says where work belongs before starting it, suggests /clear at boundaries, hands routine runs to Sonnet, and starts a fresh agent after a connector sign-in
+hub_history_rule() { # the hub says where work belongs before starting it, suggests /clear at boundaries, hands routine runs to Sonnet, starts a fresh agent after a connector sign-in, gives an agent an Artifact's source path and presents agent reports one at a time
   local t want bad=0
   t=$(tr '\n' ' ' <"$home/.config/claude/CLAUDE.md" | tr -s ' ')
   for want in "Before starting a piece of work, say unprompted whether it fits the hub" \
@@ -3144,7 +3220,10 @@ hub_history_rule() { # the hub says where work belongs before starting it, sugge
     "and mechanical record-keeping too (closing, moving or assigning an issue, logging a decision, a merge or an outcome" \
     "before suggesting it, store the finished workstream's lesson" \
     "A connector that shows only its \`authenticate\` tool needs signing in again: before handing off work that uses it, ask the user to reconnect it" \
-    "After a reconnect, start a fresh agent for that work: an agent keeps the tools it started with, so a resumed one still lacks them."; do
+    "After a reconnect, start a fresh agent for that work: an agent keeps the tools it started with, so a resumed one still lacks them." \
+    "When an agent must review an Artifact the hub published, the brief gives the Artifact's local source file path" \
+    "One agent report at a time" \
+    "agents may still run in parallel, but present the first report to finish, and hold any that arrive meanwhile until that report's decisions and follow-ups are done, saying only that each is in and waiting"; do
     grep -qF -- "$want" <<<"$t" || { echo "hub instructions lack \"$want\""; bad=1; }
   done
   # Only the hub has these: a machine without work folders has no hub.
@@ -3430,7 +3509,7 @@ linear_tool_names() { # Linear's tools under their current names (2026-12-29: th
   return "$bad"
 }
 check "Claude: agents and the journal name Linear's current tools; repo agents read Linear; the linear agent's writes are linear-guard's" linear_tool_names
-repo_rules_split() { # each listed repo agent reads its shared rules and notes first; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
+repo_rules_split() { # each listed repo agent reads its shared rules and notes first and falls back from GitHub code search to the core quota; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
   # private-cradle is checked where it's cloned; it isn't in this repo.
   local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0 body want t
   # The split and where decisions go, with private-cradle only (cradle names no repo).
@@ -3464,7 +3543,8 @@ repo_rules_split() { # each listed repo agent reads its shared rules and notes f
     [[ -f $pcdir/claude/repos/$name-notes.md ]] || { echo "no repos/$name-notes.md"; bad=1; }
     body=$(tr '\n' ' ' <"$pcdir/claude/agents/$name.md" | tr -s ' ')
     for want in "**Then read \`~/.config/private-cradle/claude/repos/$name-notes.md\`, every time.**" \
-      "**When the caller names a worktree**" "leave staging, \`--continue\` and \`--abort\` to the session"; do
+      "**When the caller names a worktree**" "leave staging, \`--continue\` and \`--abort\` to the session" \
+      "**GitHub code search is rate-limited**" "git/trees/<ref>?recursive=1" "contents/<path>?ref=<ref>"; do
       grep -qF -- "$want" <<<"$body" || { echo "agents/$name.md lacks \"$want\""; bad=1; }
     done
     body=$(tr '\n' ' ' <"$pcdir/claude/repos/$name.md" | tr -s ' ')
@@ -3665,6 +3745,26 @@ check "Claude: agents' gh refuses writes to listed owners, no session prints the
 check "Claude: every session uses AWS through read-only profiles only, never keys; fails closed for AWS commands" aws_read_only
 check "Claude: Linear writes only in the listed teams, the API key only through linear-admin; fails closed for writes" linear_guard
 check "Claude: linear-admin changes only listed teams' settings, links and attachments, through a keychain key" linear_admin
+linear_team_lists() { # the linear agent's teams (table, description) are exactly private-cradle's linear-guard list, and none it lists is called read-only
+  local list=$pcdir/claude/linear-guard agent=$pcdir/claude/agents/linear.md kind key id bad=0 keys=() desc want
+  [[ -f $list && -f $agent ]] || return 0
+  while read -r kind key id _; do
+    [[ $kind == team ]] || continue
+    keys+=("$key")
+    grep -qE "^\| .* \| \`$key\` \| $id \|$" "$agent" || { echo "agents/linear.md has no row for $key ($id)"; bad=1; }
+    ! grep -qE "\(\`$key\`\) is read-only" "$agent" || { echo "agents/linear.md calls the listed team $key read-only"; bad=1; }
+  done < <(grep -v '^#' "$list")
+  # Every team row in the agent is listed.
+  # shellcheck disable=SC2016 # the backticks are Markdown's, matched literally
+  while read -r key; do
+    printf '%s\n' "${keys[@]}" | grep -qx "$key" || { echo "agents/linear.md has $key, which linear-guard doesn't list"; bad=1; }
+  done < <(sed -nE 's/^\| .* \| `([A-Z]+)` \| [0-9a-f-]{36} \|$/\1/p' "$agent")
+  desc=$(sed -n "s/^description: .*user's teams (\\([^)]*\\)).*/\\1/p" "$agent")
+  want=$(printf '%s, ' "${keys[@]}")
+  [[ $desc == "${want%, }" ]] || { echo "description lists ($desc), linear-guard ${keys[*]}"; bad=1; }
+  return "$bad"
+}
+check "Claude: the linear agent's teams match linear-guard's list" linear_team_lists
 check "Claude: no Notion writes in main sessions; an agent's writes under the user's root pass, page edits and suggestions ask for unknown pages, edits for risky ones; agents resolve only agents' own suggestions; fails closed" notion_guard
 check "is-work: work by git identity or work folder, else personal" is_work
 check "Obsidian: both vaults open, private folders blocked" obsidian_settings

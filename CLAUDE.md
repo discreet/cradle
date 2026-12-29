@@ -203,6 +203,7 @@ and every tag.
 | Team notes (1:1s, baselines, the team matrix) | The 1:1 template in `obsidian/Templates/1-1.md` (its test in `scripts/check`'s Obsidian settings check); everything else, the `team` agent and skill and the layouts, in private-cradle (Decisions, "The team, as hires land") |
 | A hook only the headless journal runs need | `obsidian-journal`'s `--settings` (its `hooks` JSON), the script in `dot_local/bin/` and in `.chezmoiignore`'s `workVault` block and `personal_vault_only`: `quote-spaces` (test `quote_spaces`, asserted in `evening_run`) |
 | How the hub handles a connector that needs signing in again | the global instructions' hub paragraph (work folders only); test `hub_history_rule` |
+| How the hub presents agent reports (one at a time) and briefs an agent to review an Artifact | the global instructions' hub paragraph on handing work to an agent (work folders only); test `hub_history_rule` |
 | A file in the repo that must not land in `~` | `.chezmoiignore` (names starting with `.` are skipped already) |
 
 ## Decisions
@@ -923,6 +924,19 @@ proposed again without a reason. How a decision evolved is in git
   and after a reconnect starts a fresh agent instead of continuing one
   (global instructions; test `hub_history_rule`). The skills' own
   messages tell a missing connector from a failed call (private-cradle's).
+  **Agent reports are staged, one at a time** (the user's rule,
+  2026-12-29, word for word: "I want one report at a time. Whichever one
+  finishes first, bring it to me. Hold the second until after we have
+  finished with the first", and "Yes, I can't multi-task through two
+  reports in a single session. They need to be staged"): background
+  agents still run in parallel, but the hub presents the first report to
+  finish, and a later one is held, with only a line saying it's in and
+  waiting, until the first one's decisions and follow-ups are done; then
+  the next, in the order they finished. **An agent reviewing an Artifact
+  gets its source file** (setup friction, 2026-12-29, after an agent's
+  Claude Docs `read` was refused on the hub's private Artifact): the
+  brief gives the page's local source path. Both in the global
+  instructions' hub paragraph; test `hub_history_rule`.
   **A day plan lives in the
   daily note** (the user's call, 2026-12-08: "Keep this schedule for
   tomorrow though as we work. Your responsibility is to keep me on task
@@ -982,8 +996,16 @@ proposed again without a reason. How a decision evolved is in git
   (triage moves, labels, statuses, the issues and stories asked for,
   comments) and asks first for bulk changes, new projects, deletes and
   archives; a Notion initiative's Linear project is created only after the
-  user's OK. Issue links go through `linear-admin relations`, after the
-  other moves, then are checked with `relations list`, which gives each
+  user's OK. A team the user takes over joins the list (2026-12-29, a team
+  that had been blocked until their review), and its work moves into
+  their own tree over time; **nothing outside the user's teams is ever
+  closed** (the user's words, 2026-12-29: "Outside of those areas, we
+  should never close anything that belongs to another team"), with no
+  exception, whatever their access allows. The `linear` agent's team
+  table and description match private-cradle's list (test
+  `linear_team_lists`); the take-over is tested in `linear_guard` and
+  `linear_admin`. Issue links go through `linear-admin relations`, after
+  the other moves, then are checked with `relations list`, which gives each
   link's creation time (2026-12-14: Linear adds a "related" link for every
   issue named in a description or comment, so the agent lists the issues
   it will name before writing and tells new links from old ones after)
@@ -1037,7 +1059,13 @@ proposed again without a reason. How a decision evolved is in git
   another of that project's milestones, read back; setup friction,
   2026-12-16, after a reorder the user accepted was left to drag),
   and an issue's milestone, set or cleared and read back, since the
-  connector can't clear one, and an issue's plain link attachments,
+  connector can't clear one, and an issue's place in a list, right
+  before or after another issue of the same project (or team), read
+  back: its `sortOrder` (Manual order) or, with `--priority`,
+  `prioritySortOrder`, the order within one priority that a view
+  ordered by Priority shows and the user's drags there change (setup
+  friction, 2026-12-29, when neither the connector nor `linear-admin`
+  could set either), and an issue's plain link attachments,
   retitled or removed, since the connector can only add one: the
   user's "Fix setup friction", 2026-12-15, after refreshing branch
   commits on 16 issues left each a stale link beside the new one;
