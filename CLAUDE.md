@@ -192,7 +192,8 @@ and every tag.
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table. Checking the calendar before giving anything a date or time: the global instructions' "Calendar" itself (same test) |
-| How Claude writes dates and times for the user | the global instructions' paragraph after "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `date_time_rule`. A skill or agent that sets an output format uses `YYYY-MM-DD` and `HH:MM` |
+| Where research and reports take their facts from (systems of record, not the vault) | the global instructions' paragraph after "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `validate_rule` |
+| How Claude writes dates and times for the user | the global instructions' paragraph after the sources-of-truth one (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `date_time_rule`. A skill or agent that sets an output format uses `YYYY-MM-DD` and `HH:MM` |
 | How Claude learns the user's vernacular | the rule in the global instructions after the dates paragraph (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), which imports private-cradle's `claude/vernacular.md`, the glossary sessions add to in place; test `vernacular_rule` |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
 | Which model a scheduled or routine run uses | `obsidian-journal`'s `--model sonnet` (tested in `evening_run` and `morning_run`); a skill's `model:` frontmatter (the `journal` skill, tested by `journal_on_sonnet`; private-cradle's `linkedin`); the hub's hand-offs, in the global instructions |
@@ -1136,7 +1137,16 @@ proposed again without a reason. How a decision evolved is in git
   Claude checks its current state at the live source, for Notion a data
   source query or the page's last edit time, not a fetch alone, and says
   when it can't check instead of presenting it as fact. Test:
-  `validate_rule`.
+  `validate_rule`. **Research comes from the sources of truth** (the
+  user's rule, 2026-12-29, word for word: "we validate that all
+  information is coming from the main sources of truth and not my
+  personal vault", after a repo agent without Linear access mapped an
+  initiative's issues from the vault's two-week-old mirror): each fact
+  from its system of record, read live; vault notes, mirrors and notes
+  files are at most pointers, and anything only they can give is
+  labeled with its source and date, never presented as current. The
+  paragraph after "Validate" in the global instructions (every session
+  and agent); same test.
 - **Dates and times the international way** (the user's rule,
   2026-12-17, word for word: "All times given should follow the
   international date format and the 24hr clock"): dates as ISO 8601

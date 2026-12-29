@@ -3179,7 +3179,10 @@ validate_rule() { # every machine: check what a note or to-do says against the l
     for want in "Be better about validating what you find. You could have had me delete something that wasn't necessary" \
       "from a note, a to-do or an earlier result, above all a delete or a change, check its current state at the live source" \
       "if you can't, say so instead of presenting it as fact" \
-      "A Notion fetch can be stale: confirm with a data source query or the page's last edit time"; do
+      "A Notion fetch can be stale: confirm with a data source query or the page's last edit time" \
+      "we validate that all information is coming from the main sources of truth and not my personal vault" \
+      "never from a vault note, a mirror or a notes file, which are at most pointers" \
+      "is labeled as such, with that note's date, and never presented as current"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
   done
