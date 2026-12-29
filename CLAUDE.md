@@ -191,7 +191,7 @@ and every tag.
 | Who does what between a repo session and its repo agent | the global instructions' "Repo sessions and repo agents" (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), pointed to by each shared `claude/repos/<name>.md` and agent file; test `repo_rules_split` |
 | The weekly setup review (what it reads, what it proposes) | `cradle-maintainer`'s "Setup review"; its usage counts from `dot_local/bin/executable_setup-usage` (test `setup_usage`); the Monday block from `journal-check` (test `journal_check`) and the `journal` skill's agenda step 3 |
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
-| Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table |
+| Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table. Checking the calendar before giving anything a date or time: the global instructions' "Calendar" itself (same test) |
 | How Claude writes dates and times for the user | the global instructions' paragraph after "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `date_time_rule`. A skill or agent that sets an output format uses `YYYY-MM-DD` and `HH:MM` |
 | How Claude learns the user's vernacular | the rule in the global instructions after the dates paragraph (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), which imports private-cradle's `claude/vernacular.md`, the glossary sessions add to in place; test `vernacular_rule` |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
@@ -1224,6 +1224,17 @@ proposed again without a reason. How a decision evolved is in git
   Workspace admin access to room resources), so rooms are checked and
   booked by their `@resource.calendar.google.com` address;
   `suggest_time` and adding attendees were tested and work.
+  **The calendar is checked before anything gets a date** (the user's
+  rule, 2026-12-29, word for word: "Make sure you check my calendar
+  before scheduling things. It's always up to date", after the hub
+  deferred a to-do to a day the calendar showed as PTO): it's the source
+  of truth for the user's availability, so a to-do's start or due date,
+  a deferral, a day-plan block or a suggested slot goes on a working day
+  or free time the calendar shows, after reading that day's out of
+  office, PTO and events; an unreadable calendar makes the date
+  "unchecked", never presented as free. In the global instructions'
+  "Calendar" (every machine, so every session and agent has it, not only
+  calendar changes); test `calendar_rule`.
 
 ### Notion
 
