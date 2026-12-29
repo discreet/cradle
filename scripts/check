@@ -3599,7 +3599,7 @@ linear_tool_names() { # Linear's tools under their current names (2026-12-29: th
   return "$bad"
 }
 check "Claude: agents and the journal name Linear's current tools; repo agents read Linear; the linear agent's writes are linear-guard's" linear_tool_names
-repo_rules_split() { # each listed repo agent reads its shared rules and notes first and falls back from GitHub code search to the core quota; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
+repo_rules_split() { # each listed repo agent reads its shared rules and notes first and falls back from GitHub code search to the core quota and leaves org settings to an org owner; the shared part holds no agent-only limit; sessions keep git work and hand code to the agent
   # private-cradle is checked where it's cloned; it isn't in this repo.
   local list=$pcdir/claude/repos/checkouts name dir bad=0 n=0 body want t
   # The split and where decisions go, with private-cradle only (cradle names no repo).
@@ -3634,7 +3634,9 @@ repo_rules_split() { # each listed repo agent reads its shared rules and notes f
     body=$(tr '\n' ' ' <"$pcdir/claude/agents/$name.md" | tr -s ' ')
     for want in "**Then read \`~/.config/private-cradle/claude/repos/$name-notes.md\`, every time.**" \
       "**When the caller names a worktree**" "leave staging, \`--continue\` and \`--abort\` to the session" \
-      "**GitHub code search is rate-limited**" "git/trees/<ref>?recursive=1" "contents/<path>?ref=<ref>"; do
+      "**GitHub code search is rate-limited**" "git/trees/<ref>?recursive=1" "contents/<path>?ref=<ref>" \
+      "**GitHub organization settings are out of reach**" "as a question for a GitHub org owner" \
+      "don't report the refusal as setup friction"; do
       grep -qF -- "$want" <<<"$body" || { echo "agents/$name.md lacks \"$want\""; bad=1; }
     done
     body=$(tr '\n' ' ' <"$pcdir/claude/repos/$name.md" | tr -s ' ')
