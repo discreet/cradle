@@ -1251,6 +1251,8 @@ class H(http.server.BaseHTTPRequestHandler):
             data = {"projectUpdate": {"success": True}}
         elif "issueRelationCreate" in q:
             i = v["input"]
+            if i["type"] == "duplicate":  # as Linear does: marking a duplicate drops the issue's related links
+                REL[:] = [r for r in REL if not (r[1] == "related" and i["issueId"][3:] in (r[2], r[3]))]
             REL.append(["r%d" % len(REL), i["type"], i["issueId"][3:], i["relatedIssueId"][3:]])
             data = {"issueRelationCreate": {"success": True}}
         elif "issueUpdate" in q:
@@ -1460,6 +1462,17 @@ EOF
   out=$(la relations list --issue AAA-10)
   jq -e '.links == [{"type": "blocks", "issue": "outside key", "created": "2026-12-14T09:00:00Z"}]
     and (.note | contains("outside the API key"))' <<<"$out" >/dev/null || { echo "a link outside the key: $out"; bad=1; }
+  # Links Linear drops as a side effect (marking a duplicate drops related links): a dry run
+  # of --duplicate-of lists the links that may go; a real add warns about each that went.
+  la relations add --issue AAA-11 --related AAA-12,AAA-13 >/dev/null || { echo "related links for the duplicate test failed"; bad=1; }
+  out=$(la --dry-run relations add --issue AAA-11 --duplicate-of AAA-14)
+  [[ $out == "Note: marking a duplicate, Linear may remove AAA-11's other links: related AAA-12, related AAA-13"* ]] ||
+    { echo "duplicate dry run: $out"; bad=1; }
+  out=$(la relations add --issue AAA-11 --duplicate-of AAA-14 2>/dev/null); st=$?
+  [[ $st == 0 && $out == *"Warning: Linear removed AAA-11's links: related AAA-12, related AAA-13."* ]] ||
+    { echo "links dropped by a duplicate weren't reported (exit $st): $out"; bad=1; }
+  out=$(la relations add --issue AAA-11 --blocks AAA-15)
+  [[ $out != *Warning* ]] || { echo "a warning without a lost link: $out"; bad=1; }
   # Attachments: a plain link on a listed team's issue is listed, retitled or
   # removed after Linear confirms it's on that issue; a dry run sends nothing;
   # an integration's, another issue's, another or the blocked team's is refused.

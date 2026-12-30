@@ -1074,7 +1074,12 @@ proposed again without a reason. How a decision evolved is in git
   task, not the method: the agent's file says how); one `relations add`
   takes several link types, each repeatable (the user's "Also fix the
   previously mentioned setup friction", 2026-12-11, after mixed links
-  took one run per type), and `remove` stays one link per run. A team the list marks `blocked` gets no writes at all (one
+  took one run per type), and `remove` stays one link per run. An
+  `add` reads the issue's links again afterwards and warns about any
+  Linear dropped as a side effect, and a `--duplicate-of` dry run lists
+  the links that may go (setup friction, 2026-12-30: marking a
+  duplicate removed the issue's related links, unreported and absent
+  from Linear's activity log). A team the list marks `blocked` gets no writes at all (one
   the user owns but hasn't reviewed). Workspace-level labels and
   templates are never changed; no tickets or to-dos for colleagues unless
   asked. `linear-guard`, a `PreToolUse` hook on Linear's MCP tools and on

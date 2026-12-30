@@ -88,7 +88,11 @@ can't set either field.
 Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
 relation-only update. Removing one deletes only the link, never an issue.
-An existing link isn't added twice. `relations list` gives each link's
+An existing link isn't added twice. Linear can remove other links as a
+side effect (marking a duplicate removed the issue's related links), so
+`add` reads the issue's links again afterwards and warns about any that
+went, and a dry run of --duplicate-of lists the links that may go.
+`relations list` gives each link's
 type, issue and creation time (UTC). Linear's API doesn't return a link
 to an issue in a team outside the key's teams (or returns it without
 that issue, listed as "outside key"), so the list says to read those
@@ -597,6 +601,12 @@ def relations(a):
     for _, t in wanted:  # every one must be a listed team's issue, before any change
         found.setdefault(t, issue(t))
     have = links(me)
+    dup = a.action == "add" and any(k == "duplicate-of" for k, _ in wanted)
+    if dup and a.dry_run:
+        others = ["%s %s" % (k, o) for k, o, _, _ in sorted(have) if k != "duplicate-of"]
+        if others:
+            say("Note: marking a duplicate, Linear may remove %s's other links: %s"
+                % (me["identifier"], ", ".join(others)))
     for kind, t in wanted:
         other = found[t]
         o = other["identifier"]
@@ -619,6 +629,17 @@ def relations(a):
                 raise Refuse("there's no link %s to remove" % what)
             change(a, "remove the link " + what + " (the issues stay)",
                    "mutation($id: String!) { issueRelationDelete(id: $id) { success } }", {"id": existing[0]})
+    if a.action == "add" and not a.dry_run:
+        # Linear can drop other links as a side effect (marking a duplicate
+        # removed the issue's related links, 2026-12-30), and its activity
+        # log doesn't show it: compare with the links from before.
+        now = {(k, o) for k, o, _, _ in links(issue(a.issue))}
+        lost = sorted((k, o) for k, o, _, _ in have if (k, o) not in now)
+        if lost:
+            msg = ("Linear removed %s's links: %s. They were there before this run; re-add them "
+                   "only with the user's OK" % (me["identifier"], ", ".join("%s %s" % x for x in lost)))
+            say("Warning: " + msg)
+            print("linear-admin: warning: " + msg, file=sys.stderr)
 
 
 PROJECT = re.compile(r"^P-([A-Za-z][A-Za-z0-9]*)-\d+$")
