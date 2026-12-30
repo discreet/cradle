@@ -220,7 +220,9 @@ of four kinds; when unsure which, it's the stricter one.
    warning the call returned (such as "content was automatically
    corrected") and what it changed. Update the vault mirror, if a note
    mirrors that page, only from accepted text: a pending suggestion isn't
-   mirrored.
+   mirrored. That write sets the note's `synced`, as the `vault-notes`
+   skill's "synced" says (the rest of the note brought level with the
+   page first).
 10. **Log every write** in the session's report or reply: the page (title
     and URL), its kind, the change, the time, and its basis: for a
     suggestion, "suggested"; for a mechanical change, the user's words, the

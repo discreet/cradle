@@ -1763,6 +1763,13 @@ proposed again without a reason. How a decision evolved is in git
   commit also carries other notes' edits), comparing against the Notion
   side inside the script (needs Notion in the script), and rewriting the
   old notes' `synced` (a vault write that would hide edits it can't see).
+  Every write to a mirror note sets `synced`, a single accepted
+  suggestion mirrored after a Notion write included (`notion-editing`
+  rule 9), after bringing the rest of the note level with the fetched
+  page; a note it can't bring level keeps its old `synced` and is
+  reported as needing a sync (setup friction, 2026-12-30, the user's
+  "Start fixing all of today's setup friction", after a pass's text was
+  reported as the user's edit; `vault-notes`, "synced").
 - **The journal** (`journal` skill, a LaunchAgent at 18:00) writes the day's
   work sessions and commits into `## Terminal` (personal ones left out), and
   Meetings (Calendar plus attached notes) and Slack (`mcp__claude_ai_Slack__*`

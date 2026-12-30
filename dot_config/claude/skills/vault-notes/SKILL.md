@@ -84,7 +84,18 @@ and happens in an agent.
   re-fetched every night). A date alone can't tell: a session sync
   compares every note in its tree with a date-only `synced` whose page was
   edited on or after that date, and stamps each with the full time. The
-  callout's "synced YYYY-MM-DD" stays a date.
+  callout's "synced YYYY-MM-DD" stays a date. Setting `synced` says the
+  whole note matches the page as just fetched, so every write to a
+  mirror note sets it, a partial one included (one accepted suggestion,
+  one section), or `mirror-edits` later reads that text as the user's
+  edit (setup friction, 2026-12-30). Before setting it, compare the rest
+  of the note's mirrored text and properties with that fetch and bring
+  any other difference level too; when one can't be (the user's own
+  edit there), leave `synced` as it was and report the note as needing
+  a sync, since a newer `synced` would hide the page's other changes.
+  A note `mirror-edits` lists is called the user's edit only after that
+  comparison: text that already matches the page was written by an
+  earlier pass.
 - Moving a mirror note (one with `synced`) to another folder: move it
   unchanged and run `vault-sync` before editing it, so the move is
   committed on its own. `mirror-edits` looks past an exact move to the
