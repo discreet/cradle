@@ -3308,6 +3308,23 @@ rule_conflict_rule() { # every machine: a request against a written rule is done
   return "$bad"
 }
 check "Claude: every machine does what the user asked against a written rule and reports the conflict as setup friction" rule_conflict_rule
+ownership_rule() { # every machine: edit only what the user owns, with the exception for others' work filed in the user's space
+  local h t want bad=0
+  for h in "$home" "$home2" "$home3"; do
+    t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
+    for want in "Edit only what the user owns, and only with their approval" \
+      "Never edit anything someone else owns, even when access allows it" \
+      "For the setup friction add that exception" \
+      "work someone else filed or created inside a space the user owns" \
+      "may be triaged, moved or reorganized within that space when the user asks for that change, with the usual OK for the exact change" \
+      "It never covers rewriting their content, deleting it, or changing anything outside the user's space" \
+      "Don't create to-dos that assign work to other people"; do
+      grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
+    done
+  done
+  return "$bad"
+}
+check "Claude: every machine edits only what the user owns, others' work in the user's space triaged only on request" ownership_rule
 validate_rule() { # every machine: check what a note or to-do says against the live source before the user acts on it
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do

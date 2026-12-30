@@ -202,6 +202,7 @@ and every tag.
 | How `cradle-maintainer` works | `dot_config/claude/agents/cradle-maintainer.md.tmpl` (a template for its agentdb servers' paths). Rules and decisions stay in this file, which it reads each time; don't copy them into the agent |
 | Rules for changing the user's calendar | the `calendar` skill (`dot_config/claude/skills/calendar/`, every machine), pointed to by the global instructions' "Calendar" (`dot_config/claude/CLAUDE.md.tmpl`); its test `calendar_rule` in `scripts/check`, and the Google Calendar row of README's "claude.ai connectors" table. Checking the calendar before giving anything a date or time: the global instructions' "Calendar" itself (same test) |
 | Where research and reports take their facts from (systems of record, not the vault) | the global instructions' paragraph after "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `validate_rule` |
+| What Claude may edit (only what the user owns) and its exception for others' work filed in the user's space | the global instructions' paragraph before "Validate" (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `ownership_rule`. private-cradle's skills and agents apply it to their own tools |
 | How Claude writes dates and times for the user | the global instructions' paragraph after the sources-of-truth one (`dot_config/claude/CLAUDE.md.tmpl`, every machine); test `date_time_rule`. A skill or agent that sets an output format uses `YYYY-MM-DD` and `HH:MM` |
 | How Claude learns the user's vernacular | the rule in the global instructions after the dates paragraph (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), which imports private-cradle's `claude/vernacular.md`, the glossary sessions add to in place; test `vernacular_rule` |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
@@ -1289,7 +1290,17 @@ proposed again without a reason. How a decision evolved is in git
   someone else owns, even when access allows (a colleague's document, a
   shared wiki page, another team's system); no to-dos that assign work to
   others or ask them to change what they own, unless asked.
-  private-cradle's skills apply it to their own tools.
+  private-cradle's skills apply it to their own tools. **Work others
+  filed in the user's space may be triaged on request** (the user's
+  words, 2026-12-30: "For the setup friction add that exception", after
+  a colleague created an initiative's projects and issues directly in
+  the user's own tracker teams, said he'd move them into triage himself,
+  and the user asked Claude to do the moves instead): such work may be
+  triaged, moved or reorganized within the user's space when the user
+  asks for that change, with the usual OK for the exact change (and the
+  `linear` agent's own asks, such as bulk changes); never rewriting the
+  other person's content, deleting it, or changing anything outside the
+  user's space. Test `ownership_rule`.
 - **claude.ai connectors** are the default for hosted services the user
   already signs in to, over local MCP servers with tokens; README's
   "claude.ai connectors" table lists each and what depends on it.
