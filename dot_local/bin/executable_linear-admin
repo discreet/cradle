@@ -24,6 +24,8 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] issues milestone --issue KEY-n (--set MILESTONE-UUID | --clear)
   linear-admin [--dry-run] issues order --issue KEY-n (--before KEY-n | --after KEY-n) [--priority]
   linear-admin attachments list --issue KEY-n
+  linear-admin attachments find --url TEXT   (read-only; every issue with an attachment whose
+                                              URL or title contains TEXT, e.g. a branch's URL or name)
   linear-admin [--dry-run] attachments update --issue KEY-n --id ATTACHMENT-UUID [--title T] [--subtitle S]
   linear-admin [--dry-run] attachments remove --issue KEY-n --id ATTACHMENT-UUID
   linear-admin milestones list --project P-KEY-n
@@ -78,7 +80,12 @@ keeps its URL); `remove` deletes the attachment alone, never the issue
 or what it points to. Each first checks with Linear that the attachment
 is on the issue named, an issue of a listed team. An integration's own
 (a GitHub pull request, a Slack thread: any source other than a plain
-link) is refused: the integration keeps it in step.
+link) is refused: the integration keeps it in step. `find` goes the other
+way: given a branch or pull request URL, or a part of one such as a branch
+name (at least 3 characters), it lists every issue the key can read that
+has an attachment whose URL or title contains it, ignoring case, with each
+attachment and its issue's identifier and team. A branch is often attached
+to issues its name doesn't mention.
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
@@ -441,7 +448,42 @@ ATTACHMENTS = ("query($id: String!) { issue(id: $id) { id identifier team { id k
 LINK_SOURCES = (None, "", "api", "url", "link")
 
 
+FIND = ("query($s: String!, $after: String) { attachments(first: 100, after: $after, filter: { or: ["
+        "{ url: { containsIgnoreCase: $s } }, { title: { containsIgnoreCase: $s } } ] }) { "
+        "nodes { id title subtitle url sourceType createdAt issue { identifier team { key } } } "
+        "pageInfo { hasNextPage endCursor } } }")
+
+
+def attachments_find(a):
+    text = (a.url or "").strip()
+    if a.issue or a.id or a.title is not None or a.subtitle is not None or a.dry_run:
+        raise Refuse("find takes only --url")
+    if len(text) < 3:
+        raise Refuse("--url needs at least 3 characters (a branch or pull request URL, or a branch name)")
+    issues, after = {}, None
+    while True:
+        page = gql(FIND, {"s": text, "after": after}).get("attachments") or {}
+        for n in page.get("nodes", []):
+            iss = n.pop("issue", None) or {}
+            ident = iss.get("identifier")
+            if not ident:
+                continue
+            row = issues.setdefault(ident, {"issue": ident, "team": (iss.get("team") or {}).get("key"),
+                                            "attachments": []})
+            row["attachments"].append(n)
+        info = page.get("pageInfo") or {}
+        if not info.get("hasNextPage"):
+            break
+        after = info.get("endCursor")
+    show({"url": text, "issues": [issues[k] for k in sorted(issues)]})
+
+
 def attachments(a):
+    if a.action == "find":
+        attachments_find(a)
+        return
+    if a.url:
+        raise Refuse("--url is for attachments find")
     if not a.issue:
         raise Refuse("--issue is required")
     me = issue(a.issue, ATTACHMENTS)
@@ -861,7 +903,7 @@ def main():
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
                "relations": ("list", "add", "remove"), "milestones": ("list", "update"),
-               "issues": ("milestone", "order"), "attachments": ("list", "update", "remove")}
+               "issues": ("milestone", "order"), "attachments": ("list", "find", "update", "remove")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -900,6 +942,7 @@ def main():
             s.add_argument("--issue")
             s.add_argument("--title")
             s.add_argument("--subtitle")
+            s.add_argument("--url")
         if area == "relations":
             s.add_argument("--issue")
             for _, flag in RELATION_FLAGS:

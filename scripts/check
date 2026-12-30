@@ -1153,7 +1153,12 @@ ATT = {"AAA-1": [{"id": "a-1", "title": "Branch x (abc123)", "subtitle": "", "ur
                  {"id": "a-2", "title": "PR #1", "subtitle": "", "url": "https://git.example/pull/1",
                   "sourceType": "github", "createdAt": "2026-12-11T18:32:00Z"}],
        "OLD-1": [{"id": "a-3", "title": "Doc", "subtitle": "", "url": "https://x", "sourceType": "api",
-                  "createdAt": "2026-12-11T18:33:00Z"}]}
+                  "createdAt": "2026-12-11T18:33:00Z"}],
+       # A branch attached by a commit link titled with its name, and by its own URL on another team's issue.
+       "AAA-2": [{"id": "a-4", "title": "Branch feat/Y (abc999)", "subtitle": "", "url": "https://git.example/commit/abc999",
+                  "sourceType": "api", "createdAt": "2026-12-12T09:00:00Z"}],
+       "ZZZ-3": [{"id": "a-5", "title": "feat/y", "subtitle": "", "url": "https://git.example/tree/feat/y",
+                  "sourceType": "github", "createdAt": "2026-12-12T09:01:00Z"}]}
 def node(ident):
     key = ident.rsplit("-", 1)[0]
     if key not in TEAMS:
@@ -1207,6 +1212,14 @@ class H(http.server.BaseHTTPRequestHandler):
                         else:
                             x.update(v["input"])
             data = {q.split("{")[1].split("(")[0].strip(): {"success": True}}
+        elif "attachments(first" in q:
+            # attachments find: URL or title contains the text, ignoring case; one to a page.
+            t = v["s"].lower()
+            hits = [dict(x, issue={"identifier": i, "team": {"key": i.rsplit("-", 1)[0]}})
+                    for i, ns in sorted(ATT.items()) for x in ns if t in x["url"].lower() or t in x["title"].lower()]
+            start = int(v.get("after") or 0)
+            data = {"attachments": {"nodes": hits[start:start + 1],
+                                    "pageInfo": {"hasNextPage": start + 1 < len(hits), "endCursor": str(start + 1)}}}
         elif "issueRelationDelete" in q:
             REL[:] = [r for r in REL if r[0] != v["id"]]
             data = {"issueRelationDelete": {"success": True}}
@@ -1379,6 +1392,22 @@ EOF
   # an integration's, another issue's, another or the blocked team's is refused.
   out=$(la attachments list --issue AAA-1)
   jq -e '[.attachments[].id] == ["a-1", "a-2"]' <<<"$out" >/dev/null || { echo "attachments list: $out"; bad=1; }
+  # find: every issue with an attachment whose URL or title has the text (any team, read-only, all pages).
+  out=$(la attachments find --url FEAT/y)
+  jq -e '[.issues[] | [.issue, .team, ([.attachments[].id] | join(","))]] == [["AAA-2", "AAA", "a-4"], ["ZZZ-3", "ZZZ", "a-5"]]' \
+    <<<"$out" >/dev/null || { echo "attachments find: $out"; bad=1; }
+  out=$(la attachments find --url https://git.example/tree/x)
+  jq -e '[.issues[].issue] == ["AAA-1"] and .issues[0].attachments[0].id == "a-1"' <<<"$out" >/dev/null ||
+    { echo "attachments find by URL: $out"; bad=1; }
+  out=$(la attachments find --url no-such-branch)
+  jq -e '.issues == []' <<<"$out" >/dev/null || { echo "attachments find, none: $out"; bad=1; }
+  for args in "attachments find" "attachments find --url ab" "attachments find --url feat/y --issue AAA-1" \
+    "attachments find --url feat/y --id a-4" "attachments find --url feat/y --title X" \
+    "--dry-run attachments find --url feat/y" "attachments list --issue AAA-1 --url feat/y"; do
+    # shellcheck disable=SC2086 # the words are the arguments
+    la $args >/dev/null 2>&1; st=$?
+    [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
+  done
   out=$(la --dry-run attachments update --issue AAA-1 --id a-1 --title "Branch x (def456)")
   if [[ $out != "Would: update AAA-1's attachment 'Branch x (abc123)' (https://git.example/tree/x)"*'"title": "Branch x (def456)"'* ]] ||
     grep -q attachmentUpdate "$l/requests"; then

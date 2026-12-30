@@ -1140,13 +1140,17 @@ proposed again without a reason. How a decision evolved is in git
   commits on 16 issues left each a stale link beside the new one;
   `linear-admin` checks with Linear that the attachment is on the
   issue named and refuses an integration's own, such as a pull
-  request's)
+  request's; `attachments find --url`, read-only, lists every issue
+  a branch or pull request is attached to: the user's "Yes",
+  2026-12-30, after an agent reported two branches as unlinked having
+  read only the issues their names pointed to)
   goes through `linear-admin`, the only
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the
   listed teams; Full Access only if Write proves not enough): listed
   teams only (reading one workspace template's raw data, `templates
-  show`, is the one exception, 2026-12-07; writing to one never is),
+  show`, 2026-12-07, and `attachments find`, which reads whatever the
+  key can, 2026-12-30, are the exceptions; writing never is),
   those operations only, no deletes (removing an issue link or an
   attachment deletes only that link, with the user's OK each time),
   each change printed
