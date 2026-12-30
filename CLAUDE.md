@@ -1162,7 +1162,11 @@ proposed again without a reason. How a decision evolved is in git
   with `projects list`, which also shows a view's stored ordering and
   grouping, and set with `projects order`, read back: setup friction,
   2026-12-30, after an approved project order was dragged by hand on a
-  board grouped by status; `relations list` marks a link whose other
+  board grouped by status; a project a `lookup-only` team shares moves
+  too, its milestones' order included, since that team is one Claude
+  writes to through the connector and the change stays at the project:
+  setup friction, 2026-12-30, after a project shared with one was
+  refused; `relations list` marks a link whose other
   issue the key can't read as `outside key` and says to read such
   links with the connector, since Linear's API leaves them out: setup
   friction, 2026-12-30)

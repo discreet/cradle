@@ -1171,10 +1171,10 @@ PRIO = {"AAA-9": 1}
 # P-AAA-1's milestones in order (sortOrder); m-6 ignores a new sortOrder (a change that doesn't stick).
 ORDER = {"m-1": 1.0, "m-3": 2.0, "m-4": 3.0, "m-5": 4.0, "m-6": 5.0}
 # Projects' manual order (sortOrder), status (name, its column's place) and teams; one view's UUID.
-PSO = {"p-1": 1.0, "p-2": 2.0, "p-3": 3.0, "p-4": 4.0, "p-5": 5.0, "p-6": 6.0}
+PSO = {"p-1": 1.0, "p-2": 2.0, "p-3": 3.0, "p-4": 4.0, "p-5": 5.0, "p-6": 6.0, "p-7": 7.0}
 PST = {"p-1": ("In Progress", 2), "p-5": ("In Progress", 2), "p-2": ("Backlog", 1), "p-3": ("Backlog", 1),
-       "p-4": ("Backlog", 1), "p-6": ("Backlog", 1)}
-PTEAMS = {"p-1": ["AAA"], "p-2": ["AAA"], "p-3": ["AAA", "OLD"], "p-4": ["ZZZ"], "p-5": ["AAA"], "p-6": ["AAA"]}
+       "p-4": ("Backlog", 1), "p-6": ("Backlog", 1), "p-7": ("Backlog", 1)}
+PTEAMS = {"p-1": ["AAA"], "p-2": ["AAA"], "p-3": ["AAA", "OLD"], "p-4": ["ZZZ"], "p-5": ["AAA"], "p-6": ["AAA"], "p-7": ["AAA", "DDD"]}
 VIEW = "eeeeeeee-0000-4000-8000-000000000001"
 # Attachments: AAA-1 has a plain link (a-1) and a GitHub pull request (a-2); OLD-1 a link.
 ATT = {"AAA-1": [{"id": "a-1", "title": "Branch x (abc123)", "subtitle": "", "url": "https://git.example/tree/x",
@@ -1313,7 +1313,8 @@ class H(http.server.BaseHTTPRequestHandler):
             # P-AAA-1 and -2 are AAA's; P-AAA-3 is shared with the blocked OLD; P-AAA-4 is ZZZ's alone.
             tm = lambda *k: {"nodes": [{"id": TEAMS[x], "key": x} for x in k]}
             pr = {"P-AAA-1": ("p-1", tm("AAA")), "P-AAA-2": ("p-2", tm("AAA")), "P-AAA-3": ("p-3", tm("AAA", "OLD")),
-                  "P-AAA-4": ("p-4", tm("ZZZ")), "P-AAA-5": ("p-5", tm("AAA")), "P-AAA-6": ("p-6", tm("AAA"))}.get({"1a1a1a1a-0000-4000-8000-000000000001": "P-AAA-3"}.get(v["id"], v["id"]))
+                  "P-AAA-4": ("p-4", tm("ZZZ")), "P-AAA-5": ("p-5", tm("AAA")), "P-AAA-6": ("p-6", tm("AAA")),
+                  "P-AAA-7": ("p-7", tm("AAA", "DDD"))}.get({"1a1a1a1a-0000-4000-8000-000000000001": "P-AAA-3"}.get(v["id"], v["id"]))
             data = {"project": {"id": pr[0], "name": "x", "teams": pr[1],
                                 "projectMilestones": {"nodes": [{"id": m, "name": "Restructure", "sortOrder": o}
                                     for m, o in sorted(ORDER.items(), key=lambda x: -x[1])]
@@ -1684,7 +1685,7 @@ EOF
   # schema); reordering sets a sortOrder between two neighbours (or past the
   # end) and reads the order back, noting projects in different columns.
   out=$(la projects list --team AAA)
-  jq -e '.team == "AAA" and ([.projects[].project] == ["P-AAA-2", "P-AAA-3", "P-AAA-6", "P-AAA-1", "P-AAA-5"])
+  jq -e '.team == "AAA" and ([.projects[].project] == ["P-AAA-2", "P-AAA-3", "P-AAA-6", "P-AAA-7", "P-AAA-1", "P-AAA-5"])
       and (.projects[0] | .status == "Backlog" and .sortOrder == 2.0 and .teams == ["AAA"])' <<<"$out" >/dev/null ||
     { echo "projects list --team: $out"; bad=1; }
   out=$(la projects list --view eeeeeeee-0000-4000-8000-000000000001)
@@ -1706,6 +1707,10 @@ EOF
   out=$(la projects order --project P-AAA-2 --before P-AAA-1) &&
     [[ $out == *'"sortOrder": 0.0'*"Checked: the order around P-AAA-2 is now P-AAA-2, P-AAA-1, P-AAA-5"*"different columns" ]] ||
     { echo "projects order to the start: $out"; bad=1; }
+  # A project shared with a lookup-only team (P-AAA-7, with DDD) moves; one shared with a blocked team doesn't.
+  out=$(la projects order --project P-AAA-7 --after P-AAA-2) &&
+    [[ $out == *"Checked: the order around P-AAA-7 is now"*"P-AAA-2, P-AAA-7"* ]] ||
+    { echo "a project shared with a lookup-only team: $out"; bad=1; }
   out=$(la projects order --project P-AAA-6 --before P-AAA-2 2>&1)
   [[ $out == *"Linear confirmed the change but the order around P-AAA-6"* ]] || { echo "a project reorder that didn't stick: $out"; bad=1; }
   for args in "projects list" "projects list --team ZZZ" "projects list --team OLD" "projects list --team AAA --view eeeeeeee-0000-4000-8000-000000000001" \
@@ -1719,8 +1724,8 @@ EOF
     la $args >/dev/null 2>&1; st=$?
     [[ $st == 2 ]] || { echo "exit $st, not 2: $args"; bad=1; }
   done
-  [[ $(grep -c projectUpdate "$l/requests") == 3 ]] ||
-    { echo "projectUpdate sent $(grep -c projectUpdate "$l/requests") times, want 3"; bad=1; }
+  [[ $(grep -c projectUpdate "$l/requests") == 4 ]] ||
+    { echo "projectUpdate sent $(grep -c projectUpdate "$l/requests") times, want 4"; bad=1; }
   # A team the user takes over moves from blocked to listed: its issues and
   # links are then changed like any listed team's; another team stays refused.
   printf '%s\n' 'team AAA 11111111-1111-1111-1111-111111111111 Alpha' \

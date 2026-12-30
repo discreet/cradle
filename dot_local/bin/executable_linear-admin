@@ -71,7 +71,8 @@ keeps no separate per-view manual order, and when the schema has no
 preferences field `projects list` says so. `projects order` moves a
 project right before or after another in that manual order (sortOrder
 halfway between the other and its neighbour, or one past the end); both
-must be led by listed teams with none of their teams blocked, and the
+must be led by listed teams with none of their teams blocked (a
+lookup-only team may share one), and the
 order is read back to confirm. Projects in different status columns
 stay apart on a board grouped by status; it says so.
 
@@ -154,10 +155,11 @@ class Refuse(Exception):
     pass
 
 
-def teams():
+def teams(with_lookup=False):
     """The listed teams, and the ones refused here: "blocked", and
     "lookup-only" (a team the guard writes to through the connector, which
-    the key may read only so `resolve` can place its issues)."""
+    the key may read only so `resolve` can place its issues). with_lookup
+    also returns the lookup-only ones apart."""
     allowed, blocked, lookup = {}, {}, {}
     try:
         with open(LIST) as f:
@@ -170,7 +172,7 @@ def teams():
     for key, tid in lookup.items():
         allowed.pop(key, None)
         blocked[key] = tid
-    return allowed, blocked
+    return (allowed, blocked, lookup) if with_lookup else (allowed, blocked)
 
 
 def team_id(value):
@@ -646,8 +648,11 @@ PROJECT = re.compile(r"^P-([A-Za-z][A-Za-z0-9]*)-\d+$")
 
 
 def project(ident):
-    """A project led by a listed team (P-KEY-n), with none of its teams blocked."""
-    allowed, blocked = teams()
+    """A project led by a listed team (P-KEY-n), with none of its teams
+    blocked. A lookup-only team may share it: Claude writes to that team
+    through the connector, and a project-level change (its milestones, its
+    place in the order) changes nothing inside that team."""
+    allowed, blocked, lookup = teams(with_lookup=True)
     ident = (ident or "").strip()
     m = PROJECT.match(ident)
     if not m:
@@ -664,7 +669,7 @@ def project(ident):
     ids = [(t.get("id") or "").lower() for t in (node.get("teams") or {}).get("nodes", [])]
     if allowed[key] not in ids:
         raise Refuse("project %s isn't in team %s" % (ident, key))
-    if any(i in blocked.values() for i in ids):
+    if any(i in blocked.values() and i not in lookup.values() for i in ids):
         raise Refuse("project %s is shared with a team that's read-only for Claude" % ident)
     return node
 
