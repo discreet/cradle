@@ -23,10 +23,15 @@
 # comment's, document's or milestone's own id: a project named beside a
 # milestone id proves nothing; `linear-admin milestones update` checks it)
 # refuses the call, and so does a field it
-# can't place (cycles, milestones, releases, sharing, delegates,
-# initiatives, customers, Slack sync) and every write tool not listed in
-# WRITES (deletes, archives, bulk updates, initiatives, workspace labels,
-# pull requests...): those are the user's to make in Linear.
+# can't place (cycles, milestones but one below, releases, sharing,
+# delegates, initiatives, customers, Slack sync) and every write tool not
+# listed in WRITES (deletes, archives, bulk updates, initiatives, workspace labels,
+# pull requests...): those are the user's to make in Linear. The one
+# milestone that passes is CreateIssue's {"id": UUID} with the issue's
+# project by UUID: Linear places the milestone (resolve --milestone) and
+# it must be in that project, whose teams are all listed and include the
+# issue's team, as `linear-admin issues milestone` checks. A milestone on
+# UpdateIssue stays refused: the issue's project isn't in the call.
 #
 # Bash: Linear's API key lives in the macOS keychain (service
 # linear-admin, account api-key) for linear-admin alone. A `security`
@@ -192,9 +197,11 @@ def refs(v):
 
 
 def resolve(uuids, allowed, blocked):
-    """Place each issue or project UUID by asking Linear; refuse unless all are found."""
+    """Place each issue, project or milestone UUID by asking Linear (a
+    milestone by its project's teams); refuse unless all are found. Returns
+    what Linear said, by (kind, id)."""
     if not uuids:
-        return
+        return {}
     args = [RESOLVER, "resolve"]
     for kind, v in uuids:
         args += ["--" + kind, v]
@@ -208,9 +215,9 @@ def resolve(uuids, allowed, blocked):
     found = {}
     for line in r.stdout.splitlines():
         d = json.loads(line)
-        found[(d["kind"], d["id"].lower())] = d["teams"]
+        found[(d["kind"], d["id"].lower())] = d
     for kind, v in uuids:
-        keys = found.get((kind, v.lower()))
+        keys = (found.get((kind, v.lower())) or {}).get("teams")
         if not keys:
             raise Deny("Linear didn't place %s %s in a team" % (kind, v))
         for k in keys:
@@ -218,6 +225,7 @@ def resolve(uuids, allowed, blocked):
                 check_team(k, allowed, blocked)
             except Deny as e:
                 raise Deny("%s %s: %s" % (kind, v, e))
+    return found
 
 
 CHECKS = {"team": check_team, "issue": check_issue, "project": check_project}
@@ -230,8 +238,9 @@ def check_mcp(tool, inp, allowed, blocked):
         return
     if short not in WRITES:
         raise Deny("%s isn't a Linear write Claude makes; the user does it in Linear" % short)
+    milestone = milestone_id(short, inp)
     for f in UNPLACEABLE:
-        if inp.get(f):
+        if inp.get(f) and not (f == "milestone" and milestone):
             raise Deny("%s with %s can't be placed in a team" % (short, f))
     targets, uuids = 0, []
     for f, kind in WRITES[short].items():
@@ -271,7 +280,41 @@ def check_mcp(tool, inp, allowed, blocked):
         raise Deny("%s names no team, issue or project to check" % short)
     if short == "CreateIssueLabel" and not inp.get("team"):
         raise Deny("a label without its team is a workspace label, which Claude doesn't create")
-    resolve(uuids, allowed, blocked)  # last: a lookup only for a call that passed everything else
+    if milestone:
+        project = refs(inp.get("project"))
+        if len(project) != 1 or not UUID.match(str(project[0]).strip()):
+            raise Deny("a milestone needs the issue's project by UUID, so Linear can confirm the "
+                       "milestone is in it")
+        uuids.append(("milestone", milestone))
+    found = resolve(uuids, allowed, blocked)  # last: a lookup only for a call that passed everything else
+    if milestone:
+        check_milestone(found, milestone, str(project[0]).strip(), refs(inp.get("team")), allowed)
+
+
+def milestone_id(short, inp):
+    """The milestone UUID a CreateIssue sets ({"id": UUID}), else None: only
+    then can Linear place the milestone (its project, and that project's
+    teams). Any other milestone value, or one on another tool, is refused."""
+    v = inp.get("milestone")
+    if short != "CreateIssue" or not isinstance(v, dict) or set(v) != {"id"}:
+        return None
+    m = str(v["id"]).strip()
+    return m if UUID.match(m) else None
+
+
+def check_milestone(found, milestone, project, team, allowed):
+    """The milestone is in the issue's own project, and the issue's team is
+    one of that project's teams (resolve has checked each is listed)."""
+    rec = found.get(("milestone", milestone.lower())) or {}
+    if (rec.get("project") or "").lower() != project.lower():
+        raise Deny("milestone %s isn't in project %s" % (milestone, project))
+    keys = {k.upper() for k in rec.get("teams") or []}
+    for t in team:
+        v = str(t).strip()
+        key = next((k for k, tid, _ in allowed.values() if v.upper() == k or v.lower() == tid), v.upper())
+        if key not in keys:
+            raise Deny("team %s isn't one of milestone %s's project's teams (%s)"
+                       % (key, milestone, ", ".join(sorted(keys))))
 
 
 def strip_data_heredocs(cmd):

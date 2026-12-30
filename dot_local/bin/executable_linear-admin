@@ -32,14 +32,20 @@ Linear API key kept in the macOS keychain (service "linear-admin", account
   linear-admin [--dry-run] milestones update --project P-KEY-n --id MILESTONE-UUID [--name N]
                                              [--description-file FILE.md] [--target-date YYYY-MM-DD|none]
                                              [--before MILESTONE-UUID | --after MILESTONE-UUID]
-  linear-admin resolve [--issue UUID]... [--project UUID]...
-                                       (read-only; one JSON line per id: its kind and team keys)
+  linear-admin projects list (--team KEY | --view VIEW-UUID)
+                                       (read-only; each project's status and manual order, and a
+                                        view's ordering and grouping as Linear stores them)
+  linear-admin [--dry-run] projects order --project P-KEY-n (--before P-KEY-n | --after P-KEY-n)
+  linear-admin resolve [--issue UUID]... [--project UUID]... [--milestone UUID]...
+                                       (read-only; one JSON line per id: its kind and team keys;
+                                        a milestone's are its project's, with that project's id)
 
 Resolve is what linear-guard asks before letting a connector write through:
 the connector names issues and projects by UUID, which the guard can't
 place in a team by itself. It prints {"id", "kind", "teams"} for each id
-(an issue's team; every team a project is in) once all are found, and
-refuses, printing nothing, when one isn't. It reads any team's items: the
+(an issue's team; every team a project is in; for a milestone, every team
+its project is in, plus "project", that project's id) once all are found,
+and refuses, printing nothing, when one isn't. It reads any team's items: the
 guard, not resolve, decides what may be written.
 
 Milestones: an existing milestone of a project led by a listed team (KEY in
@@ -56,6 +62,19 @@ the connector can't clear one (null is refused, "" changes nothing).
 (it sets its sortOrder between that one and its neighbour) and reads the
 order back to confirm.
 
+Projects have one manual order across the workspace (each project's
+sortOrder). A board grouped by status shows it within each status column,
+so read the list by status, as `projects list` sorts it: by the status's
+place, then sortOrder. A view's own ordering and grouping come from its
+stored preferences, read through the API's schema at run time; Linear
+keeps no separate per-view manual order, and when the schema has no
+preferences field `projects list` says so. `projects order` moves a
+project right before or after another in that manual order (sortOrder
+halfway between the other and its neighbour, or one past the end); both
+must be led by listed teams with none of their teams blocked, and the
+order is read back to confirm. Projects in different status columns
+stay apart on a board grouped by status; it says so.
+
 `issues order` moves an issue right before or after another in Linear's
 manual order (the issue's sortOrder), among the issues of their shared
 project, or of their team when neither is in a project. With --priority it
@@ -70,7 +89,10 @@ Relations are issue links (blocks, blocked by, related, duplicate of)
 between issues of listed teams; the connector's save_issue drops a
 relation-only update. Removing one deletes only the link, never an issue.
 An existing link isn't added twice. `relations list` gives each link's
-type, issue and creation time (UTC).
+type, issue and creation time (UTC). Linear's API doesn't return a link
+to an issue in a team outside the key's teams (or returns it without
+that issue, listed as "outside key"), so the list says to read those
+with the connector as well.
 
 Attachments are an issue's links to a URL (a branch, a commit, a doc).
 The connector adds them but can't change or remove one, so a link whose
@@ -86,6 +108,10 @@ name (at least 3 characters), it lists every issue the key can read that
 has an attachment whose URL or title contains it, ignoring case, with each
 attachment and its issue's identifier and team. A branch is often attached
 to issues its name doesn't mention.
+
+A team the list marks "lookup-only" (one the key reaches only so
+`resolve` can place its issues for linear-guard) is refused by every
+other command, like a blocked one.
 
 --team takes a listed team's key or ID; any other team is refused, and so
 is any other operation (no deletes, no archiving, no workspace labels or
@@ -125,15 +151,21 @@ class Refuse(Exception):
 
 
 def teams():
-    allowed, blocked = {}, {}
+    """The listed teams, and the ones refused here: "blocked", and
+    "lookup-only" (a team the guard writes to through the connector, which
+    the key may read only so `resolve` can place its issues)."""
+    allowed, blocked, lookup = {}, {}, {}
     try:
         with open(LIST) as f:
             for line in f:
                 p = line.split("#")[0].split(None, 3)
-                if len(p) >= 3 and p[0] in ("team", "blocked"):
-                    (allowed if p[0] == "team" else blocked)[p[1].upper()] = p[2].lower()
+                if len(p) >= 3 and p[0] in ("team", "blocked", "lookup-only"):
+                    {"team": allowed, "blocked": blocked, "lookup-only": lookup}[p[0]][p[1].upper()] = p[2].lower()
     except OSError:
         raise Refuse("the list of teams (%s) is missing" % LIST)
+    for key, tid in lookup.items():
+        allowed.pop(key, None)
+        blocked[key] = tid
     return allowed, blocked
 
 
@@ -519,15 +551,21 @@ def attachments(a):
            {"id": a.id, "input": inp})
 
 
+# A link whose other issue the key can't read (a team outside its teams).
+OUTSIDE = "outside key"
+OUTSIDE_NOTE = ("Linear's API leaves out links to issues in teams outside the API key's teams, or gives "
+                "them as \"outside key\": read those with the connector (RetrieveEntities) as well")
+
+
 def links(node):
     """[(kind, other identifier, relation id, created)] from this issue's side."""
     out = []
     for r in (node.get("relations") or {}).get("nodes", []):
-        other = (r.get("relatedIssue") or {}).get("identifier")
+        other = (r.get("relatedIssue") or {}).get("identifier") or OUTSIDE
         kind = {"blocks": "blocks", "duplicate": "duplicate-of", "related": "related"}.get(r.get("type"), r.get("type"))
         out.append((kind, other, r.get("id"), r.get("createdAt") or ""))
     for r in (node.get("inverseRelations") or {}).get("nodes", []):
-        other = (r.get("issue") or {}).get("identifier")
+        other = (r.get("issue") or {}).get("identifier") or OUTSIDE
         kind = {"blocks": "blocked-by", "duplicate": "duplicated-by", "related": "related"}.get(r.get("type"), r.get("type"))
         out.append((kind, other, r.get("id"), r.get("createdAt") or ""))
     return out
@@ -540,7 +578,7 @@ def relations(a):
     if a.action == "list":
         # created (UTC) tells links made just now, such as Linear's own for an
         # issue named in a description or comment, from older ones.
-        show({"issue": me["identifier"],
+        show({"issue": me["identifier"], "note": OUTSIDE_NOTE,
               "links": [{"type": k, "issue": o, "created": c} for k, o, _, c in sorted(links(me))]})
         return
     # add takes several link types in one run, each repeatable and comma-separated
@@ -865,20 +903,205 @@ def issue_milestone(a):
     say("Checked: %s's milestone is %s (updated %s)" % (ident, want or "none", after.get("updatedAt")))
 
 
+TYPE = ("query($n: String!) { __type(name: $n) { fields { name type { kind name ofType { kind name "
+        "ofType { kind name ofType { kind name } } } } } } }")
+
+
+def type_fields(name):
+    """A type's fields from the API's schema, {name: (kind, type name)} with
+    kind "leaf" (a scalar or enum, or a list of them) or "object"; None
+    when the schema can't be read."""
+    try:
+        t = gql(TYPE, {"n": name}).get("__type")
+    except Refuse:
+        return None
+    if not t:
+        return None
+    out = {}
+    for f in t.get("fields") or []:
+        ty = f.get("type") or {}
+        while ty.get("kind") in ("NON_NULL", "LIST") and ty.get("ofType"):
+            ty = ty["ofType"]
+        kind = {"SCALAR": "leaf", "ENUM": "leaf", "OBJECT": "object"}.get(ty.get("kind"), ty.get("kind"))
+        out[f.get("name")] = (kind, ty.get("name"))
+    return out
+
+
+PREFERENCES = ("organizationViewPreferences", "userViewPreferences", "viewPreferencesValues")
+
+
+def view_preferences(vid, fields):
+    """A view's stored preferences (ordering, grouping, layout...), each
+    field the schema has, with its set values; or a note saying why not."""
+    out = {}
+    for field in PREFERENCES:
+        kind = fields.get(field)
+        if not kind or kind[0] != "object":
+            continue
+        t, wrap = type_fields(kind[1]) or {}, "%s"
+        if field != "viewPreferencesValues":  # a ViewPreferences, its values under preferences
+            inner = t.get("preferences")
+            if not inner or inner[0] != "object":
+                continue
+            t, wrap = type_fields(inner[1]) or {}, "preferences { %s }"
+        leaves = sorted(n for n, k in t.items() if k[0] == "leaf")
+        if not leaves:
+            continue
+        q = "query($id: String!) { customView(id: $id) { %s { %s } } }" % (field, wrap % " ".join(leaves))
+        try:
+            node = (gql(q, {"id": vid}).get("customView") or {}).get(field) or {}
+        except Refuse as e:
+            out[field] = "unreadable: %s" % e
+            continue
+        if field != "viewPreferencesValues":
+            node = node.get("preferences") or {}
+        out[field] = {k: v for k, v in sorted(node.items()) if v not in (None, "", [], {})}
+    return out or "the API's schema has no stored preferences for views, so the view's ordering and grouping are unknown"
+
+
+PROJECT_NODE = "id name%s priority sortOrder status { name type position } teams { nodes { key } }"
+PAGE = " pageInfo { hasNextPage endCursor } } "
+
+
+def project_nodes(scope=None, sid=None):
+    """Projects with their status and manual order: a team's or a view's
+    (scope "team" or "customView"), else the whole workspace's."""
+    node = PROJECT_NODE % (" identifier" if "identifier" in (type_fields("Project") or {}) else "")
+    if scope:
+        q = ("query($id: String!, $after: String) { %s(id: $id) { projects(first: 100, after: $after) { nodes { %s }"
+             + PAGE + "} }") % (scope, node)
+    else:
+        q = "query($after: String) { projects(first: 100, after: $after) { nodes { %s }" % node + PAGE + "}"
+    nodes, after = [], None
+    for _ in range(100):  # 10,000 projects at most
+        data = gql(q, dict({"after": after}, **({"id": sid} if scope else {})))
+        conn = ((data.get(scope) or {}).get("projects") if scope else data.get("projects")) or {}
+        nodes += conn.get("nodes") or []
+        page = conn.get("pageInfo") or {}
+        if not page.get("hasNextPage") or not page.get("endCursor"):
+            break
+        after = page["endCursor"]
+    return nodes
+
+
+def project_row(n):
+    st = n.get("status") or {}
+    return {"project": n.get("identifier") or n.get("name"), "name": n.get("name"), "id": n.get("id"),
+            "status": st.get("name"), "priority": n.get("priority"), "sortOrder": n.get("sortOrder"),
+            "teams": [t.get("key") for t in (n.get("teams") or {}).get("nodes", [])]}
+
+
+def by_status(nodes):
+    """Sorted as a board grouped by status and ordered manually shows them."""
+    return sorted(nodes, key=lambda n: (float(((n.get("status") or {}).get("position")) or 0),
+                                        float(n.get("sortOrder") or 0)))
+
+
+def projects_list(a):
+    if a.project or a.before or a.after or a.dry_run:
+        raise Refuse("projects list takes --team or --view only")
+    if bool(a.team) == bool(a.view):
+        raise Refuse("give --team KEY or --view VIEW-UUID")
+    if a.team:
+        key, tid = team_id(a.team)
+        show({"team": key, "order": "by status, then the manual order (sortOrder)",
+              "projects": [project_row(n) for n in by_status(project_nodes("team", tid))]})
+        return
+    if not UUID.match(a.view.strip()):
+        raise Refuse("--view takes the view's UUID")
+    vid = a.view.strip()
+    fields = type_fields("CustomView")
+    if fields is None:
+        raise Refuse("couldn't read the API's schema for views")
+    head = " ".join(f for f in ("name", "modelName") if f in fields) or "id"
+    view = gql("query($id: String!) { customView(id: $id) { id %s } }" % head, {"id": vid}).get("customView")
+    if not view:
+        raise Refuse("no view %s" % vid)
+    show({"view": dict(view, preferences=view_preferences(vid, fields)),
+          "order": "by status, then the manual order (sortOrder); Linear keeps no other manual order for a view",
+          "projects": [project_row(n) for n in by_status(project_nodes("customView", vid))]})
+
+
+def projects_order(a):
+    """Move a listed team's project right before or after another in the
+    workspace's manual order (sortOrder), then read it back."""
+    if a.team or a.view:
+        raise Refuse("projects order takes --project and --before or --after")
+    if bool(a.before) == bool(a.after):
+        raise Refuse("give --before P-KEY-n or --after P-KEY-n")
+    side, target = ("before", a.before) if a.before else ("after", a.after)
+    me, other = project(a.project), project(target)
+    mi, oi, ml, ol = me["id"], other["id"], a.project.strip(), target.strip()
+    if mi == oi:
+        raise Refuse("a project can't go %s itself" % side)
+
+    def order():
+        nodes = sorted(project_nodes(), key=lambda n: float(n.get("sortOrder") or 0))
+        return nodes, [(n["id"], float(n.get("sortOrder") or 0)) for n in nodes]
+
+    nodes, ids = order()
+    have = [i for i, _ in ids]
+    for i, label in ((mi, ml), (oi, ol)):
+        if i not in have:
+            raise Refuse("%s isn't in the workspace's project order" % label)
+    status = {n["id"]: (n.get("status") or {}).get("name") for n in nodes}
+    label = {n["id"]: n.get("identifier") or n.get("name") or n["id"] for n in nodes}
+    note = ""
+    if status[mi] != status[oi]:
+        note = ("\nNote: %s is %s and %s is %s, so a board grouped by status shows them in different columns"
+                % (ml, status[mi], ol, status[oi]))
+    if next_to(ids, mi, side, oi):
+        say("Already: %s is %s %s in the manual order (nothing to change)%s" % (ml, side, ol, note))
+        return
+    rest = [x for x in ids if x[0] != mi]
+    j = next(k for k, x in enumerate(rest) if x[0] == oi)
+    here = rest[j][1]
+    k = j - 1 if side == "before" else j + 1
+    if 0 <= k < len(rest):
+        if rest[k][1] == here:
+            raise Refuse("%s and %s share a sortOrder, so nothing fits between them; drag one in Linear first"
+                         % (label[rest[k][0]], ol))
+        pair = (label[rest[k][0]], ol) if side == "before" else (ol, label[rest[k][0]])
+        value, between = (here + rest[k][1]) / 2, " (between %s and %s)" % pair
+    else:
+        value, between = (here - 1 if side == "before" else here + 1), ""
+    change(a, "move %s %s %s in the projects' manual order%s" % (ml, side, ol, between),
+           "mutation($id: String!, $input: ProjectUpdateInput!) { projectUpdate(id: $id, input: $input) { success } }",
+           {"id": mi, "input": {"sortOrder": value}})
+    if a.dry_run:
+        if note:
+            say(note.strip())
+        return
+    _, after = order()
+    names = [(label.get(i, i), v) for i, v in after]
+    if not next_to(after, mi, side, oi):
+        raise Refuse("Linear confirmed the change but the order around %s is now %s"
+                     % (ml, around(names, label.get(mi, mi))))
+    say("Checked: the order around %s is now %s%s" % (ml, around(names, label.get(mi, mi)), note))
+
+
 def resolve(a):
     """Each issue's team, and each project's teams, by UUID; read-only."""
     if a.dry_run:
         raise Refuse("resolve only reads; --dry-run doesn't apply")
-    wanted = [("issue", i) for i in a.issue or []] + [("project", i) for i in a.project or []]
+    wanted = ([("issue", i) for i in a.issue or []] + [("project", i) for i in a.project or []]
+              + [("milestone", i) for i in a.milestone or []])
     if not wanted:
-        raise Refuse("resolve takes --issue or --project UUIDs")
+        raise Refuse("resolve takes --issue, --project or --milestone UUIDs")
     out = []
     for kind, i in wanted:
         if not UUID.match(i.strip()):
             raise Refuse("resolve takes UUIDs; %r isn't one" % i)
+        extra = {}
         if kind == "issue":
             node = gql("query($id: String!) { issue(id: $id) { id team { key } } }", {"id": i.strip()}).get("issue")
             keys = [((node or {}).get("team") or {}).get("key")]
+        elif kind == "milestone":
+            m = gql("query($id: String!) { projectMilestone(id: $id) { id project { id teams { nodes { key } } } } }",
+                    {"id": i.strip()}).get("projectMilestone")
+            node = (m or {}).get("project")
+            keys = [t.get("key") for t in ((node or {}).get("teams") or {}).get("nodes", [])]
+            extra = {"project": (node or {}).get("id")}
         else:
             node = gql("query($id: String!) { project(id: $id) { id teams { nodes { key } } } }",
                        {"id": i.strip()}).get("project")
@@ -886,7 +1109,7 @@ def resolve(a):
         keys = [k for k in keys if k]
         if not node or not keys:
             raise Refuse("no %s %s, or it's in no team" % (kind, i))
-        out.append({"id": i.strip(), "kind": kind, "teams": keys})
+        out.append(dict({"id": i.strip(), "kind": kind, "teams": keys}, **extra))
     for o in out:
         print(json.dumps(o))
 
@@ -899,11 +1122,13 @@ def main():
     r = sub.add_parser("resolve")
     r.add_argument("--issue", action="append")
     r.add_argument("--project", action="append")
+    r.add_argument("--milestone", action="append")
     r.add_argument("--dry-run", action="store_true", dest="dry_run_inner")
     actions = {"states": ("list", "create", "update"), "templates": ("list", "show", "create", "update"),
                "team": ("show", "update"), "labels": ("list", "create", "update"),
                "relations": ("list", "add", "remove"), "milestones": ("list", "update"),
-               "issues": ("milestone", "order"), "attachments": ("list", "find", "update", "remove")}
+               "issues": ("milestone", "order"), "attachments": ("list", "find", "update", "remove"),
+               "projects": ("list", "order")}
     for area, acts in actions.items():
         s = sub.add_parser(area)
         s.add_argument("action", choices=acts)
@@ -938,6 +1163,11 @@ def main():
             s.add_argument("--target-date")
             s.add_argument("--before")
             s.add_argument("--after")
+        if area == "projects":
+            s.add_argument("--project")
+            s.add_argument("--view")
+            s.add_argument("--before")
+            s.add_argument("--after")
         if area == "attachments":
             s.add_argument("--issue")
             s.add_argument("--title")
@@ -970,6 +1200,11 @@ def main():
                 raise Refuse("issues milestone takes --set or --clear, not --before, --after or --priority")
             else:
                 issue_milestone(a)
+            return 0
+        if a.area == "projects":
+            if a.id or a.name or a.color:
+                raise Refuse("projects take --team, --view, --project, --before and --after")
+            (projects_list if a.action == "list" else projects_order)(a)
             return 0
         if a.area == "milestones":
             if a.team:

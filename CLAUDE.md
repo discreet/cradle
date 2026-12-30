@@ -207,6 +207,7 @@ and every tag.
 | How Claude learns the user's vernacular | the rule in the global instructions after the dates paragraph (`dot_config/claude/CLAUDE.md.tmpl`, with private-cradle only), which imports private-cradle's `claude/vernacular.md`, the glossary sessions add to in place; test `vernacular_rule` |
 | How the hub keeps its history small (where work runs, `/clear` at boundaries, Sonnet for routine hand-offs) | the global instructions' hub paragraphs (work folders only) and its test `hub_history_rule`; the `workflow` skill for `/workflow`'s verdicts |
 | Which model a scheduled or routine run uses | `obsidian-journal`'s `--model sonnet` (tested in `evening_run` and `morning_run`); a skill's `model:` frontmatter (the `journal` skill, tested by `journal_on_sonnet`; private-cradle's `linkedin`); the hub's hand-offs, in the global instructions |
+| How Slack messages are linked (the permalink Slack gives, never one built from a timestamp) | the global instructions' "Slack" (`dot_config/claude/CLAUDE.md.tmpl`, every machine), a line in the `journal` skill's Slack step, and the private-cradle skills and agents that link Slack (`linkedin`, `linear`, `projects`); test `slack_permalink_rule` |
 | Rules for social media (drafts only, never post) | the global instructions' "Social media" (`dot_config/claude/CLAUDE.md.tmpl`) and its test `social_media_rule` in `scripts/check`; the backstop hook `dot_local/bin/executable_linkedin-guard`, registered on every machine in `modify_settings.json`, and its test `linkedin_guard`; a work skill that drafts for the user, and the steps the journal's agenda, evening and morning runs take for it (`agenda.md`, `journal.md`, `morning.md`), in private-cradle |
 | Anything that only works through a claude.ai connector (Slack, Google...) | the feature where it belongs, plus a row in README's "claude.ai connectors" table: the connector, the access it needs, and what depends on it. Headless `claude -p` runs load connectors (since 2.1.323) but may use only the tools in their `--allowedTools`: allow read tools by exact name, and let the next interactive session catch up what a run couldn't reach. They have no `Artifact` or `ArtifactData` tools (artifacts are off with `-p`; checked 2026-12-21), so updating an artifact stays with an interactive session: a scheduled run can only flag it as due |
 | Obsidian settings, vault templates or plugins | `obsidian/`: core plugins in `core-plugins.json`, app settings in `app.json`, community plugins in `plugins.json` (repo, release version, SHA-256 per file; README's Obsidian section says how to update). Templates start with the note's `type` property; see Decisions), applied to the work vault by `run_onchange_after_35-obsidian.sh.tmpl` (JSON settings are merged into the vault's `.obsidian/` files). Where past daily notes are archived: `dot_local/bin/executable_daily-archive.tmpl` alone (`--path` answers for `journal-check`); the journal skill's "Finding or creating the note" describes the same layout |
@@ -1118,8 +1119,15 @@ proposed again without a reason. How a decision evolved is in git
   in my teams projects") passes when the project and every related one
   are UUIDs that `linear-admin resolve` places wholly in listed teams,
   all in the one lookup; a related project in any other team and a
-  `P-KEY-n` (lead team only) are refused (test `linear_guard`). A
-  milestone, comment or document by its own id still isn't placed. What the connector can't do (workflow states, templates,
+  `P-KEY-n` (lead team only) are refused (test `linear_guard`).
+  **`CreateIssue` may set a milestone** (setup friction, 2026-12-30,
+  after 13 issues each needed a second `linear-admin` call): its
+  `{"id": <uuid>}` passes when the issue's project is given by UUID and
+  `linear-admin resolve --milestone` places the milestone in that
+  project, whose teams are all listed and include the issue's team, in
+  the same one lookup (test `linear_guard`). A milestone on
+  `UpdateIssue`, or a milestone, comment or document by its own id,
+  still isn't placed. What the connector can't do (workflow states, templates,
   team labels, triage and cycles, issue links, since the connector's
   relation reads are stale or incomplete and a link should be verified,
   edits to an existing milestone, 2026-12-10, since the guard can't
@@ -1144,14 +1152,27 @@ proposed again without a reason. How a decision evolved is in git
   request's; `attachments find --url`, read-only, lists every issue
   a branch or pull request is attached to: the user's "Yes",
   2026-12-30, after an agent reported two branches as unlinked having
-  read only the issues their names pointed to)
+  read only the issues their names pointed to; a project's place in
+  the projects' one manual order, `sortOrder`, read by status column
+  with `projects list`, which also shows a view's stored ordering and
+  grouping, and set with `projects order`, read back: setup friction,
+  2026-12-30, after an approved project order was dragged by hand on a
+  board grouped by status; `relations list` marks a link whose other
+  issue the key can't read as `outside key` and says to read such
+  links with the connector, since Linear's API leaves them out: setup
+  friction, 2026-12-30)
   goes through `linear-admin`, the only
   user of a Linear API key the user keeps in the keychain (service
   `linear-admin`, account `api-key`; Read and Write, narrowed to the
   listed teams; Full Access only if Write proves not enough): listed
   teams only (reading one workspace template's raw data, `templates
   show`, 2026-12-07, and `attachments find`, which reads whatever the
-  key can, 2026-12-30, are the exceptions; writing never is),
+  key can, 2026-12-30, are the exceptions; writing never is), and none
+  the list marks `lookup-only`: a listed team the key reads only so
+  `resolve` can place its issues for the guard, which can't read the
+  connector from a hook (setup friction, 2026-12-30, after every
+  connector write to such a team's issue was refused as "Entity not
+  found"; test `linear_admin`),
   those operations only, no deletes (removing an issue link or an
   attachment deletes only that link, with the user's OK each time),
   each change printed

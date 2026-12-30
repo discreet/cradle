@@ -169,7 +169,9 @@ ends.
      `channel_types: "im,mpim"`.
    The user's ID is in the search tool's description, or from
    `slack_read_user_profile`. Read a thread with `slack_read_thread` only when
-   the search results don't make the conversation clear.
+   the search results don't make the conversation clear. Concise results
+   carry no permalink: a message the note links is found again with
+   `response_format: detailed` (the global instructions' "Slack").
 4. **Meetings**, only if Google Calendar tools are available; otherwise leave
    the Meetings section exactly as it is and say so. List the day's events
    (see "Which events"). If an event has meeting notes attached (a Google

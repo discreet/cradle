@@ -188,6 +188,18 @@ public comment is the user's to see before it goes out. Drafts use only
 facts the post or the request gives. The `linkedin-guard` hook refuses
 browser and computer-use calls that name LinkedIn; never work around it.
 
+# Slack
+
+A link to a Slack message is the permalink Slack gives, never one built
+by hand (setup friction, 2026-12-30, after links built from search
+timestamps ended in `000000` and led nowhere). The search tools'
+`response_format: concise` leaves out each message's channel ID,
+`Message_ts` and `Permalink`, and cuts long text short: whenever a
+message will be linked or quoted, search with `detailed` (the default)
+or read it with `slack_read_thread` or `slack_read_channel`, and copy
+its `Permalink` as given. When no permalink can be read, name the
+channel and date without a link and say so.
+
 # Notion
 
 Read Notion freely in any session. Writing follows the `notion-editing`
