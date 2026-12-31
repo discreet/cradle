@@ -3040,7 +3040,7 @@ maintainer_dbs() { # maintainer_dbs <home> <expected agentdb servers in cradle-m
   got=$(sed -n '/^mcpServers:/,/^---/s/^  - \(agentdb-[a-z]*\):$/\1/p' "$1/.config/claude/agents/cradle-maintainer.md" | xargs)
   [[ $got == "$2" ]] || { echo "expected: $2"; echo "got:      $got"; return 1; }
 }
-agentdb_recall() { # prompts bring up matching lessons in full, each once per session (stricter after the first); the review comes every 60 days
+agentdb_recall() { # prompts bring up matching lessons in full, each once per session (stricter after the first), never a superseded one; the review comes every 60 days
   local h=$tmp/recall bin=$tmp/recall-bin st=$tmp/recall-state out
   rm -rf "$h" "$st" && mkdir -p "$h/.local/share/agentdb" "$h/notes" "$bin"
   sqlite3 "$h/.local/share/agentdb/personal.db" "create table episodes (id integer primary key, task text, critique text, reward real, success integer);
@@ -3085,6 +3085,16 @@ agentdb_recall() { # prompts bring up matching lessons in full, each once per se
   out=$(QUIET=1 run s8 "a routine widget check for today") || return 1
   jq -e '.hookSpecificOutput.additionalContext | contains("[personal #7]") and (contains("#13]") | not)' <<<"$out" >/dev/null ||
     { echo "showed a feedback-only entry: $out"; return 1; }
+  # A critique that starts "Supersedes #7, work#3 and #9" retires those
+  # lessons: never shown again, and --stats lists them for the review.
+  sqlite3 "$h/.local/share/agentdb/personal.db" "insert into episodes values
+    (16, 'Corrected widget fix', 'Supersedes #7, work#3 and #9, which were wrong. Check the config. Lessons used: none.', 0.9, 1)"
+  out=$(MORE=1 run s9 "what about the widget and the gadget today") || return 1
+  jq -e '.hookSpecificOutput.additionalContext | contains("[personal #10]") and (contains("#7]") or contains("#9]") | not)' <<<"$out" >/dev/null ||
+    { echo "showed a superseded lesson: $out"; return 1; }
+  out=$(XDG_STATE_HOME=$st HOME=$h PATH=$bin:$PATH "$home2/.local/bin/agentdb-recall" --stats | sed -n '/^== superseded lessons/,$p')
+  [[ $out == *$'\npersonal\t7\tpersonal:16'* && $out == *$'\npersonal\t9\tpersonal:16'* && $out == *$'\nwork\t3\tpersonal:16'* ]] ||
+    { echo "superseded: $out"; return 1; }
   # Lessons read in full (agentdb_get, PostToolUse): counted once per session;
   # a missing lesson (null) isn't; plain agentdb's database is the folder's.
   read_get() { # read_get <home> <tool> <id> <session> <folder> <result> [agent id]
@@ -3453,14 +3463,16 @@ hub_history_rule() { # the hub says where work belongs before starting it, sugge
   return "$bad"
 }
 check "Claude: the hub says where work belongs, suggests /clear at boundaries and hands routine runs to Sonnet" hub_history_rule
-agentdb_search_first() { # every machine: a lesson is stored only after a search; Edit and Write follow a Read
+agentdb_search_first() { # every machine: a lesson is stored only after a search; a wrong one is superseded, never agentdb_update; Edit and Write follow a Read
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do
     t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
     for want in "A store always comes after a search" \
       "before \`reflexion_store\`, so the lesson isn't a near-copy" \
       "Read a file with the Read tool before you Edit or Write over it" \
-      "end the same line with \`procedures used: #31.\`" "A procedure you read but didn't follow isn't listed"; do
+      "end the same line with \`procedures used: #31.\`" "A procedure you read but didn't follow isn't listed" \
+      "A lesson that turns out wrong is replaced, never edited" "its critique starting \`Supersedes #555.\`" \
+      "Never use \`agentdb_update\`: its \`text\` overwrites a lesson's task, not its critique"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
   done
@@ -3988,7 +4000,7 @@ contribute_stacking() { # independent work in separate PRs on the default branch
 }
 check "contribute: separate pull requests unless the order matters; a stack merges from the bottom up" contribute_stacking
 check "Claude: every machine may manage the calendar when asked, OK first for changes that notify others, no allow rule" calendar_rule
-notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a list item; read each suggestion's diff; the user rejects a malformed one; empty leftovers are mechanical
+notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside any block (a stray accepted block is joined as mechanical); read each suggestion's diff; the user rejects a malformed one; empty leftovers are mechanical
   local h t want bad=0
   for h in "$home" "$home2" "$home3"; do
     t=$(tr '\n' ' ' <"$h/.config/claude/skills/notion-editing/SKILL.md" | tr -s ' ')
@@ -4000,6 +4012,10 @@ notion_suggestion_rule() { # notion-editing: replace, not insert_after, inside a
       "suggestion is reported (rule 9) and rejected when the user says so" \
       "To add a new paragraph after a block, likewise \`replace\` that block's last plain sentence" \
       "Never anchor \`old_text\` on bold text" "inserting before the plain label is refused as invalid Markdown" \
+      "Text that extends any existing block (a paragraph, a heading, a table cell) goes in the same way" \
+      "\`insert_before\` and \`insert_after\` are only for a whole new block" \
+      "One that lands split anyway is rule 3's to join back" \
+      "an accepted suggestion of yours that landed as a block of its own, joined back to the block it extends" \
       "Only one pending insertion fits at each spot in a list" \
       "report the line as ready to place once the earlier one is decided" \
       "**Placing suggestions**" "a new first item in a list (a Log's newest line): \`insert_before\` a short unique prefix" \

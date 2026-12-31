@@ -799,6 +799,18 @@ proposed again without a reason. How a decision evolved is in git
     Rejected: `agentdb_update` (its `text` is the task, never the
     critique) and a raw sqlite3 write (stale embedding). Running
     sessions keep their old search index until they restart.
+    **A wrong lesson is superseded, not edited** (setup friction,
+    2026-12-30, the user's "1. yes" to this design, after a session's
+    `agentdb_update` overwrote a lesson's task and its critique could be
+    fixed only through sqlite3 by hand): any session stores the
+    corrected lesson with a critique starting `Supersedes #N` (several
+    ids, `work#`/`personal#` across databases); `agentdb-recall` never
+    shows a lesson so retired, and `--stats` lists it for the review to
+    delete. In the global instructions' "Memory"; tests
+    `agentdb_recall`, `agentdb_search_first`. Rejected: `agentdb-lesson`
+    for every session (it writes the database and needs its name, which
+    sessions never pick), and a separate retire tool (the supersedes
+    line is already the record).
 - **The setup improves continuously, from friction, not workarounds**
   (the user's rule, 2026-12-05: "I rather have expected behavior than work
   arounds"; "I want to continuously improve my workflow and setup").
@@ -1550,7 +1562,14 @@ proposed again without a reason. How a decision evolved is in git
   text, absent from the agent's fetch from before its own suggestion)
   are a mechanical fix under rule 3, logged; an `allow_deleting_content`
   prompt still goes to the user. An agent never rejects one on its own
-  judgement.
+  judgement. **Text that extends a block is suggested as a `replace`**
+  (setup friction, 2026-12-30, the user's "1. yes" to this design,
+  after an accepted `insert_after` landed as a stray block the agent
+  joined back by hand): `insert_before`/`insert_after` only place a whole new
+  block (rule 2), and one that still lands split is joined back as a
+  logged formatting fix (rule 3). Rejected: keeping insertions and
+  joining after every accept (an extra write each time, for a block
+  the replace never splits).
 - **The written Notion rules are the guard** (the user's rule,
   2026-12-03: "they are the only guards… they need to be well defined"),
   rules 1–12 in the `notion-editing` skill (1–9 until the 2026-12-09

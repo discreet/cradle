@@ -15,7 +15,10 @@
 #   35 prompts: off-topic lessons scored 0.39-0.51, useful ones 0.50-0.61.
 #   Slash commands and messages from other sessions or agents are skipped,
 #   and so are feedback-only entries (critique "Nothing new. Lessons used:
-#   ..."), which count only for the ranking.
+#   ..."), which count only for the ranking, and lessons a later critique
+#   replaces: one that starts "Supersedes #555" (or work#555) retires #555,
+#   which the lesson review then deletes (2026-12-30, after a session
+#   tried to fix a wrong lesson with agentdb_update and overwrote its task).
 #   The same prompts also bring up the closest procedure agents saved as
 #   agentdb skills (similarity 0.55 or more, from agentdb-skill-match), one
 #   per prompt, never twice. Each lesson shown is logged (shown.log: date,
@@ -30,7 +33,8 @@
 #   starts the clock. `agentdb-recall --stats` prints, per lesson, how often
 #   the hook showed it, in how many sessions it was read, and how often it
 #   was marked helpful or not relevant, and per procedure how often the
-#   hook brought it up and a critique's "procedures used:" named it.
+#   hook brought it up and a critique's "procedures used:" named it, then
+#   the lessons naming a missing procedure and the superseded lessons.
 # Skipped in the evening journal's headless run. It only ever adds context;
 # it never blocks or fails a prompt.
 set -uo pipefail
@@ -66,6 +70,24 @@ marks() {
         p = index(s, "procedures used"); u = p ? substr(s, p) : ""; if (p) s = substr(s, 1, p - 1)
         n = index(s, "not relevant"); h = n ? substr(s, 1, n - 1) : s; x = n ? substr(s, n) : ""
         ids(h, "h"); ids(x, "x"); ids(u, "p")
+      }'
+  done
+}
+# superseded <db name>...: "db:id by-db:by-id" for every lesson a critique
+# retires by starting "Supersedes #12" ("Supersedes #12, work#29 and #30":
+# each id in that opening list; bare ids are the critique's own database).
+superseded() {
+  local db file
+  for db in "$@"; do
+    file=$HOME/.local/share/agentdb/$db.db
+    [[ -s $file ]] || continue
+    sqlite3 -readonly -separator $'\t' "$file" "select id, replace(replace(critique, char(10), ' '), char(13), ' ') from episodes where critique like 'Supersedes %'" 2>/dev/null |
+      awk -F'\t' -v db="$db" '{
+        s = substr($2, 12)
+        while (match(s, /^(, | and |, and )?(work|personal)?#[0-9]+/)) {
+          t = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH); sub(/^(, and |, | and )/, "", t)
+          if (t ~ /^#/) t = db t; sub(/#/, ":", t); print t, db ":" $1
+        }
       }'
   done
 }
@@ -140,6 +162,10 @@ if [[ ${1:-} == --stats ]]; then
           if (out != "") printf "%s\t%s\t%s\n", db, $1, out
         }'
   done
+  # Lessons a later critique retired ("Supersedes #N"): never shown, and
+  # the review deletes them.
+  echo "== superseded lessons (db id superseded-by)"
+  superseded personal work | sort -t: -k1,1 -k2n | awk '{ split($1, a, ":"); print a[1] "\t" a[2] "\t" $2 }'
   exit 0
 fi
 
@@ -201,12 +227,14 @@ if [[ $prompt != [/\<]* && $prompt != "Another Claude session sent a message"* &
 {{- end }}
   lessons="" procedures=""
   fb=$(feedback "${dbs[@]}")
+  retired=$(superseded "${dbs[@]}")
   for db in "${dbs[@]}"; do
     file=$HOME/.local/share/agentdb/$db.db
     [[ -s $file ]] || continue
     # Feedback-only entries ("Nothing new." critiques of routine runs)
-    # are never shown.
-    quiet=$(sqlite3 -readonly "$file" "select id from episodes where critique like 'Nothing new.%'" 2>/dev/null)
+    # and superseded lessons are never shown.
+    quiet=$(sqlite3 -readonly "$file" "select id from episodes where critique like 'Nothing new.%'" 2>/dev/null
+      awk -v db="$db" '{ split($1, a, ":") } a[1] == db { print a[2] }' <<<"$retired")
     # The closest matches not shown yet, scored with the feedback above;
     # the global node, as agentdb-mcp uses.
     ids=$(cd "$HOME" && AGENTDB_PATH=$file agentdb reflexion retrieve "${prompt:0:500}" --k 12 2>/dev/null |

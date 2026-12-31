@@ -409,6 +409,13 @@ started in, so never pick or mention a database.
   `agentdb_get` on the matches) before `reflexion_store`, so the lesson
   isn't a near-copy and its `Lessons used:` line is real (a main session's
   hook lessons count as its search).
+- A lesson that turns out wrong is replaced, never edited: store the
+  corrected one with `reflexion_store`, its critique starting
+  `Supersedes #555.` (several: `Supersedes #555, #560.`). The hook then
+  never shows #555, and the lesson review deletes it. Never use
+  `agentdb_update`: its `text` overwrites a lesson's task, not its
+  critique. Rewriting a critique in place is `cradle-maintainer`'s
+  (`agentdb-lesson`), in the lesson review.
 - Store only lessons: never secrets, tokens, credentials, personal
   details, or anything from folders Claude must not read.
 - Procedures saved as agentdb skills are steps, never rules: a rule goes

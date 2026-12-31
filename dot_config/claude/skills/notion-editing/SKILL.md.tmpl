@@ -70,7 +70,14 @@ of four kinds; when unsure which, it's the stricter one.
    sentence of a numbered list item merges the next item into the
    suggestion (2026-12-10). To add a new paragraph after a block,
    likewise `replace` that block's last plain sentence (the sentence, a
-   blank line, then the new paragraph). Never anchor `old_text` on bold
+   blank line, then the new paragraph). Text that extends any existing
+   block (a paragraph, a heading, a table cell) goes in the same way, as
+   a `replace` of the sentence it joins: `insert_before` and
+   `insert_after` are only for a whole new block (as "Placing
+   suggestions" below places one), since an accepted insertion inside a
+   block can land as a stray block of its own (setup friction,
+   2026-12-30). One that lands split anyway is rule 3's to join back.
+   Never anchor `old_text` on bold
    text: `**Label:**` doesn't match the accepted text, and inserting
    before the plain label is refused as invalid Markdown. Start each suggestion's thread with a short
    `comment` saying why (and the source, when it comes from a check). A
@@ -153,7 +160,10 @@ of four kinds; when unsure which, it's the stricter one.
      calendar, another of the user's pages), with the source in the log:
      a value that's wrong, not a judgement or a wording choice;
    - **typos and formatting:** spelling, a broken link or mention, full
-     width, table sizing (`notion.md`), markup glitches; never the meaning;
+     width, table sizing (`notion.md`), markup glitches, and an accepted
+     suggestion of yours that landed as a block of its own, joined back
+     to the block it extends, with exactly the accepted text (the
+     fetches from before and after in the log); never the meaning;
    - **empty blocks left by your own rejected suggestion:** only blocks
      with no text, only ones absent from your fetch from before the
      suggestion (rule 9), logged as mechanical with that comparison as

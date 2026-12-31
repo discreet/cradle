@@ -207,7 +207,9 @@ when it's handed to you:
    often and never helpful is a likely **remove**. Its last list, lessons
    naming a procedure no longer in agentdb, each gets a row: rewrite the
    pointer (to the skill or file it was folded into, or drop it) with
-   `agentdb-lesson edit`.
+   `agentdb-lesson edit`. The superseded lessons after it (a later
+   critique starting `Supersedes #N`, which the hook already hides) are
+   each a **remove** row, naming the lesson that replaced it.
 2. Sort each into one of:
    - **promote**: really a rule, convention or how-to that should always
      apply, not found by chance. Say where it belongs: this repo's CLAUDE.md
