@@ -2,6 +2,7 @@ README.md
 Brewfile
 bootstrap.sh
 CLAUDE.md
+DECISIONS.md
 obsidian
 scripts
 {{- if eq .terminal "rex" }}

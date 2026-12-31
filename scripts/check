@@ -15,6 +15,10 @@ pcdir=${PRIVATE_CRADLE:-$HOME/.config/private-cradle}
 tmp=$(mktemp -d)
 home=$tmp/home
 mkdir -p "$home"
+# The repo's own rules: CLAUDE.md and the decisions kept beside it, read
+# together by the checks that look for the user's quoted rules.
+cradle_rules=$tmp/cradle-rules.md
+cat "$repo/CLAUDE.md" "$repo/DECISIONS.md" >"$cradle_rules"
 # Claude runs inside tmux, so the test server must ignore $TMUX or it would
 # reach the real one.
 t() { env -u TMUX TMUX_TMPDIR="$tmp" tmux -L check "$@"; }
@@ -3645,7 +3649,7 @@ commit_body_format() { # every repo's commit body is structured: why, labelled b
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
   done
-  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+  for f in "$cradle_rules" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
     t=$(tr '\n' ' ' <"$f" | tr -s ' ')
     for want in "the format is unappealing" "Hand it off and make it stick." \
       "\`Removed:\`, \`Changed:\`, \`Kept:\`" "\`Not changed:\`" "indented two spaces" \
@@ -3669,7 +3673,7 @@ commit_body_format() { # every repo's commit body is structured: why, labelled b
 check "Claude: commit bodies are structured (why, bullet sections, Tests: as bullets) in every repo" commit_body_format
 contribute_pr_description() { # the PR description is the commit body word for word; the contributing guide is read before every preview (2026-12-29)
   local f t want bad=0
-  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+  for f in "$cradle_rules" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
     t=$(tr '\n' ' ' <"$f" | tr -s ' ')
     for want in "The commit message and the PR description should be the exact same." \
       "that should be in addition to, not replacing." \
@@ -3695,7 +3699,7 @@ contribute_pr_description() { # the PR description is the commit body word for w
 check "contribute: the PR description is the commit body word for word, and the repo's contributing guide is read before every preview" contribute_pr_description
 contribute_pr_announcement() { # a PR already approved gets no review announcement (2026-12-29)
   local f t want bad=0
-  for f in "$repo/CLAUDE.md" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
+  for f in "$cradle_rules" "$repo/dot_config/claude/skills/contribute/SKILL.md"; do
     t=$(tr '\n' ' ' <"$f" | tr -s ' ')
     for want in "For any coding agent, if a PR is approved prior to sending the slack message the message is not needed" \
       "\`gh pr view <n> --json reviewDecision\`" "\`APPROVED\`"; do
@@ -3731,9 +3735,9 @@ cradle_one_change_per_area() { # a cradle change waits for another run's uncommi
   t=$(tr '\n' ' ' <"$repo/dot_config/claude/agents/cradle-maintainer.md.tmpl" | tr -s ' ')
   grep -qF "stop before editing and report it: the change queues behind that work" <<<"$t" ||
     { echo "cradle-maintainer doesn't queue behind another session's work"; bad=1; }
-  t=$(tr '\n' ' ' <"$repo/CLAUDE.md" | tr -s ' ')
+  t=$(tr '\n' ' ' <"$cradle_rules" | tr -s ' ')
   for want in "**One change per area at a time**" "1. Check \`git status\` first"; do
-    grep -qF -- "$want" <<<"$t" || { echo "CLAUDE.md lacks \"$want\""; bad=1; }
+    grep -qF -- "$want" <<<"$t" || { echo "CLAUDE.md and DECISIONS.md lack \"$want\""; bad=1; }
   done
   return "$bad"
 }
@@ -4169,6 +4173,18 @@ untracked_scripts_test() { # lists only untracked files under dot_local/bin
   [[ -z $(untracked_scripts "$r") ]] || { echo "listed a tracked file"; return 1; }
 }
 check "check: finds untracked scripts under dot_local/bin" untracked_scripts_test
+repo_instructions_size() { # CLAUDE.md stays under Claude Code's 40,000-character warning; the decisions live in DECISIONS.md (2026-12-30)
+  local n bad=0
+  n=$(wc -m <"$repo/CLAUDE.md" | tr -d ' ')
+  ((n < 40000)) || { echo "CLAUDE.md is $n characters (Claude Code warns from 40,000): move text into DECISIONS.md or a skill"; bad=1; }
+  grep -qx '# cradle decisions' "$repo/DECISIONS.md" || { echo "DECISIONS.md has no heading"; bad=1; }
+  grep -qF '[DECISIONS.md](DECISIONS.md)' "$repo/CLAUDE.md" || { echo "CLAUDE.md doesn't point to DECISIONS.md"; bad=1; }
+  grep -qx 'DECISIONS.md' "$repo/.chezmoiignore" || { echo "DECISIONS.md would land in ~"; bad=1; }
+  grep -qF 'and DECISIONS.md in full' "$repo/dot_config/claude/agents/cradle-maintainer.md.tmpl" ||
+    { echo "cradle-maintainer doesn't read DECISIONS.md"; bad=1; }
+  return "$bad"
+}
+check "Claude: the repo's CLAUDE.md stays under 40,000 characters, with the decisions in DECISIONS.md" repo_instructions_size
 if u=$(untracked_scripts "$repo") && [[ -n $u ]]; then
   echo "warn  untracked under dot_local/bin (git add it, or another session is working here):"
   while IFS= read -r line; do echo "      $line"; done <<<"$u"
