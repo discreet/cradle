@@ -1134,9 +1134,19 @@ CLAUDE.md says how to change the repo; where it or another file says
   and the user asked Claude to do the moves instead): such work may be
   triaged, moved or reorganized within the user's space when the user
   asks for that change, with the usual OK for the exact change (and the
-  `linear` agent's own asks, such as bulk changes); never rewriting the
-  other person's content, deleting it, or changing anything outside the
-  user's space. Test `ownership_rule`.
+  `linear` agent's own asks, such as bulk changes); never deleting the
+  other person's content or changing anything outside the user's space.
+  **Their content is rewritten only to meet the user's standards for
+  that space** (the user's rule, 2026-12-30, word for word: "Any Linear
+  issue that is part of a project in any of my teams must be written to
+  the ticket standards my teams use. If the tickets written based on this
+  doc do not meet those standards, then as part of triage, they need to
+  be modified to do so.", after a colleague's plan was loaded into the
+  user's tracker as thin tickets): such an issue is brought up to the
+  standards during triage, keeping every fact and its link to its
+  source; this replaced "never rewriting the other person's content".
+  The rule itself, and how triage does it, are in private-cradle (the
+  `linear` agent and the `linear-ticket` skill). Test `ownership_rule`.
 - **claude.ai connectors** are the default for hosted services the user
   already signs in to, over local MCP servers with tokens; README's
   "claude.ai connectors" table lists each and what depends on it.

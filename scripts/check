@@ -3504,7 +3504,10 @@ ownership_rule() { # every machine: edit only what the user owns, with the excep
       "For the setup friction add that exception" \
       "work someone else filed or created inside a space the user owns" \
       "may be triaged, moved or reorganized within that space when the user asks for that change, with the usual OK for the exact change" \
-      "It never covers rewriting their content, deleting it, or changing anything outside the user's space" \
+      "It never covers deleting their content or changing anything outside the user's space" \
+      "rewrites it only to bring it up to the standards the user set for that space" \
+      "Any Linear issue that is part of a project in any of my teams must be written to the ticket standards my teams use" \
+      "keeping every fact and its link to its source" \
       "Don't create to-dos that assign work to other people"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
