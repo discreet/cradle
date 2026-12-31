@@ -20,7 +20,11 @@ work touches the same area (the same skill, agent, rule or README row),
 don't start a second run on it: send the change to the run already
 working there with `SendMessage` when it's this session's, otherwise
 tell the user and hold the change until that work is committed.
-Uncommitted work elsewhere in the repo doesn't hold it up.
+Uncommitted work elsewhere in the repo doesn't hold it up. Another
+session can start after yours, so check again before each batch of
+edits, before `scripts/check` and before committing: a file you're
+changing that now shows changes you didn't make means stop editing it,
+find the run (`ListAgents`) and handle it as above.
 {{- if .privateCradleRepo }}
 Anything about the setup that can't be public (private notes, work skills,
 agents and settings) lives in private-cradle, `~/.config/private-cradle`,

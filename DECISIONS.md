@@ -692,14 +692,24 @@ CLAUDE.md says how to change the repo; where it or another file says
   when it finds such work in its files. Work in other files doesn't
   hold a change up. In the global instructions (every session),
   `cradle-maintainer`'s step 3 and "Making a change" step 1; test
-  `cradle_one_change_per_area`.
+  `cradle_one_change_per_area`. **The check is repeated while working**
+  (the user's "fix the setup friction", 2026-12-30, after a session
+  that found cradle clean at its start moved CLAUDE.md's decisions into
+  this file while another session's uncommitted change touched the same
+  files, and
+  `scripts/check` failed mid-run as that session edited it): `git
+  status` again before each batch of edits, before `scripts/check` and
+  before committing; a file being changed that shows changes the run
+  didn't make stops edits to it, and the run is found with
+  `ListAgents` and handled as above; a nonsensical `scripts/check`
+  failure while another session edits it is rerun, not fixed.
   Rejected: a lock file between sessions (sessions can't see each other's
   locks reliably, and stopping on unknown changes already covers it).
 - **`cradle-maintainer`** (`dot_config/claude/agents/`) is the expert on
   this repo and cradle's only custom agent (2026-11-05): sessions elsewhere hand
   it every setup change and question. It stops before `chezmoi apply`, so
   the user's OK stays with the main session, which messages it back to
-  commit and push. It reads this file in full and only the README sections
+  commit and push. It reads CLAUDE.md and this file in full and only the README sections
   a change touches (2026-12-04). Tabled, not rejected (don't propose unless
   asked): a `work-lead`/`personal-lead` orchestrator (`claude --agent`), a
   read-only `pm` agent over Slack, Google and other work tools, a generic

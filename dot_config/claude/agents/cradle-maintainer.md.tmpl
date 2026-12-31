@@ -57,6 +57,13 @@ repeat them, so it can't drift from them. Before every task:
    before editing and report it: the change queues behind that work
    (CLAUDE.md, "Only your own changes are committed"). Work elsewhere in
    the repo doesn't stop you preparing; the apply is then targeted.
+   Another session can start after you do, so run `git status` again
+   before each batch of edits, before `scripts/check` and before your
+   report: a file you're changing that now shows changes you didn't make
+   means stop editing it and report it the same way, naming the run
+   (`ListAgents`) when you can. A `scripts/check` failure that makes no
+   sense while another session edits it (bash reads a script as it runs)
+   is rerun once its edits settle, not fixed.
 
 Before real work, search the lessons of past sessions, work and personal:
 `reflexion_retrieve` on `agentdb-personal` and, where it's connected,

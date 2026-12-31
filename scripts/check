@@ -3728,15 +3728,20 @@ cradle_one_change_per_area() { # a cradle change waits for another run's uncommi
   for h in "$home" "$home2" "$home3"; do
     t=$(tr '\n' ' ' <"$h/.config/claude/CLAUDE.md" | tr -s ' ')
     for want in "One change per area at a time" "don't start a second run on it" \
-      "hold the change until that work is committed"; do
+      "hold the change until that work is committed" \
+      "check again before each batch of edits, before \`scripts/check\` and before committing"; do
       grep -qF -- "$want" <<<"$t" || { echo "${h##*/}: global instructions lack \"$want\""; bad=1; }
     done
   done
   t=$(tr '\n' ' ' <"$repo/dot_config/claude/agents/cradle-maintainer.md.tmpl" | tr -s ' ')
   grep -qF "stop before editing and report it: the change queues behind that work" <<<"$t" ||
     { echo "cradle-maintainer doesn't queue behind another session's work"; bad=1; }
+  grep -qF "run \`git status\` again before each batch of edits, before \`scripts/check\` and before your report" <<<"$t" ||
+    { echo "cradle-maintainer doesn't recheck git status while working"; bad=1; }
   t=$(tr '\n' ' ' <"$cradle_rules" | tr -s ' ')
-  for want in "**One change per area at a time**" "1. Check \`git status\` first"; do
+  for want in "**One change per area at a time**" "1. Check \`git status\` first" \
+    "Check again before each batch of edits, before \`scripts/check\` and before committing" \
+    "**The check is repeated while working**"; do
     grep -qF -- "$want" <<<"$t" || { echo "CLAUDE.md and DECISIONS.md lack \"$want\""; bad=1; }
   done
   return "$bad"

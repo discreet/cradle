@@ -13,7 +13,10 @@ Repo: `~/Documents/cradle` (`chezmoi source-path`),
 
 1. Check `git status` first: another session's uncommitted work in the
    files this change needs means waiting until it's committed (Decisions,
-   "Only your own changes are committed"). Edit the source in this repo,
+   "Only your own changes are committed"). Check again before each batch
+   of edits, before `scripts/check` and before committing: another
+   session can start after this one (Decisions, "One change per area at
+   a time"). Edit the source in this repo,
    never the files in `~`. chezmoi overwrites
    those on the next apply. If a program changed a managed file and the change
    should be kept (e.g. `lazy-lock.json` after a plugin update), copy it back
